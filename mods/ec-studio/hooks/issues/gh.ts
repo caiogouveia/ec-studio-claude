@@ -134,6 +134,48 @@ export async function issueBody($: Engine, cwd: string, repo: string, number: nu
   return told?.body ?? ''
 }
 
+type Viewed = {
+  title?: string
+  body?: string
+  url?: string
+  author?: { login?: string }
+  createdAt?: string
+  labels?: { name?: string }[]
+  comments?: { author?: { login?: string }; createdAt?: string; body?: string }[]
+}
+
+/** What `gh issue view --json title,body,url,author,createdAt,labels,comments` says, as Markdown to read. */
+export const issueMarkdown = (number: number, stdout: string): string | undefined => {
+  const told = parseJson(stdout) as Viewed | undefined
+
+  if (told === undefined || told === null || typeof told !== 'object') {
+    return undefined
+  }
+  const labels = (told.labels ?? []).map(label => label.name ?? '').filter(Boolean)
+  const lines = [
+    `# #${number} ${told.title ?? ''}`,
+    '',
+    `${told.url ?? ''}`,
+    `por @${told.author?.login ?? '?'} em ${(told.createdAt ?? '').slice(0, 10)}${labels.length > 0 ? ` · ${labels.join(' · ')}` : ''}`,
+    '',
+    (told.body ?? '').trim() || '_(sem descrição)_',
+  ]
+
+  for (const one of told.comments ?? []) {
+    lines.push('', '---', '', `## @${one.author?.login ?? '?'} em ${(one.createdAt ?? '').slice(0, 10)}`, '', (one.body ?? '').trim())
+  }
+
+  return `${lines.join('\n')}\n`
+}
+
+/** The issue with its comments as Markdown, or the first line of what failed. */
+export async function readIssue($: Engine, cwd: string, repo: string, number: number): Promise<{ text: string } | { error: string }> {
+  const ran = await run($, ['gh', 'issue', 'view', String(number), '-R', repo, '--json', 'title,body,url,author,createdAt,labels,comments'], cwd, 30000)
+  const text = ran.exitCode === 0 ? issueMarkdown(number, ran.stdout) : undefined
+
+  return text === undefined ? { error: firstLine(ran.stderr || ran.stdout) || `gh saiu com ${ran.exitCode}` } : { text }
+}
+
 /** `o`: the issue in the browser, or the repository's issues with none. */
 export async function openInBrowser($: Engine, cwd: string, repo: string, number?: number): Promise<Ran> {
   return run($, number === undefined ? ['gh', 'issue', 'list', '-R', repo, '--web'] : ['gh', 'issue', 'view', String(number), '-R', repo, '--web'], cwd, 20000)

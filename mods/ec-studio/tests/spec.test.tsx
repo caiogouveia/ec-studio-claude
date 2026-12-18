@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { classifyRepoView, issueAsk, parseIssueList } from '../hooks/issues/gh.js'
+import { classifyRepoView, issueAsk, issueMarkdown, parseIssueList } from '../hooks/issues/gh.js'
 import { issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
 
 // The Specs tab (group 6 of port-ec-studio-claude-code): sub-tabs, the
@@ -730,6 +730,33 @@ test('c: Enter keeps the comment, c publishes it once; a failure keeps the text'
   const field = ((await ui.findAll({ type: 'Input' })) as readonly Found[]).find(one => one.key === 'comment')
   expect(field?.props.value).toBe('segundo')
   await ui.unmount()
+})
+
+test('the issue on the cursor shows its actions as buttons; ler writes it with its comments and opens it', async ($, on) => {
+  const w = world(on)
+  w.issues = [
+    { number: 7, title: 'Sete', updatedAt: '2026-12-09T00:00:00Z' },
+    { number: 12, title: 'Exportar', updatedAt: '2026-12-05T00:00:00Z' },
+  ]
+  const ui = await issuesOf($, w)
+  expect(await keysOf(ui, 'iact:')).toEqual([])
+  await ui.press({ key: 'key-down' })
+  expect(await keysOf(ui, 'iact:')).toEqual(['iact:read:7', 'iact:new:7', 'iact:comment:7', 'iact:browse:7'])
+  // j still walks issue by issue; #12 is cited by add-export.
+  await ui.press({ key: 'key-down' })
+  expect((await ui.find({ key: 'issue:12' }))?.text).toContain('❯')
+  expect(await keysOf(ui, 'iact:')).toEqual(['iact:read:12', 'iact:new:12', 'iact:change:12', 'iact:comment:12', 'iact:browse:12'])
+
+  await ui.press({ key: 'iact:read:12' })
+  expect(w.ran).toContainEqual(['gh', 'issue', 'view', '12', '-R', 'acme/app', '--json', 'title,body,url,author,createdAt,labels,comments'])
+  expect(w.writes.get('/run/user/1000/claude-mods/sess-1/issues/issue-12.md')).toContain('# #12 Exportar')
+
+  await ui.press({ key: 'iact:browse:12' })
+  expect(w.ran).toContainEqual(['gh', 'issue', 'view', '12', '-R', 'acme/app', '--web'])
+  await ui.press({ key: 'iact:change:12' })
+  expect(await textOf(ui)).toContain('Exportar o relatório em CSV.')
+  await ui.unmount()
+  expect(issueMarkdown(3, JSON.stringify({ title: 't', body: 'corpo', comments: [{ author: { login: 'ana' }, createdAt: '2026-12-01T00:00:00Z', body: 'oi' }] }))).toContain('## @ana em 2026-12-01\n\noi')
 })
 
 test('x: an issue of archived changes closes in two presses, with the comment; reopened later, no offer', async ($, on) => {

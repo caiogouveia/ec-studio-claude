@@ -46,6 +46,8 @@ export const ICON = {
   cross: '\uf00d',
   link: '\uf0c1',
   issue: '\uf41b',
+  read: '\uf02d',
+  web: '\uf0ac',
 } as const
 
 export const FILE_ICONS: Record<string, readonly [string, string]> = {

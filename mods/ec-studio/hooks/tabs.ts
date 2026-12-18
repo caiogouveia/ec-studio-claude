@@ -132,6 +132,7 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'i', words: 'editar' },
   ],
   issues: [
+    { key: 'e', words: 'ler no Helix' },
     { key: 'n', words: 'change da issue' },
     { key: 'o', words: 'abrir no navegador' },
     { key: 'c', words: 'comentar' },

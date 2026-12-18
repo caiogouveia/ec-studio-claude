@@ -1,22 +1,24 @@
 // issues/pane.tsx: the Issues sub-tab of the Specs tab: the open issues of
 // the project's GitHub repository, each with its labels and the changes that
-// cite it, and the keys on the issue under the cursor: n a change from it
-// (into the prompt, never sent), o browser, c comment (field, then c again
-// publishes), x close (an issue of archived changes, twice), f filter; l
-// presses the row, which goes to the linked active change.
+// cite it, and the keys on the issue under the cursor: e reads it (body and
+// comments) in the editor, n a change from it (into the prompt, never sent),
+// o browser, c comment (field, then c again publishes), x close (an issue of
+// archived changes, twice), f filter; l presses the row, which goes to the
+// linked active change. The same actions stand as buttons under that issue.
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { Issue, IssuesState, SpecProject } from '../../types'
 import { toPrompt } from '../agent.js'
 import { confirmed } from '../confirm.js'
 import { ICON } from '../icons.js'
+import { openHelix } from '../helix.js'
 import { focusField } from '../mode.js'
 import type { PaneCtx } from '../pane/context.js'
 import { filterOf } from '../pane/filter.js'
 import { firstLine } from '../paths.js'
 import { patch } from '../repo.js'
-import { TONE } from '../ui-kit.js'
-import { closeIssue, commentIssue, issueAsk, issueBody, openInBrowser } from './gh.js'
+import { TONE, modeDir } from '../ui-kit.js'
+import { closeIssue, commentIssue, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
 import { canClose, linkOf, refreshIssues, setCloseError } from './state.js'
 import type { IssueLink } from './state.js'
 
@@ -27,8 +29,11 @@ export type IssuesData = { issues: IssuesState; spec: SpecProject }
 // A comment being published: more c presses are let go meanwhile.
 let isPosting = false
 
-/** The number of the issue a row key names, or 0. */
-const numberOf = (key: string): number => (key.startsWith('issue:') ? Number(key.slice('issue:'.length)) : 0)
+/** The number of the issue a row key, or one of its action buttons (`iact:<action>:<n>`), names, or 0. */
+export const numberOf = (key: string): number => Number(/^(?:issue|iact:[a-z]+):(\d+)$/.exec(key)?.[1] ?? 0)
+
+// Issues being fetched to read: a second press meanwhile is let go.
+const reading = new Set<number>()
 
 /** What a row says of the changes citing the issue. */
 function linkLineOf(ctx: PaneCtx, link: IssueLink, key: string): RenderChildren {
@@ -182,6 +187,33 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
     $.ui.toast(`${ICON.check} #${issue.number} ${closed.kind === 'skipped' ? 'já estava fechada' : 'fechada'}`)
     await refreshIssues($)
   }
+  // e: the issue and its comments as Markdown, in a file of the session, opened in the editor.
+  const readInEditor = async (issue: Issue) => {
+    if (reading.has(issue.number)) {
+      return
+    }
+    reading.add(issue.number)
+
+    try {
+      $.ui.toast(`${ICON.spin} lendo #${issue.number}…`)
+      const got = await readIssue($, await where(), state.repo, issue.number)
+
+      if ('error' in got) {
+        $.ui.toast(`${ICON.warn} gh: ${got.error}`)
+
+        return
+      }
+      const dir = `${modeDir(await $.env.get('XDG_RUNTIME_DIR'), await $.session.id())}/issues`
+      const name = `issue-${issue.number}.md`
+
+      await $.fs.write(`${dir}/${name}`, got.text)
+      await openHelix($, dir, name)
+    } catch (error) {
+      $.ui.toast(`${ICON.warn} #${issue.number}: ${String(error)}`)
+    } finally {
+      reading.delete(issue.number)
+    }
+  }
   const toChange = async (link: IssueLink) => {
     const name = link.active[0]
 
@@ -193,6 +225,32 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
     await patch($, { subtab: 'detail', specSelected: name, cursor: '', armed: '', filter: '', isFiltering: false })
   }
 
+  // The buttons under the issue on the cursor: the same actions as its keys,
+  // each with its key; out of j/k, so the cursor still walks issue by issue.
+  const actionsOf = (issue: Issue, link: IssueLink): RenderChildren => {
+    const n = issue.number
+    const armed = (what: string) => chosen.armed === `${what}:${n}`
+    const button = (action: string, hotkey: string, color: string, icon: string, label: string, press: () => unknown) => (
+      <Button key={`iact:${action}:${n}`} plain onPress={press}>
+        <Text color={TONE.dim}>{hotkey} </Text>
+        <Text color={color}>
+          {icon} {label}
+        </Text>
+      </Button>
+    )
+
+    return (
+      <Box key={`iacts:${n}`} flexDirection="row" columnGap={2} flexWrap="wrap" paddingLeft={3}>
+        {button('read', 'e', TONE.brand, ICON.read, 'ler', () => readInEditor(issue))}
+        {button('new', 'n', TONE.ok, ICON.plus, armed('new-issue') ? 'confirmar change' : 'nova change', () => newChange(issue))}
+        {link.active.length > 0 && button('change', 'l', TONE.link, ICON.link, 'ir à change', () => toChange(link))}
+        {button('comment', 'c', TONE.note, ICON.edit, armed('comment') ? 'publicar' : 'comentar', () => comment(issue))}
+        {button('browse', 'o', TONE.link, ICON.web, 'navegador', open)}
+        {canClose(issue, link) && button('close', 'x', TONE.warn, ICON.cross, armed('close') ? 'confirmar fechar' : 'fechar', () => close(issue, link))}
+      </Box>
+    )
+  }
+
   const failure = failureOf(ctx, state)
   const isListUsable = state.failure === '' || (state.failure === 'failed' && state.issues.length > 0)
 
@@ -201,6 +259,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
   }
   if (current !== undefined && isListUsable) {
     const link = linkOf(spec, current.number)
+    tabKey('read', 'e', 'ler', () => readInEditor(current))
     tabKey('new', 'n', chosen.armed === `new-issue:${current.number}` ? (link.active.length > 0 ? 'nova change? n de novo' : 'substituir rascunho? n de novo') : 'nova change', () => newChange(current))
     tabKey('comment', 'c', chosen.armed === `comment:${current.number}` ? 'publicar? c de novo' : 'comentar', () => comment(current))
     if (canClose(current, link)) {
@@ -244,6 +303,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
                 </Text>
               )}
               {linkLineOf(ctx, link, `link:${issue.number}`)}
+              {issue.number === current?.number && actionsOf(issue, link)}
               {error !== undefined && (
                 <Text key={`close-error:${issue.number}`} color={TONE.bad} wrap="wrap">
                   {'   '}

@@ -7,7 +7,7 @@
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { View } from '../../types'
-import { issueDetailOf } from '../issues/pane.js'
+import { issueDetailOf, numberOf as issueNumberOf } from '../issues/pane.js'
 import type { PaneCtx } from '../pane/context.js'
 import { diffTab } from '../pane/diff.js'
 import { filesTab } from '../pane/files.js'
@@ -58,7 +58,7 @@ function sidesOf($: Engine, ctx: PaneCtx, data: SpecData, listWidth: number, det
       }
     }
     if (chosen.subtab === 'issues') {
-      const number = chosen.cursor.startsWith('issue:') ? Number(chosen.cursor.slice('issue:'.length)) : 0
+      const number = issueNumberOf(chosen.cursor)
 
       return {
         list: specTab($, side({}, listWidth), data),
