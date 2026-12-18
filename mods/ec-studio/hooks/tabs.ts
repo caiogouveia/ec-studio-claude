@@ -1,0 +1,150 @@
+// tabs.ts: the pane's tabs, in order, with the engine action each chord from
+// the prompt borrows. The one source for the row above the prompt, the tab
+// row, the help and the NORMAL legend; keybindings.example.json binds the same
+// chords to the same actions (tests/tabs.test.tsx keeps them equal).
+//
+// A mod has no key of its own from the prompt: each chord borrows an engine
+// action that only acts in a window of Claude Code's own, and the person binds
+// it to a ctrl+x chord in ~/.claude/keybindings.json. The seven actions are the
+// ones ec-ide and ec-spec already borrowed (design D4).
+import type { SubTab, Tab } from '../types'
+
+export type TabDef = {
+  readonly tab: Tab
+  /** The label in a narrow pane (the dock). */
+  readonly short: string
+  /** The label from WIDE_COLUMNS on. */
+  readonly label: string
+  readonly action: string
+  readonly chord: string
+}
+
+export const TABS: readonly TabDef[] = [
+  { tab: 'files', short: 'Arq', label: 'Arquivos', action: 'app:toggleDiffNoiseFilter', chord: 'ctrl+x 1' },
+  { tab: 'diff', short: 'Dif', label: 'Diffs', action: 'app:toggleDiffPreSession', chord: 'ctrl+x 2' },
+  { tab: 'git', short: 'Git', label: 'Git', action: 'app:cycleDiffBase', chord: 'ctrl+x 3' },
+  { tab: 'spec', short: 'Spc', label: 'Specs', action: 'app:toggleReplTab', chord: 'ctrl+x 4' },
+  { tab: 'project', short: 'Prj', label: 'Projeto', action: 'settings:periodDay', chord: 'ctrl+x 5' },
+]
+
+/** The Specs tab's sub-tabs, in order: [ and ] go round them. */
+export const SUBTABS: readonly { readonly subtab: SubTab; readonly label: string }[] = [
+  { subtab: 'changes', label: 'Changes' },
+  { subtab: 'detail', label: 'Detalhe' },
+  { subtab: 'docs', label: 'Docs' },
+  { subtab: 'deps', label: 'Deps' },
+  { subtab: 'issues', label: 'Issues' },
+]
+
+/** The sub-tab `step` places from `from`, going round. */
+export const stepSubtab = (from: SubTab, step: number): SubTab => {
+  const at = SUBTABS.findIndex(one => one.subtab === from)
+  const next = (at + step + SUBTABS.length) % SUBTABS.length
+
+  return SUBTABS[next]?.subtab ?? 'changes'
+}
+
+/** From this width on, the tab row shows the long labels. */
+export const WIDE_COLUMNS = 60
+
+// From the prompt, this chord enters CODE (and opens a closed pane).
+export const ENTER_ACTION = 'diff:previousSource'
+export const ENTER_CHORD = 'ctrl+x 0'
+
+// From the prompt, this chord opens or closes the Workbench.
+export const WORKBENCH_ACTION = 'settings:periodWeek'
+export const WORKBENCH_CHORD = 'ctrl+x 6'
+
+/** `1-5`: the digits that pick a tab in CODE. */
+export const TAB_DIGITS = `1-${TABS.length}`
+/** `ctrl+x 1-5`: the run of chords from the prompt. */
+export const RUN_CHORDS = `ctrl+x 1-${TABS.length}`
+export const labelsOf = (defs: readonly TabDef[]): string => defs.map(def => def.label).join(' · ')
+
+// ── The key map in CODE (spec studio-modal-keyboard) ─────────────────────────
+// One table for the help, the README and the tests; each tab's code arms its
+// own keys, and a test holds every key it draws to this table.
+
+export type KeyDef = { readonly key: string; readonly words: string }
+
+/** The keys every tab has. */
+export const COMMON_KEYS: readonly KeyDef[] = [
+  { key: 'j', words: 'desce o cursor' },
+  { key: 'k', words: 'sobe o cursor' },
+  { key: 'l', words: 'aciona a linha' },
+  { key: 'h', words: 'volta um nível' },
+  { key: 'g', words: 'primeira ou última linha' },
+  ...TABS.map((def, index) => ({ key: String(index + 1), words: def.label })),
+  { key: '[', words: 'sub-aba anterior (Specs)' },
+  { key: ']', words: 'próxima sub-aba (Specs)' },
+  { key: '0', words: 'ajuda' },
+  { key: '-', words: 'recolhe' },
+  { key: 'r', words: 'atualiza' },
+  { key: '.', words: 'Workbench' },
+  { key: 'q', words: 'sai do Workbench' },
+]
+
+/** Each tab's own keys; `issues` is the Specs tab's Issues sub-tab. */
+export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
+  files: [
+    { key: 'f', words: 'filtro' },
+    { key: 'e', words: 'Helix' },
+    { key: 'y', words: 'envia ao agente' },
+    { key: '@', words: 'envia ao agente' },
+  ],
+  diff: [
+    { key: 'f', words: 'filtro' },
+    { key: 'e', words: 'Helix' },
+    { key: 'y', words: 'envia ao agente' },
+    { key: '@', words: 'envia ao agente' },
+  ],
+  git: [
+    { key: 'a', words: 'stage de tudo' },
+    { key: 'u', words: 'unstage de tudo' },
+    { key: 'i', words: 'mensagem do commit' },
+    { key: 'm', words: 'gera a mensagem' },
+    { key: 'c', words: 'commit' },
+    { key: 's', words: 'push' },
+    { key: 't', words: 'fetch' },
+    { key: 'p', words: 'pull' },
+    { key: 'w', words: 'stash' },
+    { key: 'n', words: 'nova branch (nova worktree na seção Worktrees)' },
+    { key: 'b', words: 'trocar branch' },
+    { key: 'v', words: 'merge ou rebase' },
+    { key: 'd', words: 'deletar branch' },
+    { key: 'x', words: 'descartar' },
+    { key: 'o', words: 'continuar' },
+    { key: 'z', words: 'abortar ou remover worktree' },
+    { key: 'e', words: 'Helix' },
+    { key: 'y', words: 'envia ao agente' },
+    { key: '@', words: 'envia ao agente' },
+  ],
+  spec: [
+    { key: 'x', words: 'executar' },
+    { key: 'v', words: 'revisar' },
+    { key: 'y', words: 'validar' },
+    { key: 'z', words: 'arquivar' },
+    { key: 'b', words: 'branch da change' },
+    { key: 'n', words: 'nova change' },
+    { key: 's', words: 'reconciliar' },
+    { key: 'f', words: 'filtro' },
+    { key: 'e', words: 'Helix' },
+    { key: 'i', words: 'editar' },
+  ],
+  issues: [
+    { key: 'n', words: 'change da issue' },
+    { key: 'o', words: 'abrir no navegador' },
+    { key: 'c', words: 'comentar' },
+    { key: 'x', words: 'fechar' },
+    { key: 'f', words: 'filtro' },
+    { key: 'l', words: 'change vinculada' },
+  ],
+  project: [],
+}
+
+/** The chords from the prompt, as keybindings.json binds them. */
+export const CHORDS: Readonly<Record<string, string>> = Object.fromEntries([
+  [ENTER_CHORD, ENTER_ACTION],
+  ...TABS.map(def => [def.chord, def.action]),
+  [WORKBENCH_CHORD, WORKBENCH_ACTION],
+])

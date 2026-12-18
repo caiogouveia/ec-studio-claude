@@ -1,0 +1,18 @@
+{
+  "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
+  "$docs": "https://code.claude.com/docs/en/keybindings",
+  "bindings": [
+    {
+      "context": "Global",
+      "bindings": {
+        "ctrl+x 0": "diff:previousSource",
+        "ctrl+x 1": "app:toggleDiffNoiseFilter",
+        "ctrl+x 2": "app:toggleDiffPreSession",
+        "ctrl+x 3": "app:cycleDiffBase",
+        "ctrl+x 4": "app:toggleReplTab",
+        "ctrl+x 5": "settings:periodDay",
+        "ctrl+x 6": "settings:periodWeek"
+      }
+    }
+  ]
+}

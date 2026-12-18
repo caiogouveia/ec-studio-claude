@@ -1,0 +1,277 @@
+export type Tab = 'files' | 'diff' | 'git' | 'spec' | 'project'
+
+/** The Specs tab's sub-tabs, in order. */
+export type SubTab = 'changes' | 'detail' | 'docs' | 'deps' | 'issues'
+
+/** One changed path, as `git status` tells it: `x` the index, `y` the tree. */
+export type Change = {
+  path: string
+  x: string
+  y: string
+  added: number
+  removed: number
+}
+
+export type Worktree = {
+  path: string
+  branch: string
+  isCurrent: boolean
+  isMain: boolean
+  /** It holds changes not committed (git status says so); unknown reads as clean. */
+  isDirty?: boolean
+}
+
+/** One stash entry: `stash@{0}` and what it says. */
+export type StashEntry = { ref: string; message: string }
+
+/** One commit of the branch: short hash, relative age, subject. */
+export type CommitEntry = { hash: string; age: string; subject: string }
+
+export type Entry = { name: string; isDir: boolean; size: number }
+
+/** The Files tab's preview of one file: its text, or why only a notice shows. */
+export type Preview = {
+  /** Relative to the root; '' for none. */
+  path: string
+  kind: 'none' | 'text' | 'binary' | 'large' | 'missing'
+  size: number
+  text: string
+}
+
+/** What the person chose in the pane. */
+export type View = {
+  tab: Tab
+  /** The Specs tab's sub-tab, kept while other tabs show. */
+  subtab: SubTab
+  /** The change the Specs cursor last chose; '' for the first. */
+  specSelected: string
+  /** The planning file open in Docs, relative to the change; '' for the list. */
+  specFile: string
+  /** A quick edit of `specFile` is under way. */
+  editing: boolean
+  /** The hash of the file on disk when the quick edit began. */
+  editBase: string
+  /** The last save was refused: the file changed on disk meanwhile. */
+  editConflict: boolean
+  /** The text the edit field shows: the file's at the start, the typed one after a refusal. */
+  draft: string
+  /** Per change, the files edited from the pane and not yet reconciled. */
+  reconcile: Record<string, string[]>
+  /** The comment typed for an issue, kept until it is published. */
+  issueComment: string
+  /** The issue `issueComment` is for; 0 for none. */
+  issueCommentFor: number
+  /** The folder the files tab shows, relative to the root; '' is the root. */
+  dir: string
+  /** The file the Files tab previews (in the dock, in place of the list); '' shows the list. */
+  previewPath: string
+  /** The file whose diff is open; '' shows the list. */
+  diffPath: string
+  /** The Git tab's name field that shows: a new branch, or the current one's new name. */
+  naming: '' | 'branch' | 'rename'
+  /** The branch whose merge and rebase choices show under its row (v); '' for none. */
+  mergeMenu: string
+  /** The commit message as last generated or submitted. */
+  message: string
+  /** What is running now, as a line to show; '' when idle. */
+  busy: string
+  /** The worktree whose removal waits for a second press; '' for none. */
+  armed: string
+  /** The key of the row the keyboard cursor is on; '' for none. */
+  cursor: string
+  /** The help (`0`) shows in place of the tab's body. */
+  help: boolean
+  /** Files (this folder) and Diffs show only names holding this, case ignored. */
+  filter: string
+  /** The filter's field is open. */
+  isFiltering: boolean
+}
+
+// ── The Specs tab (ported from ec-spec) ─────────────────────────────────────
+
+export type ArtifactStatus = 'done' | 'ready' | 'blocked' | 'skipped' | (string & {})
+
+/** One artifact of a change's schema, as `openspec status --json` tells it. */
+export type Artifact = { id: string; status: ArtifactStatus; requires: string[] }
+
+/** One line of tasks.md: a heading (`## 1. ...`) or a checkbox. */
+export type Task = { text: string; isHeading: boolean; isDone: boolean }
+
+/** What REVIEW.md says: the goldfish's questions, answered or still open. */
+export type Review = { exists: boolean; open: number; answered: number; openQuestions: string[] }
+
+/** An active OpenSpec change. */
+export type SpecChange = {
+  name: string
+  completedTasks: number
+  totalTasks: number
+  lastModified: string
+  status: string
+  schema: string
+  root: string
+  isPlanningComplete: boolean
+  artifacts: Artifact[]
+  /** The capabilities its delta specs touch (`specs/<cap>/spec.md`). */
+  capabilities: string[]
+  hasIntent: boolean
+  /** The objective line of INTENT.md, or its title. */
+  intent: string
+  /** Changes INTENT.md's `depends_on` names. */
+  dependsOn: string[]
+  /** GitHub issues INTENT.md's `issues` names. */
+  issues: number[]
+  /** What `issues` held that is not a positive whole number, as written. */
+  badIssues: string[]
+  review: Review
+  tasks: Task[]
+  /** The planning files that exist, relative to `root`, in the flow's order. */
+  files: string[]
+}
+
+/** An archived change: its folder name (dated) and the issues its INTENT.md named. */
+export type ArchivedChange = { folder: string; name: string; date: string; issues: number[] }
+
+/** What openspec said at the last refresh. */
+export type SpecProject = {
+  isProject: boolean
+  root: string
+  changes: SpecChange[]
+  /** Archived changes, dated folder and plain name. */
+  archived: ArchivedChange[]
+  /** What failed, as the command said it (first line); '' when nothing did. */
+  error: string
+  /** Why `openspec list` gave no answer: the CLI is missing, or it failed. */
+  errorKind: '' | 'missing' | 'failed'
+}
+
+/** The change the session last touched, from the tool calls it made. */
+export type Activity = { change: string; what: string; at: number }
+
+/** The planning file open in the Docs sub-tab, as last read from disk. */
+export type Doc = { change: string; file: string; text: string; hash: string }
+
+// ── The Issues sub-tab (GitHub, through gh) ─────────────────────────────────
+
+/** An open issue, as `gh issue list` gives it. */
+export type Issue = { number: number; title: string; labels: string[]; updatedAt: string; url: string }
+
+/** A linked issue read on its own (`gh issue view`): closed, past the first 100, or gone. */
+export type LinkedIssue = { number: number; title: string; state: 'open' | 'closed' | 'missing'; url: string }
+
+/** Why the issues could not be read, or '' when they were (spec github-issues). */
+export type IssuesFailure = '' | 'no-gh' | 'no-login' | 'no-repo' | 'disabled' | 'failed'
+
+/** What gh said at the last read of the issues. */
+export type IssuesState = {
+  /** Read at least once this session. */
+  isRead: boolean
+  /** A read runs now: the list on show is the one before it. */
+  isLoading: boolean
+  failure: IssuesFailure
+  /** The first line of what failed (`failed`), or the remote's URL (`no-repo`). */
+  error: string
+  /** `<owner>/<repo>` as gh resolves it (set-default, else origin). */
+  repo: string
+  repoUrl: string
+  /** Open issues, the most recently updated first, 100 at most. */
+  issues: Issue[]
+  /** There are more than 100 open issues. */
+  hasMore: boolean
+  /** Linked issues outside the list, by number. */
+  linked: Record<string, LinkedIssue>
+  /** The first line of a failed close, by issue number. */
+  closeErrors: Record<string, string>
+}
+
+/** NORMAL (the prompt has the keys), CODE (the pane has them), INSERT (a field has them). */
+export type ModeName = 'normal' | 'code' | 'insert'
+
+/** An operation git stopped in the middle of, for the person to finish. */
+export type Operation = '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert'
+
+/** What the disk and git said at the last refresh. */
+export type Repo = {
+  root: string
+  isRepo: boolean
+  branch: string
+  hasUpstream: boolean
+  ahead: number
+  behind: number
+  changes: Change[]
+  /** What git ignores here, as `status --ignored=matching` lists it (a folder ends in `/`). */
+  ignored: string[]
+  worktrees: Worktree[]
+  entries: Entry[]
+  diff: string
+  /** The Files tab's preview, read again at every refresh. */
+  preview: Preview
+  /** Local branches other than the current one, most recent first. */
+  branches: string[]
+  /** Remote branches with no local copy, most recent first (`origin/x`). */
+  remotes: string[]
+  stashes: StashEntry[]
+  /** The branch's last commits, newest first. */
+  commits: CommitEntry[]
+  operation: Operation
+  /** Why there is no repository: git missing, or the folder is not one. */
+  gitError: '' | 'missing' | 'not-repo'
+}
+
+/** The colors the pane paints with, from the Omarchy theme (neon without one). */
+export type PaletteName =
+  | 'cyan'
+  | 'pink'
+  | 'green'
+  | 'yellow'
+  | 'orange'
+  | 'purple'
+  | 'red'
+  | 'muted'
+  | 'ink'
+  | 'surface'
+  | 'text'
+
+export type Palette = Record<PaletteName, string>
+
+/** What the last look came from: `generation` is '' for the neon fallback. */
+export type ThemeInfo = {
+  generation: string
+  name: string
+  isDark: boolean
+  palette: Palette
+}
+
+/** One language of the project and its share of the tracked bytes. */
+export type OverviewLang = { name: string; share: number; color: string }
+
+/** What the Projeto tab shows, as the collector last read it. */
+export type Overview = {
+  name: string
+  root: string
+  /** $HOME, for the compact path (`~/…`). */
+  home?: string
+  version?: string
+  isRepo: boolean
+  branch?: string
+  isDetached: boolean
+  hasUpstream: boolean
+  ahead: number
+  behind: number
+  staged: number
+  modified: number
+  untracked: number
+  conflicts: number
+  stashes: number
+  remote?: string
+  commit?: { hash: string; subject: string; age: string }
+  /** The last 3 commits, newest first (`commit` is the first). */
+  commits?: { hash: string; subject: string; age: string }[]
+  langs: OverviewLang[]
+  stack: string[]
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
+  }
+}

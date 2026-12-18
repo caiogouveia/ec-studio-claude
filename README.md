@@ -1,0 +1,102 @@
+# ec-studio
+
+Um mod do Claude Code, em `mods/ec-studio/`: painel lateral com arquivos, diffs, git e worktrees, OpenSpec ligado às issues do GitHub, e projeto, com Workbench em tela cheia. Substitui o `ec-ide` e o `ec-spec`. O que ele faz está em [mods/ec-studio/README.md](mods/ec-studio/README.md).
+
+## Credencial git
+
+O repositório é privado. A máquina precisa de uma credencial git para o github.com:
+
+```
+gh auth login
+gh auth setup-git
+```
+
+Uma chave SSH também serve. A sub-aba Issues usa o mesmo `gh` logado.
+
+## Instalar
+
+Pelo shell:
+
+```
+claude plugin marketplace add eusener/ec-studio-claude
+claude plugin install ec-studio@ec-studio
+```
+
+No prompt de uma sessão, é o mesmo com `/plugin`. Escolha o escopo `user` para valer em todos os projetos.
+
+Os atalhos `ctrl+x 0` a `6` vêm do script, que os junta ao `~/.claude/keybindings.json` sem apagar os que já estão lá. Se uma tecla já faz outra coisa, o script avisa e mantém a sua. Antes de gravar, ele guarda uma cópia `keybindings.json.<data-hora>.bak`.
+
+```
+scripts/install-keybindings.sh
+```
+
+## Migrar do ec-ide e do ec-spec
+
+```
+scripts/update.sh --migrate
+```
+
+O script segue esta ordem, conferindo o estado antes de cada passo. Rodar de novo não muda nada.
+
+1. Adiciona o marketplace `eusener/ec-studio-claude` e instala o `ec-studio@ec-studio`. Se falhar, ele para aqui, e os mods antigos e os atalhos ficam como estavam.
+2. Desinstala o `ec-ide@ec-ide` e o `ec-spec@ec-spec` e remove os dois marketplaces.
+3. Junta os atalhos do ec-studio e tira os que eram só dos mods antigos (`ctrl+x 7`, `8` e `9`), com `install-keybindings.sh --prune`. Os que o ec-studio herdou (`ctrl+x 0` a `6`) ficam. Um atalho antigo que você mudou para outra ação também fica, com aviso.
+
+Depois da migração, troque as referências `ec-spec:*` por `ec-studio:*` nos seus prompts, CLAUDE.md e configurações: as skills agora são `ec-studio:intent` e `ec-studio:review`, e o agente é `ec-studio:goldfish`.
+
+Enquanto o ec-ide ou o ec-spec seguem instalados ao lado do ec-studio, a sessão mostra um aviso uma vez. Ele diz que os mesmos acordes abrem os dois painéis e que as extensões das skills `openspec-*` saem duplicadas.
+
+Para podar os atalhos sem migrar:
+
+```
+scripts/install-keybindings.sh --prune
+```
+
+## Voltar aos mods antigos
+
+```
+claude plugin uninstall ec-studio@ec-studio
+claude plugin marketplace remove ec-studio
+claude plugin marketplace add eusener/ec-ide
+claude plugin install ec-ide@ec-ide
+claude plugin marketplace add eusener/ec-spec
+claude plugin install ec-spec@ec-spec
+```
+
+Os atalhos antigos voltam da cópia que a migração guardou: copie o `keybindings.json.<data-hora>.bak` mais antigo dela por cima do `~/.claude/keybindings.json`.
+
+## Atualizar
+
+Em qualquer máquina com o ec-studio instalado:
+
+```
+scripts/update.sh
+```
+
+O script atualiza o marketplace e o plugin. Sem o ec-studio instalado, ele mostra os comandos para instalar.
+
+## Publicar
+
+Na máquina onde o mod é editado:
+
+1. Edite o mod. Para ver ao vivo enquanto edita, abra uma sessão com `claude --plugin-dir mods/ec-studio`.
+2. Publique:
+
+   ```
+   scripts/release.sh
+   scripts/release.sh minor -m "feat(ec-studio): nova aba"
+   ```
+
+Regras do `scripts/release.sh [patch|minor|major] [-m "mensagem"]`:
+
+- **Etapas.** O script valida, roda os testes e confere a documentação (`node scripts/check-docs.mts`). Depois sobe a versão em `plugin.json`, commita, cria a tag `ec-studio-v<versão>`, faz o push e atualiza a cópia instalada nesta máquina.
+- **Falha.** Se a validação, um teste ou a documentação falhar, o script para antes de mexer na versão.
+- **Branch e o que entra.** Só roda no branch `main`. Publica quando há mudança não commitada em `mods/ec-studio/`, e o commit leva só essa pasta. Também publica quando o mod mudou desde a última tag.
+- **Mensagem.** Sem `-m`, o commit sai como `chore(ec-studio): versão X.Y.Z`.
+- **Fora do mod.** Mudanças fora de `mods/` (este README, os scripts, `openspec/`) não passam pelo release: são commit e push comuns.
+
+Os scripts têm um teste próprio, num `HOME` temporário com um `claude` falso:
+
+```
+scripts/test-scripts.sh
+```

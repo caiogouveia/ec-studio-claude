@@ -1,0 +1,12 @@
+{
+  "name": "ec-studio",
+  "owner": {
+    "name": "eusener"
+  },
+  "plugins": [
+    {
+      "name": "ec-studio",
+      "source": "./mods/ec-studio"
+    }
+  ]
+}
