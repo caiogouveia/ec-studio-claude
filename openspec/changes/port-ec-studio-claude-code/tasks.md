@@ -103,8 +103,8 @@ Regra de pronto para toda tarefa com teste: cada `#### Scenario` das specs que a
   - a migração fica para a 12.4, porque precisa do marketplace publicado.
 - [x] 12.3 Conferir item a item o apêndice de paridade do `design.md` e a tabela de recursos do README do ec-studio do OpenCode contra o mod; anotar no `VERIFY.md` qualquer adaptação (Workbench, teclas `.` e `n` pelo contexto).
 
-- [ ] 12.4 Com a confirmação da pessoa, publicar a 0.1.0 com `scripts/release.sh` e instalar por `claude plugin install ec-studio --marketplace eusener/ec-studio-claude` numa máquina ou `HOME` sem os mods antigos, e rodar `scripts/update.sh --migrate` num `HOME` com `ec-ide` e `ec-spec` instalados. Verificar que o painel abre nos dois casos, que só o ec-studio fica instalado depois da migração, e registrar em `VERIFY.md`.
-- [ ] 12.5 Com a confirmação da pessoa, fazer um commit direto no `main` de `ec-ide` e de `ec-spec`, só com o aviso de obsolescência no topo do README (link `eusener/ec-studio-claude` e `scripts/update.sh --migrate`), e fazer o push. Verificar com `git show --stat` que só o README mudou.
+- [x] 12.4 Com a confirmação da pessoa, publicar a 0.1.0 com `scripts/release.sh` e instalar por `claude plugin install ec-studio --marketplace eusener/ec-studio-claude` numa máquina ou `HOME` sem os mods antigos, e rodar `scripts/update.sh --migrate` num `HOME` com `ec-ide` e `ec-spec` instalados. Verificar que o painel abre nos dois casos, que só o ec-studio fica instalado depois da migração, e registrar em `VERIFY.md`.
+- [x] 12.5 Com a confirmação da pessoa, fazer um commit direto no `main` de `ec-ide` e de `ec-spec`, só com o aviso de obsolescência no topo do README (link `eusener/ec-studio-claude` e `scripts/update.sh --migrate`), e fazer o push. Verificar com `git show --stat` que só o README mudou.
 - [ ] 12.6 Conferir os estados sem acesso ao GitHub numa sessão real: sem `gh` no `PATH`, com `gh auth logout` simulado por `GH_CONFIG_DIR` vazio, e numa pasta sem remoto. Registrar em `VERIFY.md`.
 
 ## Workflow follow-up

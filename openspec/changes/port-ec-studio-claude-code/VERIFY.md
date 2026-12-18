@@ -117,6 +117,26 @@ Os caminhos são relativos a `mods/ec-studio/`. A auditoria achou quatro faltas 
 - A volta do foco ao prompt depois de `y` ou `@`.
 - Enter acionando a linha do cursor em CODE.
 
-## 12.4 a 12.6
+## 12.4 · Release 0.1.0 (2026-12-18)
 
-Pendentes. Precisam da confirmação da pessoa (release, commits no ec-ide e no ec-spec) ou de uma sessão real (sem `gh`, sem login, sem remoto).
+- **Publicação.** O commit `6c1d71b` foi para o `main` de `eusener/ec-studio-claude` (privado), com a tag `ec-studio-v0.1.0`. A tag foi criada à mão, porque o `release.sh` sempre sobe a versão e o `plugin.json` já estava em 0.1.0.
+- **Instalação limpa**, num `HOME` temporário sem os mods antigos: `claude plugin marketplace add eusener/ec-studio-claude` e `claude plugin install ec-studio@ec-studio` deixam instalado o `ec-studio@ec-studio` 0.1.0.
+  - O repositório privado só clonou com a credencial do `gh` no git config (`gh auth setup-git`), como diz o README da raiz.
+- **Migração**, num `HOME` temporário com o `ec-ide@ec-ide` e o `ec-spec@ec-spec` instalados e os atalhos antigos:
+  - `scripts/update.sh --migrate` deixa só o `ec-studio@ec-studio` 0.1.0 e o marketplace `ec-studio`.
+  - Os atalhos ficam de `ctrl+x 0` a `6`; o `7`, o `8` e o `9` foram podados, com um `.bak`.
+  - Rodar de novo não mudou nada e não criou outro `.bak`.
+- **Sessão real.** Na sessão da pessoa, depois do `/reload-plugins`, abriram o painel (`/ec-studio`: "Painel do ec-studio aberto.") e o Workbench (`/ec-wb`: "Workbench aberto."). As skills e o agente passaram a ser `ec-studio:intent`, `ec-studio:review` e `ec-studio:goldfish`, e o `ec-spec:goldfish` saiu.
+
+## 12.5 · Aviso nos mods antigos (2026-12-18)
+
+- **ec-ide**: commit `dbe1e01`, com push no `main`.
+- **ec-spec**: commit `993790b`, com push no `main`.
+- Nos dois, `git show --stat` mostra só `README.md`, com 2 linhas a mais: o aviso de obsolescência no topo, com o link para `eusener/ec-studio-claude` e o `scripts/update.sh --migrate`.
+
+## 12.2 e 12.6
+
+Pendentes. Precisam de uma sessão real conduzida pela pessoa:
+
+- **12.2:** usar duas issues de teste para criar uma change, comentar, arquivar e fechar.
+- **12.6:** abrir o painel sem `gh`, sem login e numa pasta sem remoto.
