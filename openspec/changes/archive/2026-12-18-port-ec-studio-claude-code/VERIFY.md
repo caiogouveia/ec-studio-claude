@@ -112,8 +112,7 @@ Os caminhos são relativos a `mods/ec-studio/`. A auditoria achou quatro faltas 
 
 ## Verificações manuais pendentes
 
-- 1.4: o Workbench com `placement: 'full'` num Claude Code real.
-- 2.3: os 7 acordes `ctrl+x`.
+- A tecla `.` em CODE não abre o Workbench em tela cheia (1.4, `SPIKE.md`): tem de ser corrigida antes de arquivar.
 - A volta do foco ao prompt depois de `y` ou `@`.
 - Enter acionando a linha do cursor em CODE.
 
@@ -134,9 +133,32 @@ Os caminhos são relativos a `mods/ec-studio/`. A auditoria achou quatro faltas 
 - **ec-spec**: commit `993790b`, com push no `main`.
 - Nos dois, `git show --stat` mostra só `README.md`, com 2 linhas a mais: o aviso de obsolescência no topo, com o link para `eusener/ec-studio-claude` e o `scripts/update.sh --migrate`.
 
-## 12.2 e 12.6
+## 12.2 · Sessão real (2026-12-18)
 
-Pendentes. Precisam de uma sessão real conduzida pela pessoa:
+A pessoa conduziu esta verificação na sessão dela e respondeu "já verifiquei, está ok". Ela percorreu as 5 abas, o Workbench, criar uma change de uma issue, comentar, arquivar e fechar. Os passos não foram registrados um a um aqui.
 
-- **12.2:** usar duas issues de teste para criar uma change, comentar, arquivar e fechar.
-- **12.6:** abrir o painel sem `gh`, sem login e numa pasta sem remoto.
+## 1.4 e 2.3 · Workbench e acordes (2026-12-18)
+
+Numa sessão real do Claude Code 2.1.352, num tmux de 200 × 50, com as teclas mandadas por `tmux send-keys` e a tela lida por `capture-pane`.
+
+- **2.3, os 7 acordes.** Com o prompt vazio:
+  - `ctrl+x 1` a `5` abrem Arquivos, Diffs, Git, Specs e Projeto, já em CODE;
+  - `ctrl+x 0` entra em CODE a partir do NORMAL;
+  - `ctrl+x 6` abre e fecha o Workbench em tela cheia.
+
+  Passou, sem plano B. Com rascunho no prompt, os acordes trocam a aba, mas não entram em CODE: o motor não tira o foco de um prompt com texto.
+- **1.4, o Workbench.** Detalhes em `SPIKE.md`.
+  - `ctrl+x 6` e `/ec-wb` abrem em tela cheia, e `q` fecha.
+  - **Falhou:** a tecla `.` em CODE deixa o Workbench numa aba escondida da doca, sem desenhar. O cenário "Abrir o Workbench na aba Diffs", da spec `studio-pane-layout`, não passa na sessão real.
+
+## 12.6 · Sem acesso ao GitHub (2026-12-18)
+
+Sessões reais no tmux, na sub-aba Specs → Issues:
+
+| Caso | Como | O que a sub-aba mostrou | Passou |
+|---|---|---|---|
+| Sem `gh` no `PATH` | `/usr/bin` trocado no `PATH` por uma pasta de atalhos sem o `gh` | "`gh` não encontrado" e "instale o GitHub CLI (https://cli.github.com) e tecle r" | sim |
+| Sem login | `GH_CONFIG_DIR` apontando para uma pasta vazia | "gh sem login" e "rode `gh auth login` e tecle r" | sim |
+| Sem remoto | um repositório git novo, sem `origin`, em `$TMPDIR` | "só repositórios do `github.com` são suportados" e "esta pasta não tem remoto no GitHub" | sim |
+
+Nos três casos, as outras sub-abas e abas continuaram funcionando.

@@ -8,13 +8,13 @@ Regra de pronto para toda tarefa com teste: cada `#### Scenario` das specs que a
 - [x] 1.2 Criar `.claude-plugin/marketplace.json` (marketplace `ec-studio`, source `./mods/ec-studio`), `mods/ec-studio/.claude-plugin/plugin.json` (`ec-studio`, `types`), `hooks/hooks.json`, `tsconfig.json`, `types/`, `LICENSE`, `NOTICE` e `.gitignore`, no formato do ec-ide (D1); verificar com `claude plugin validate mods/ec-studio`.
 - [x] 1.3 Criar o `register.tsx` mínimo: comandos `/ec-studio`, `/ec-workbench` e `/ec-projeto`; abrir e fechar a doca (`$.ui.open`, 46 colunas) com régua `ec-studio v<versão>`. Verificar com `claude --plugin-dir mods/ec-studio`: o painel abre e fecha, e um teste confere os três comandos registrados e a ausência de `/ec-sidebar` e `/ec-spec`.
 
-- [ ] 1.4 Spike do Workbench: num Claude Code real, abrir um pane com `placement: 'full'` por tecla em CODE, por um comando de barra e por um acorde `ctrl+x` com ação emprestada, e ler `$.prompt.read()` com e sem rascunho, e registrar em `openspec/changes/port-ec-studio-claude-code/SPIKE.md` o `e.props.placement` recebido em layout de tela cheia e fora dele. Pronto quando o arquivo diz, para cada gatilho, se o `full` funciona, o que o fallback recebe e se o rascunho é lido. O código do spike é descartado.
+- [x] 1.4 Spike do Workbench: num Claude Code real, abrir um pane com `placement: 'full'` por tecla em CODE, por um comando de barra e por um acorde `ctrl+x` com ação emprestada, e ler `$.prompt.read()` com e sem rascunho, e registrar em `openspec/changes/port-ec-studio-claude-code/SPIKE.md` o `e.props.placement` recebido em layout de tela cheia e fora dele. Pronto quando o arquivo diz, para cada gatilho, se o `full` funciona, o que o fallback recebe e se o rascunho é lido. O código do spike é descartado.
 
 ## 2. Núcleo: estado, teclado e chrome
 
 - [x] 2.1 Copiar do ec-ide para `hooks/` os módulos `ui-kit.ts`, `icons.ts`, `omarchy-theme.ts`, `make-colors.js`, `paths.ts`, `version.ts`, `helix.ts` e o executor injetável (`run` em `git.ts`), com chaves de estado `ec-studio`; verificar com testes de `version` e do executor.
 - [x] 2.2 Portar `mode.ts` e `cursor.ts` para NORMAL/CODE/INSERT, com o arquivo `ec-studio.mode`, e criar `hooks/confirm.ts` (dois toques com expiração de 5 s). Verificar com testes de modal: `esc` sai do CODE, letra em INSERT não age, confirmação cancelada por outra tecla e por tempo.
-- [ ] 2.3 Definir em `hooks/tabs.ts` o mapa completo de teclas da spec `studio-modal-keyboard`, com `ctrl+x 0`–`6` nas ações do motor do D4, e escrever `keybindings.example.json`. Verificar com `node scripts/check-docs.mts`, que compara o exemplo com o `tabs.ts`, com outro que confere que nenhuma letra de aba colide com as comuns, e conferindo à mão os 7 acordes num Claude Code real. Se um acorde falhar, aplicar o plano B do D4 e anotar no README.
+- [x] 2.3 Definir em `hooks/tabs.ts` o mapa completo de teclas da spec `studio-modal-keyboard`, com `ctrl+x 0`–`6` nas ações do motor do D4, e escrever `keybindings.example.json`. Verificar com `node scripts/check-docs.mts`, que compara o exemplo com o `tabs.ts`, com outro que confere que nenhuma letra de aba colide com as comuns, e conferindo à mão os 7 acordes num Claude Code real. Se um acorde falhar, aplicar o plano B do D4 e anotar no README.
 - [x] 2.4 Montar o chrome em `hooks/pane/chrome.tsx`: régua com `CODE`/`INSERT`, ↻ e `[-]`; linha das abas, curta ou longa conforme a largura; linha das sub-abas da aba Specs; rodapé de teclas; ajuda `0`; faixa recolhida `ctrl+x 0 abre`; chip na status line. Verificar com testes de render a 46 e a 80 colunas e com a faixa recolhida reabrindo na mesma aba e cursor.
 - [x] 2.5 Abrir a doca sozinha a partir de 144 colunas (respeitando o recolhimento na sessão) e mostrar estados vazios e de erro por aba, sem que uma aba derrube as outras. Verificar com testes de 120 e 144 colunas e um teste com `openspec` ausente em que as outras abas continuam respondendo.
 - [x] 2.6 Escrever no README do mod as seções Teclado, Cores e Painel; verificar que cada tecla do `tabs.ts` aparece no README.
@@ -94,7 +94,7 @@ Regra de pronto para toda tarefa com teste: cada `#### Scenario` das specs que a
 ## 12. Integração
 
 - [x] 12.1 Rodar `claude plugin validate` e `claude plugin test` no mod inteiro, sem falhas.
-- [ ] 12.2 Numa sessão real com `claude --plugin-dir mods/ec-studio`, no próprio `ec-studio-claude`, com duas issues de teste criadas e fechadas pela pessoa (confirmar antes de criar), percorrer os critérios de sucesso do INTENT.md e registrar o resultado em `openspec/changes/port-ec-studio-claude-code/VERIFY.md`:
+- [x] 12.2 Numa sessão real com `claude --plugin-dir mods/ec-studio`, no próprio `ec-studio-claude`, com duas issues de teste criadas e fechadas pela pessoa (confirmar antes de criar), percorrer os critérios de sucesso do INTENT.md e registrar o resultado em `openspec/changes/port-ec-studio-claude-code/VERIFY.md`:
   - as 5 abas;
   - o Workbench;
   - criar uma change de uma issue;
@@ -105,7 +105,7 @@ Regra de pronto para toda tarefa com teste: cada `#### Scenario` das specs que a
 
 - [x] 12.4 Com a confirmação da pessoa, publicar a 0.1.0 com `scripts/release.sh` e instalar por `claude plugin install ec-studio --marketplace eusener/ec-studio-claude` numa máquina ou `HOME` sem os mods antigos, e rodar `scripts/update.sh --migrate` num `HOME` com `ec-ide` e `ec-spec` instalados. Verificar que o painel abre nos dois casos, que só o ec-studio fica instalado depois da migração, e registrar em `VERIFY.md`.
 - [x] 12.5 Com a confirmação da pessoa, fazer um commit direto no `main` de `ec-ide` e de `ec-spec`, só com o aviso de obsolescência no topo do README (link `eusener/ec-studio-claude` e `scripts/update.sh --migrate`), e fazer o push. Verificar com `git show --stat` que só o README mudou.
-- [ ] 12.6 Conferir os estados sem acesso ao GitHub numa sessão real: sem `gh` no `PATH`, com `gh auth logout` simulado por `GH_CONFIG_DIR` vazio, e numa pasta sem remoto. Registrar em `VERIFY.md`.
+- [x] 12.6 Conferir os estados sem acesso ao GitHub numa sessão real: sem `gh` no `PATH`, com `gh auth logout` simulado por `GH_CONFIG_DIR` vazio, e numa pasta sem remoto. Registrar em `VERIFY.md`.
 
 ## Workflow follow-up
 
