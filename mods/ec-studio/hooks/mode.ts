@@ -4,7 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { ModeName, Tab } from '../types'
-import { PLUGIN, patch, readView } from './repo.js'
+import { CLOSED_MENUS, PLUGIN, patch, readView } from './repo.js'
 import { ICON } from './icons.js'
 import { modeDir, modeText } from './ui-kit.js'
 
@@ -33,7 +33,7 @@ const closedAtom = atom({ plugin: 'ec-studio', key: 'closed' } as const, false, 
 
 // ── Mode (NORMAL / CODE / INSERT) ───────────────────────────────────────────
 // The fields whose ring means INSERT: keys go to the field, not the map.
-export const FIELDS = new Set(['message', 'tree-new', 'filter', 'branch-new', 'branch-rename', 'comment', 'new-change', 'edit-file'])
+export const FIELDS = new Set(['message', 'tree-new', 'filter', 'branch-new', 'branch-rename', 'branch-upstream', 'clone-target', 'tag-name', 'comment', 'new-change', 'edit-file'])
 // The field this pane last put the ring on; '' when the ring is on a button.
 // A plugin's own `$.ui.focus` raises no `ui.focus` hook to hear, so it is kept here.
 let insertField = ''
@@ -76,8 +76,9 @@ export async function syncMode($: Engine): Promise<void> {
   if (!isFocused) {
     insertField = ''
   }
-  if (wasFocused && !isFocused && (chosen.armed !== '' || chosen.help || chosen.isFiltering)) {
-    await patch($, { armed: '', help: false, isFiltering: false })
+  // Leaving CODE (esc) drops what was armed and the Git tab's row menus.
+  if (wasFocused && !isFocused && (chosen.armed !== '' || chosen.help || chosen.isFiltering || chosen.mergeMenu !== '' || chosen.rowMenu !== '')) {
+    await patch($, { armed: '', help: false, isFiltering: false, ...CLOSED_MENUS })
   }
   wasFocused = isFocused
   await setMode($, !isFocused ? 'normal' : insertField !== '' ? 'insert' : 'code')

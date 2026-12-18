@@ -6,20 +6,23 @@ import type { EngineInterface, RenderChildren } from 'claude-code'
 import type { Change } from '../../types'
 import * as ops from '../git.js'
 import { conflictAsk, reviewAsk, toPrompt } from '../agent.js'
-import { generateMessage, gitIn, isConflict, isStaged, isUnstaged } from '../git.js'
+import { generateMergeMessage, generateMessage, gitIn, isConflict, isStaged, isUnstaged } from '../git.js'
 import { openHelix } from '../helix.js'
 import { ICON } from '../icons.js'
 import { focusField } from '../mode.js'
 import { firstLine } from '../paths.js'
 import { confirmed } from '../confirm.js'
-import { busy, fail, patch } from '../repo.js'
+import { busy, fail, openRowMenu, patch } from '../repo.js'
 import { TONE } from '../ui-kit.js'
 import { statusColor, statusMark } from './context.js'
+import { cloneOf } from './clone.js'
 import type { PaneCtx } from './context.js'
 import { conflictsOf, toldConflicts } from './conflicts.js'
 import { worktreesOf } from './trees.js'
 import { branchesOf } from './branches.js'
 import { commitsOf, stashOf } from './stash.js'
+import { tagsOf } from './tags.js'
+import { fileMenuOf } from './history.js'
 
 type Engine = EngineInterface
 
@@ -33,7 +36,15 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
   const { Box, Text, Button, Input } = ctx.ui
 
   if (!state.isRepo) {
-    return noRepo
+    // Without git, nothing to clone with; in a folder that is no repository, one can come.
+    return state.gitError === 'missing' ? (
+      noRepo
+    ) : (
+      <Box flexDirection="column">
+        {noRepo}
+        <Box marginTop={1}>{cloneOf($, ctx)}</Box>
+      </Box>
+    )
   }
   // A conflicted path is neither staged nor pending: adding it marks it
   // resolved, so it gets its own list and its own buttons.
@@ -59,8 +70,24 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
       fail($, 'git restore', await ops.unstageAll(gitIn($, state.root)))
     })
 
+  // m: in a merge that waits, the merge's message (D8); else the staged diff's.
   const generate = () =>
     busy($, 'gerando mensagem…', async () => {
+      if (operation === 'merge') {
+        if (conflicts.length > 0) {
+          $.ui.toast(`${ICON.warn} resolva os conflitos antes de gerar a mensagem do merge`)
+
+          return
+        }
+        const message = await generateMergeMessage($, state.root, state.branch)
+
+        if (message !== undefined && message !== '') {
+          draft = message
+          await patch($, { message, messageOp: 'merge' })
+        }
+
+        return
+      }
       if (staged.length === 0) {
         $.ui.toast(`${ICON.warn} nada em stage para descrever`)
 
@@ -80,6 +107,23 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
 
       if (typed !== undefined) {
         await backToCode('commit')
+      }
+      // In a merge that waits, a commit with the field's words is continuar with them.
+      if (operation === 'merge' && conflicts.length > 0) {
+        $.ui.toast(`${ICON.warn} ainda há ${conflicts.length} conflito(s)`)
+
+        return
+      }
+      if (operation === 'merge' && message !== '') {
+        const done = await ops.commit(gitIn($, state.root), message)
+
+        if (!(await toldConflicts($, state.root, 'merge', done))) {
+          draft = ''
+          await patch($, { message: '', messageOp: '' })
+          $.ui.toast(`${ICON.merge} merge concluído: ${firstLine(message)}`)
+        }
+
+        return
       }
       if (staged.length === 0) {
         $.ui.toast(`${ICON.warn} nada em stage: marque os arquivos primeiro`)
@@ -161,6 +205,8 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
     const isConflicted = filePath[1]?.startsWith('c-') === true
     const send = () => toPrompt($, isConflicted ? conflictAsk(path, state.operation) : reviewAsk(path))
     tabKey('helix', 'e', 'helix', () => openHelix($, state.root, path))
+    // v on a changed file (not a conflict): its history and blame (D11).
+    if (!isConflicted) tabKey('file-menu', 'v', 'histórico/blame', () => openRowMenu($, chosen, chosen.cursor))
     tabKey('agent', 'y', 'agente', send)
     if (!ctx.silentKeys.some(one => one.id === 'agent-at')) ctx.silentKeys.push({ id: 'agent-at', hotkey: '@', label: 'agente', press: send })
   }
@@ -177,7 +223,14 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
   tabKey('insert', 'i', 'campo', message)
 
   // The operation's band and the conflicts: drawn here, so their rows come first.
-  const { operationBox, looseConflicts } = conflictsOf($, ctx, conflicts)
+  const field = {
+    text: () => draft ?? chosen.message,
+    clear: async () => {
+      draft = ''
+      await patch($, { message: '', messageOp: '' })
+    },
+  }
+  const { operationBox, looseConflicts } = conflictsOf($, ctx, conflicts, field)
 
   // A function, drawn in place: its rows register in the order drawn.
   const syncBox = () => (
@@ -197,10 +250,12 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
           </Text>
         </Button>
       </Box>
+      {cloneOf($, ctx)}
     </Box>
   )
 
   const row = (change: Change, isIndex: boolean) => (
+    <Box key={`filerow:${isIndex ? 'staged' : 'tree'}:${change.path}`} flexDirection="column">
     <Button
       key={`${isIndex ? 'staged' : 'tree'}:${change.path}`}
       plain
@@ -216,6 +271,8 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
       <Text color={TONE.fg}>{change.path}</Text>
       {!isIndex && chosen.armed === `discard:${change.path}` && <Text color={TONE.warn} bold> · descartar? x de novo</Text>}
     </Button>
+    {fileMenuOf($, ctx, `${isIndex ? 'staged' : 'tree'}:${change.path}`, change)}
+    </Box>
   )
 
   return (
@@ -258,6 +315,8 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
         submitLabel="commit"
         onInput={value => {
           draft = value
+          // Written while a merge waits: continuar takes it (D8). Told once, not at every key.
+          if (operation === 'merge' && chosen.messageOp !== 'merge') void patch($, { messageOp: 'merge' })
         }}
         onSubmit={value => {
           void commit(value)
@@ -286,7 +345,8 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
       {syncBox()}
       {branchesOf($, ctx)}
       {stashOf($, ctx)}
-      {commitsOf(ctx)}
+      {commitsOf($, ctx, field)}
+      {tagsOf($, ctx)}
       {worktreesOf($, ctx)}
     </Box>
   )

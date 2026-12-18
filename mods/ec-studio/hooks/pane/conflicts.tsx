@@ -4,8 +4,8 @@
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { Change } from '../../types'
-import { conflictAsk, toPrompt } from '../agent.js'
-import { abort as abortOp, gitIn, hasConflictMarkers, keepSide, markResolved, proceed as proceedOp, readOperation, skip as skipOp } from '../git.js'
+import { conflictAsk, mergeReviewAsk, resolveAllAsk, toPrompt } from '../agent.js'
+import { abort as abortOp, gitIn, readSides, hasConflictMarkers, keepSide, markResolved, proceed as proceedOp, readOperation, skip as skipOp } from '../git.js'
 import type { Ran } from '../git.js'
 import { openHelix } from '../helix.js'
 import { ICON } from '../icons.js'
@@ -14,6 +14,7 @@ import { confirmed } from '../confirm.js'
 import { busy, fail } from '../repo.js'
 import { TONE } from '../ui-kit.js'
 import type { PaneCtx } from './context.js'
+import type { MessageField } from './stash.js'
 import { isOnTree } from './trees.js'
 
 type Engine = EngineInterface
@@ -46,6 +47,7 @@ export function conflictsOf(
   $: Engine,
   ctx: PaneCtx,
   conflicts: readonly Change[],
+  field: MessageField,
 ): { operationBox: RenderChildren; looseConflicts: RenderChildren } {
   const { chosen, state, act, sel, tabKey } = ctx
   const { Box, Text, Button } = ctx.ui
@@ -59,8 +61,14 @@ export function conflictsOf(
 
         return
       }
-      const ran = await proceedOp(gitIn($, state.root), operation)
+      // The field's words only when written or made while the merge waited (D8).
+      const message = field.text().trim()
+      const isFieldsMessage = operation === 'merge' && chosen.messageOp === 'merge' && message !== ''
+      const ran = isFieldsMessage ? await gitIn($, state.root)(['commit', '-m', message], 120000) : await proceedOp(gitIn($, state.root), operation)
 
+      if (isFieldsMessage && ran.exitCode === 0) {
+        await field.clear()
+      }
       if (!(await toldConflicts($, state.root, operation, ran))) {
         $.ui.toast(`${ICON.check} ${operation} concluído`)
       }
@@ -119,6 +127,41 @@ export function conflictsOf(
       }
       fail($, 'git add', await markResolved(gitIn($, state.root), change.path))
     })
+
+  // The agent on the whole operation (D7): its sides read by the press, with busy.
+  const readGitFile = async (name: string) => {
+    const at = (await gitIn($, state.root)(['rev-parse', '--git-path', name])).stdout.trim()
+    const path = at.startsWith('/') ? at : join(state.root, at)
+
+    try {
+      return at !== '' && (await $.fs.exists(path)) ? await $.fs.read(path) : ''
+    } catch {
+      return ''
+    }
+  }
+  const resolveAll = () =>
+    busy($, 'lendo os lados…', async () => {
+      const sides = await readSides(gitIn($, state.root), operation, state.branch, readGitFile)
+
+      if (sides !== undefined) {
+        await toPrompt($, resolveAllAsk(sides, conflicts.map(change => change.path)))
+      }
+    })
+  const review = () =>
+    busy($, 'lendo os lados…', async () => {
+      const sides = await readSides(gitIn($, state.root), 'merge', state.branch, readGitFile)
+
+      if (sides?.op === 'merge') {
+        await toPrompt($, mergeReviewAsk(sides.ours, sides.theirs))
+      }
+    })
+  const canResolveAll = operation !== '' && conflicts.length > 0
+  const canReview = operation === 'merge' && conflicts.length === 0
+  // y off the file rows (D1): every conflict, else the merge's review; a file row's y is its own.
+  if (!/^(tree|staged|c-[a-z]+):/.test(chosen.cursor)) {
+    if (canResolveAll) tabKey('agent', 'y', 'agente: tudo', resolveAll)
+    else if (canReview) tabKey('agent', 'y', 'agente: revisar', review)
+  }
 
   const armedLabel = (key: string, words: string) => (chosen.armed === key ? `${words}? l de novo` : words)
   const conflictRow = (change: Change) => (
@@ -183,6 +226,18 @@ export function conflictsOf(
               {ICON.play} continuar
             </Text>
           </Button>
+          {canResolveAll && (
+            <Button key="op-agent-all" plain onPress={act('op-agent-all', resolveAll)}>
+              {sel('op-agent-all')}
+              <Text color={TONE.link}>{ICON.magic} agente: resolver tudo</Text>
+            </Button>
+          )}
+          {canReview && (
+            <Button key="op-agent-review" plain onPress={act('op-agent-review', review)}>
+              {sel('op-agent-review')}
+              <Text color={TONE.link}>{ICON.magic} agente: revisar</Text>
+            </Button>
+          )}
           {operation === 'rebase' && (
             <Button key="op-skip" plain onPress={act('op-skip', skipCommit)}>
               {sel('op-skip')}

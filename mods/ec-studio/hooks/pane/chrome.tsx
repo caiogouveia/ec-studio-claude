@@ -7,7 +7,7 @@ import { ICON } from '../icons.js'
 import { TITLE, closePane } from '../mode.js'
 import { beforeKey } from '../confirm.js'
 import { patch } from '../repo.js'
-import { ENTER_ACTION, ENTER_CHORD, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
+import { ENTER_ACTION, ENTER_CHORD, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
 import { TONE, chip, rule, tabLabel } from '../ui-kit.js'
 import type { Seg } from '../ui-kit.js'
 import type { PaneCtx } from './context.js'
@@ -101,8 +101,12 @@ export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChil
 
 /** The help (0): every key of the mod, grouped, in place of the tab. Drawn after the tab, whose keys it lists. */
 export function drawHelp(ctx: PaneCtx): RenderChildren {
-  const { tabKeys, empty } = ctx
+  const { tabKeys, empty, chosen } = ctx
   const { Box, Text } = ctx.ui
+  // The help words keys as the map does (the legend's labels are short); the tab's keys that
+  // act elsewhere than where the cursor stands now come after, under their own heading.
+  const map = TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab] ?? []
+  const elsewhere = map.filter(one => !tabKeys.some(own => own.hotkey === one.key))
   // ── Help (0): every key of the mod, grouped, in place of the body ──
   const helpLine = (key: string, words: string, id: string) => (
     <Text key={id} wrap="truncate-end">
@@ -132,7 +136,15 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
         </Text>
       </Box>
       {tabKeys.length === 0 && empty('nenhuma tecla própria')}
-      {tabKeys.map(one => helpLine(one.hotkey, one.label, `h-${one.id}`))}
+      {tabKeys.map(one => helpLine(one.hotkey, map.find(entry => entry.key === one.hotkey)?.words ?? one.label, `h-${one.id}`))}
+      {elsewhere.length > 0 && (
+        <Box marginTop={1}>
+          <Text color={TONE.dim} bold>
+            Noutras linhas
+          </Text>
+        </Box>
+      )}
+      {elsewhere.map(one => helpLine(one.key, one.words, `h-map-${one.key}`))}
       <Box marginTop={1}>
         <Text color={TONE.dim} bold>
           Pelo prompt

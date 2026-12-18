@@ -301,3 +301,214 @@ test('removeWorktree never forces', async () => {
 
   expect(g.calls).toEqual([{ args: ['worktree', 'remove', '/repo-x'], timeoutMs: 60000 }])
 })
+
+// ── git-tab-more-features: remotes, tracking, main branch, tags ─────────────
+
+import { defaultRemote, mainBranchOf, parseRemoteNames, parseTags, parseTracking, splitRemoteRef } from '../hooks/git.js'
+
+test('Repositório sem remoto: no remote to choose, so an action has none', () => {
+  expect(defaultRemote({ upstreamRemote: '', remoteNames: [] })).toBe('')
+  // Several remotes, none of them origin and no upstream: none either.
+  expect(defaultRemote({ upstreamRemote: '', remoteNames: ['a', 'b'] })).toBe('')
+})
+
+test('defaultRemote: the upstream\'s remote, else origin, else the only one', () => {
+  expect(defaultRemote({ upstreamRemote: 'fork', remoteNames: ['origin', 'fork'] })).toBe('fork')
+  expect(defaultRemote({ upstreamRemote: '', remoteNames: ['fork', 'origin'] })).toBe('origin')
+  expect(defaultRemote({ upstreamRemote: '', remoteNames: ['fork'] })).toBe('fork')
+})
+
+test('splitRemoteRef: the longest remote prefix wins; an unknown remote is none', () => {
+  expect(splitRemoteRef('origin/feat/x', ['origin'])).toEqual({ remote: 'origin', branch: 'feat/x' })
+  expect(splitRemoteRef('team/up/feat/x', ['team', 'team/up'])).toEqual({ remote: 'team/up', branch: 'feat/x' })
+  expect(splitRemoteRef('nope/feat/x', ['origin'])).toBeUndefined()
+  expect(splitRemoteRef('origin/', ['origin'])).toBeUndefined()
+})
+
+test('parseRemoteNames and parseTracking: gone branches and the current upstream', () => {
+  expect(parseRemoteNames('origin\nteam/up\n')).toEqual(['origin', 'team/up'])
+  const tracked = parseTracking(
+    ['main\t\torigin/main\torigin', 'feat/x\t[gone]\torigin/feat/x\torigin', 'feat/y\t[ahead 1]\torigin/feat/y\torigin', 'solta\t\t\t', ''].join('\n'),
+    'main',
+  )
+  expect(tracked).toEqual({ gone: ['feat/x'], upstream: 'origin/main', upstreamRemote: 'origin' })
+  expect(parseTracking('', 'main')).toEqual({ gone: [], upstream: '', upstreamRemote: '' })
+})
+
+test('mainBranchOf: the remote HEAD, else main, else master; empty without them, never the current one', () => {
+  const heads = 'refs/remotes/origin/HEAD\torigin/trunk\nrefs/remotes/origin/trunk\t\n'
+  expect(mainBranchOf(heads, 'origin', ['trunk', 'feat/x'], 'feat/y')).toBe('trunk')
+  // No local copy: the remote ref itself.
+  expect(mainBranchOf(heads, 'origin', ['feat/x'], 'feat/y')).toBe('origin/trunk')
+  expect(mainBranchOf('refs/remotes/team/up/HEAD\tteam/up/dev\n', 'team/up', ['dev'], 'x')).toBe('dev')
+  expect(mainBranchOf('', 'origin', ['master', 'feat/x'], 'feat/y')).toBe('master')
+  expect(mainBranchOf('', 'origin', ['feat/x'], 'main')).toBe('main')
+  expect(mainBranchOf('', '', ['feat/x'], 'feat/y')).toBe('')
+})
+
+test('parseTags: name and age, 10 at most', () => {
+  const lines = Array.from({ length: 12 }, (_, index) => `v1.${index}.0\t${index} days ago`).join('\n')
+  expect(parseTags(lines)).toHaveLength(10)
+  expect(parseTags('v1.2.0\t2 days ago\n')).toEqual([{ name: 'v1.2.0', age: '2 days ago' }])
+})
+
+// ── git-tab-more-features: clone targets ────────────────────────────────────
+
+import { cloneTarget } from '../hooks/git.js'
+
+test('cloneTarget: dono/repo and GitHub URLs by gh, others by git clone --', () => {
+  expect(cloneTarget('acme/lib', '/p', true)).toEqual({ kind: 'ok', name: 'lib', dest: '/p/lib', argv: ['gh', 'repo', 'clone', 'acme/lib', '/p/lib'] })
+  expect(cloneTarget('https://github.com/acme/lib.git', '/p', true)).toMatchObject({ name: 'lib', argv: ['gh', 'repo', 'clone', 'https://github.com/acme/lib.git', '/p/lib'] })
+  // A GitHub URL without gh goes by git.
+  expect(cloneTarget('https://github.com/acme/lib', '/p', false)).toMatchObject({ argv: ['git', 'clone', '--', 'https://github.com/acme/lib', '/p/lib'] })
+  expect(cloneTarget('git@github.com:acme/lib.git', '/p', true)).toMatchObject({ name: 'lib', argv: ['gh', 'repo', 'clone', 'git@github.com:acme/lib.git', '/p/lib'] })
+  expect(cloneTarget('ssh://git@github.com/acme/lib', '/p', true)).toMatchObject({ argv: ['gh', 'repo', 'clone', 'ssh://git@github.com/acme/lib', '/p/lib'] })
+  expect(cloneTarget('git@gitlab.com:acme/tools.git', '/p', true)).toMatchObject({ name: 'tools', argv: ['git', 'clone', '--', 'git@gitlab.com:acme/tools.git', '/p/tools'] })
+  expect(cloneTarget('https://gitlab.com/acme/tools/', '/p/', true)).toMatchObject({ dest: '/p/tools' })
+})
+
+test('Nome curto sem gh', () => {
+  expect(cloneTarget('acme/lib', '/p', false)).toEqual({ kind: 'needs-gh' })
+})
+
+test('Alvo recusado', () => {
+  for (const bad of ['--upload-pack=touch x', 'ext::sh -c x', 'https://example.com/a/..', 'file:///etc', '../outro', '/tmp/repo', '-x/y']) {
+    expect(cloneTarget(bad, '/p', true).kind).toBe('refused')
+  }
+})
+
+// ── git-tab-more-features: merge preview ────────────────────────────────────
+
+import { previewMerge } from '../hooks/git.js'
+
+const answering = (exitCode: number, stdout: string, stderr = ''): Git => async () => ({ exitCode, stdout, stderr })
+
+test('previewMerge: 0 is clean; 1 lists the conflicted files; a usage of an old git is unsupported', async () => {
+  expect(await previewMerge(answering(0, 'abc123\n'), 'feat/x')).toEqual({ kind: 'clean', files: [], error: '' })
+  expect(await previewMerge(answering(1, 'cc46883\na.ts\nb.ts\n'), 'feat/x')).toEqual({ kind: 'conflicts', files: ['a.ts', 'b.ts'], error: '' })
+  expect((await previewMerge(answering(129, '', 'usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>'), 'feat/x')).kind).toBe('unsupported')
+  // The usage in another language, by its exit.
+  expect((await previewMerge(answering(129, '', 'uso: git merge-tree …'), 'feat/x')).kind).toBe('unsupported')
+  expect(await previewMerge(answering(128, '', 'fatal: feat/y - not something we can merge\nx'), 'feat/y')).toEqual({ kind: 'failed', files: [], error: 'fatal: feat/y - not something we can merge' })
+})
+
+// ── git-tab-more-features: the sides of an operation, for the agent ─────────
+
+import { mergeReviewAsk, resolveAllAsk } from '../hooks/agent.js'
+import { readSides } from '../hooks/git.js'
+
+/** A git that answers by the joined arguments. */
+const gitOf = (answers: Record<string, string>): Git => async args => {
+  const out = answers[args.join(' ')]
+
+  return out === undefined ? { exitCode: 128, stdout: '', stderr: 'fatal' } : { exitCode: 0, stdout: out, stderr: '' }
+}
+const noFile = async () => ''
+
+test('merge sides: both branches and up to 20 commits of each since the base, in the ask', async () => {
+  const many = Array.from({ length: 25 }, (_, index) => `f${index} feat ${index}`).join('\n')
+  const git: Git = async args => {
+    const line = args.join(' ')
+    if (line === 'name-rev --name-only --no-undefined MERGE_HEAD') return { exitCode: 0, stdout: 'feat/x\n', stderr: '' }
+    if (line === 'merge-base HEAD MERGE_HEAD') return { exitCode: 0, stdout: 'b4se\n', stderr: '' }
+    if (line === 'log --oneline -20 b4se..HEAD') return { exitCode: 0, stdout: 'a1 main: login\n', stderr: '' }
+    // git cuts at 20 itself (-20): the fake answers as git would.
+    if (line === 'log --oneline -20 b4se..MERGE_HEAD') return { exitCode: 0, stdout: many.split('\n').slice(0, 20).join('\n'), stderr: '' }
+
+    return { exitCode: 128, stdout: '', stderr: 'fatal' }
+  }
+  const sides = await readSides(git, 'merge', 'main', noFile)
+  expect(sides).toMatchObject({ op: 'merge', ours: 'main', theirs: 'feat/x', oursCommits: ['a1 main: login'] })
+  expect(sides?.op === 'merge' ? sides.theirsCommits.length : 0).toBe(20)
+
+  const ask = resolveAllAsk(sides!, ['a.ts', 'b.ts', 'c.ts'])
+  for (const words of ['merge de feat/x em main', '@a.ts @b.ts @c.ts', 'a1 main: login', 'f19 feat 19', 'não faça commit nem continue o merge']) {
+    expect(ask).toContain(words)
+  }
+  expect(ask).not.toContain('f20 feat 20')
+})
+
+test('merge sides: MERGE_HEAD with no branch name reads as its short hash', async () => {
+  const sides = await readSides(gitOf({ 'rev-parse --short MERGE_HEAD': '9f8e7d6\n' }), 'merge', 'main', noFile)
+  expect(sides).toMatchObject({ theirs: '9f8e7d6', oursCommits: [], theirsCommits: [] })
+})
+
+test('rebase sides: the target, the branch replayed and the commit now', async () => {
+  const files: Record<string, string> = { 'rebase-merge/onto': 'abc123\n', 'rebase-merge/head-name': 'refs/heads/feat/x\n' }
+  const git = gitOf({ 'name-rev --name-only --no-undefined abc123': 'main\n', 'log -1 --format=%h %s REBASE_HEAD': 'c4d5e6f feat: exporta\n' })
+  const sides = await readSides(git, 'rebase', 'HEAD solto', async path => files[path] ?? '')
+  expect(sides).toEqual({ op: 'rebase', onto: 'main', branch: 'feat/x', commit: 'c4d5e6f feat: exporta' })
+
+  const ask = resolveAllAsk(sides!, ['a.ts'])
+  for (const words of ['rebase de feat/x sobre main', 'c4d5e6f feat: exporta', '@a.ts', 'os lados se invertem', 'não faça commit nem continue o rebase']) {
+    expect(ask).toContain(words)
+  }
+})
+
+test('cherry-pick and revert sides: the commit and the current branch', async () => {
+  const picked = await readSides(gitOf({ 'log -1 --format=%h %s CHERRY_PICK_HEAD': 'c4d5e6f fix: login\n' }), 'cherry-pick', 'main', noFile)
+  expect(picked).toEqual({ op: 'cherry-pick', commit: 'c4d5e6f fix: login', branch: 'main' })
+  expect(resolveAllAsk(picked!, ['a.ts'])).toContain('cherry-pick de c4d5e6f fix: login em main: @a.ts')
+  expect(resolveAllAsk(picked!, ['a.ts'])).toContain('não faça commit nem continue o cherry-pick')
+
+  const reverted = await readSides(gitOf({ 'log -1 --format=%h %s REVERT_HEAD': '1a2b3c4 feat: velho\n' }), 'revert', 'main', noFile)
+  expect(resolveAllAsk(reverted!, ['b.ts'])).toContain('revert de 1a2b3c4 feat: velho em main')
+  expect(resolveAllAsk(reverted!, ['b.ts'])).toContain('não faça commit nem continue o revert')
+})
+
+test('mergeReviewAsk names both sides and both diffs, and no commit', () => {
+  const ask = mergeReviewAsk('main', 'feat/x')
+  for (const words of ['merge de feat/x em main', 'git diff HEAD', 'git diff MERGE_HEAD', 'Não faça commit']) expect(ask).toContain(words)
+})
+
+// ── git-tab-more-features: the merge commit's message ───────────────────────
+
+import { MAX_MERGE_SUBJECTS, MERGE_SYSTEM, buildMergePrompt } from '../hooks/git.js'
+
+test('buildMergePrompt: who comes in, its commits (30 at most), the summary and the change\'s goal', () => {
+  const subjects = Array.from({ length: 40 }, (_, index) => `feat: passo ${index}`)
+  const prompt = buildMergePrompt({ theirs: 'feat/add-export', ours: 'main', subjects, stat: ' src/export.ts | 40 +\n', spec: { name: 'add-export', goal: 'Exportar o relatório em CSV.' } })
+
+  for (const words of ['Merge de feat/add-export em main', 'Commits que entram (30)', '- feat: passo 29', 'src/export.ts | 40 +', 'Objetivo da change: Exportar o relatório em CSV.']) {
+    expect(prompt).toContain(words)
+  }
+  expect(prompt).not.toContain('passo 30')
+  expect(MAX_MERGE_SUBJECTS).toBe(30)
+  expect(MERGE_SYSTEM).toContain('É um commit de merge: o resumo diz o que entra.')
+  expect(MERGE_SYSTEM).toContain('sem Co-Authored-By')
+})
+
+// ── git-tab-more-features: a file's history and blame ───────────────────────
+
+import { MAX_HISTORY_LINES, fileBlame, fileHistory, lookSlug } from '../hooks/git.js'
+
+test('fileHistory: log --follow of 50 with diffs; cut at 5000 lines and said so', async () => {
+  const seen: string[] = []
+  const long = Array.from({ length: 6000 }, (_, index) => `+linha ${index}`).join('\n')
+  const git: Git = async args => {
+    seen.push(args.join(' '))
+    if (args[0] === 'log' && args[1] === '-1') return { exitCode: 0, stdout: 'a1b2c3d\n', stderr: '' }
+
+    return { exitCode: 0, stdout: long, stderr: '' }
+  }
+  const got = await fileHistory(git, 'src/a.ts')
+
+  expect(seen.at(-1)).toBe('log --follow -n 50 -p --date=short --format=commit %h  %ad  %an%n    %s -- src/a.ts')
+  expect(got.kind).toBe('done')
+  const text = got.kind === 'done' ? got.text : ''
+  expect(text.split('\n')).toHaveLength(MAX_HISTORY_LINES + 2)
+  expect(text).toContain('[cortado em 5000 linhas]')
+  expect(text).not.toContain('+linha 5000')
+})
+
+test('Arquivo sem commit', async () => {
+  const none: Git = async () => ({ exitCode: 0, stdout: '', stderr: '' })
+  expect(await fileHistory(none, 'novo.ts')).toEqual({ kind: 'no-commits' })
+  expect(await fileBlame(none, 'novo.ts')).toEqual({ kind: 'no-commits' })
+})
+
+test('fileBlame and the session file names', async () => {
+  const git: Git = async args => ({ exitCode: 0, stdout: args[0] === 'blame' ? 'a1b2c3d (ana 2026-12-01 1) x\n' : 'a1b2c3d\n', stderr: '' })
+  expect(await fileBlame(git, 'src/a.ts')).toEqual({ kind: 'done', text: 'a1b2c3d (ana 2026-12-01 1) x\n' })
+  expect(lookSlug('src/deep/a.ts')).toBe('src__deep__a.ts')
+})

@@ -200,8 +200,14 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     tabKeys,
     silentKeys,
     tabKey: (id, hotkey, label, press) => {
-      if (!tabKeys.some(one => one.id === id || one.hotkey === hotkey)) {
+      const taken = tabKeys.find(one => one.id === id || one.hotkey === hotkey)
+
+      if (taken === undefined) {
         tabKeys.push({ id, hotkey, label, press })
+      } else if (taken.id !== id) {
+        // Two actions on one key where the cursor is: the first keeps it. Told
+        // for the tests (spec git-workflow, "Sem tecla duplicada por contexto").
+        $.ui.log(`ec-studio: tecla ${hotkey} disputada por ${taken.id} e ${id}`, { to: 'debug' })
       }
     },
     // Drawn while the rows still register: the stored cursor, as it is.

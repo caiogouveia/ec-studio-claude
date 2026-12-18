@@ -27,6 +27,23 @@ export type StashEntry = { ref: string; message: string }
 /** One commit of the branch: short hash, relative age, subject. */
 export type CommitEntry = { hash: string; age: string; subject: string }
 
+/** One tag, the newest first: its name and relative age. */
+export type TagEntry = { name: string; age: string }
+
+/** A branch the cleanup lists, and why: merged into the main branch, its upstream gone, or both. */
+export type CleanupEntry = { branch: string; reason: 'mesclada' | '[gone]' | 'mesclada · [gone]' }
+
+/** What the merge of a branch would leave, foreseen without touching the tree (merge-tree). */
+export type MergePreview = {
+  branch: string
+  /** The HEAD it was foreseen against: another HEAD makes it stale. */
+  head: string
+  kind: '' | 'running' | 'clean' | 'conflicts' | 'unsupported' | 'failed'
+  files: string[]
+  /** The first line of what failed (`failed`). */
+  error: string
+}
+
 export type Entry = { name: string; isDir: boolean; size: number }
 
 /** The Files tab's preview of one file: its text, or why only a notice shows. */
@@ -67,10 +84,24 @@ export type View = {
   previewPath: string
   /** The file whose diff is open; '' shows the list. */
   diffPath: string
-  /** The Git tab's name field that shows: a new branch, or the current one's new name. */
-  naming: '' | 'branch' | 'rename'
+  /** The Git tab's field that shows: a new branch, the current one's new name, its upstream, a clone or a tag. */
+  naming: '' | 'branch' | 'rename' | 'upstream' | 'clone' | 'tag'
   /** The branch whose merge and rebase choices show under its row (v); '' for none. */
   mergeMenu: string
+  /** The menu of one row, open under it: `log:<hash>`, `file:<path>` or `cherry:<branch>`; '' for none. */
+  rowMenu: string
+  /** The cleanup list (limpar mescladas) is open. */
+  cleanup: boolean
+  /** The branches the cleanup lists, read again at every refresh while it is open. */
+  cleanupList: CleanupEntry[]
+  /** The foreseen merge of the branch whose menu is open. */
+  mergePreview: MergePreview
+  /** The commits of another branch the current one lacks (cherry-pick), newest first. */
+  cherryList: CommitEntry[]
+  /** Where the last clone went; '' for none. */
+  cloned: string
+  /** `merge` when the message field was written or generated while a merge waited. */
+  messageOp: '' | 'merge'
   /** The commit message as last generated or submitted. */
   message: string
   /** What is running now, as a line to show; '' when idle. */
@@ -212,6 +243,18 @@ export type Repo = {
   stashes: StashEntry[]
   /** The branch's last commits, newest first. */
   commits: CommitEntry[]
+  /** The 10 newest tags. */
+  tags: TagEntry[]
+  /** Local branches whose upstream is gone from the remote. */
+  gone: string[]
+  /** The main branch (the remote's HEAD, else main, else master); '' when none is known. */
+  mainBranch: string
+  /** The names `git remote` gives. */
+  remoteNames: string[]
+  /** The remote of the current branch's upstream; '' without one. */
+  upstreamRemote: string
+  /** The current branch's upstream (`origin/x`); '' without one. */
+  upstream: string
   operation: Operation
   /** Why there is no repository: git missing, or the folder is not one. */
   gitError: '' | 'missing' | 'not-repo'

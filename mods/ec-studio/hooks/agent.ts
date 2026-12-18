@@ -3,6 +3,7 @@
 // the prompt so the person finishes the ask.
 import type { EngineInterface } from 'claude-code'
 
+import type { Sides } from './git.js'
 import { ICON } from './icons.js'
 import { PANE, TITLE, WB_PANE, syncMode } from './mode.js'
 
@@ -29,6 +30,30 @@ export const conflictAsk = (path: string, operation: string): string => {
 
   return `Resolva o conflito de ${file} ${what}. Os dois lados estão entre <<<<<<< e >>>>>>>: ${sides}. Junte o que cada lado tem de certo, tire os marcadores e não faça commit nem continue o ${operation === '' ? 'trabalho' : operation}. `
 }
+
+const filesOf = (paths: readonly string[]): string => paths.map(path => `@${path.replace(/^\/+/, '')}`).join(' ')
+const listed = (commits: readonly string[]): string => (commits.length === 0 ? 'nenhum' : commits.join('; '))
+
+/**
+ * The ask to resolve every conflicted file of the operation that waits (D7),
+ * with its sides as `readSides` read them, ending in "não faça commit".
+ */
+export const resolveAllAsk = (sides: Sides, files: readonly string[]): string => {
+  const how = 'Junte o que cada lado tem de certo e tire os marcadores'
+
+  if (sides.op === 'merge') {
+    return `Resolva todos os conflitos do merge de ${sides.theirs} em ${sides.ours}: ${filesOf(files)}. O lado de cima (HEAD, "nosso") é ${sides.ours}, e o de baixo ("deles") é ${sides.theirs}. Commits de ${sides.ours} desde a base comum: ${listed(sides.oursCommits)}. Commits de ${sides.theirs} desde a base comum: ${listed(sides.theirsCommits)}. ${how}; não faça commit nem continue o merge. `
+  }
+  if (sides.op === 'rebase') {
+    return `Resolva todos os conflitos do rebase de ${sides.branch} sobre ${sides.onto}, no commit ${sides.commit || '?'}: ${filesOf(files)}. No rebase os lados se invertem: o de cima (HEAD, "nosso") é ${sides.onto} com o que já foi reaplicado, e o de baixo ("deles") é o commit da vez de ${sides.branch}. ${how}; não faça commit nem continue o rebase. `
+  }
+
+  return `Resolva todos os conflitos do ${sides.op} de ${sides.commit || '?'} em ${sides.branch}: ${filesOf(files)}. O lado de cima (HEAD, "nosso") é ${sides.branch}, e o de baixo ("deles") é o que o ${sides.op} ${sides.op === 'revert' ? 'desfaz' : 'aplica'}. ${how}; não faça commit nem continue o ${sides.op}. `
+}
+
+/** The review of a merge that waits, its conflicts resolved: the agent reads both diffs itself. */
+export const mergeReviewAsk = (ours: string, theirs: string): string =>
+  `Revise o merge de ${theirs} em ${ours}, que espera continuar. Rode \`git diff HEAD\` (o resultado contra ${ours}, o nosso) e \`git diff MERGE_HEAD\` (contra ${theirs}, o deles) e aponte o que se perdeu ou ficou incoerente de cada lado. Não faça commit nem continue o merge. `
 
 /**
  * Puts `text` in the prompt at the caret, never submitting it, and hands the

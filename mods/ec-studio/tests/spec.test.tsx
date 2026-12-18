@@ -648,7 +648,8 @@ test('issues: gh missing, without login, off GitHub, issues off, offline keeping
   await ui.unmount()
 })
 
-test('issues are read on the first look, then every 60 s only while the sub-tab shows', async ($, on) => {
+// 320 s of the clock, the repository read every 6 s of it: more than the 5 s a test gets.
+test('issues are read on the first look, then every 60 s only while the sub-tab shows', { timeoutMs: 20_000 }, async ($, on) => {
   const w = world(on)
   const ui = await start($, w)
   expect(ghRuns(w, 'issue list')).toBe(0)

@@ -3,8 +3,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Entry, Repo, View } from '../types'
-import { MAX_BRANCHES, MAX_COMMITS, git, gitIn, parseAllBranches, parseCommits, parseStashes, parseStatus, parseWorktrees, readDiff, readOperation } from './git.js'
+import type { Entry, MergePreview, Repo, View } from '../types'
+import { MAX_BRANCHES, MAX_COMMITS, defaultRemote, git, gitIn, mainBranchOf, parseAllBranches, parseCommits, parseRemoteNames, parseStashes, parseStatus, parseTags, parseTracking, parseWorktrees, readCleanup, readDiff, readOperation } from './git.js'
 import type { Ran } from './git.js'
 import { ICON } from './icons.js'
 import { basename, firstLine, join } from './paths.js'
@@ -19,6 +19,7 @@ export const MAX_ENTRIES = 300
 export const MAX_UNTRACKED_COUNTS = 50
 /** The worktrees whose clean or dirty state is asked at most per refresh. */
 export const MAX_TREE_LOOKS = 10
+export const EMPTY_PREVIEW: MergePreview = { branch: '', head: '', kind: '', files: [], error: '' }
 export const EMPTY_VIEW: View = {
   tab: 'files',
   subtab: 'changes',
@@ -36,6 +37,13 @@ export const EMPTY_VIEW: View = {
   diffPath: '',
   naming: '',
   mergeMenu: '',
+  rowMenu: '',
+  cleanup: false,
+  cleanupList: [],
+  mergePreview: EMPTY_PREVIEW,
+  cherryList: [],
+  cloned: '',
+  messageOp: '',
   message: '',
   busy: '',
   armed: '',
@@ -62,16 +70,22 @@ export const EMPTY_REPO: Repo = {
   remotes: [],
   stashes: [],
   commits: [],
+  tags: [],
+  gone: [],
+  mainBranch: '',
+  remoteNames: [],
+  upstreamRemote: '',
+  upstream: '',
   operation: '',
   gitError: '',
 }
 
 // Change a tag when its value's fields change: a reload keeps what was stored.
 const view = atom({ plugin: 'ec-studio', key: 'view' } as const, EMPTY_VIEW, {
-  shape: 'view-8',
+  shape: 'view-9',
 })
 const repo = atom({ plugin: 'ec-studio', key: 'repo' } as const, EMPTY_REPO, {
-  shape: 'repo-6',
+  shape: 'repo-7',
 })
 
 // A refresh that runs, and whether one more round was asked for meanwhile.
@@ -130,7 +144,7 @@ async function refreshOnce($: Engine): Promise<void> {
     fresh.gitError = isRepo ? '' : top.exitCode === -1 || top.exitCode === 127 ? 'missing' : 'not-repo'
 
     if (isRepo) {
-      const [status, numstat, trees, heads, operation, stashes, log] = await Promise.all([
+      const [status, numstat, trees, heads, operation, stashes, log, remoteNames, tracking, tags, symrefs] = await Promise.all([
         git($, root, ['status', '--porcelain=v1', '-b', '-z', '-uall', '--ignored=matching']),
         git($, root, ['diff', '--numstat', 'HEAD']),
         git($, root, ['worktree', 'list', '--porcelain']),
@@ -138,6 +152,10 @@ async function refreshOnce($: Engine): Promise<void> {
         readOperation(gitIn($, root), path => $.fs.exists(path), root),
         git($, root, ['stash', 'list', '--format=%gd\t%gs']),
         git($, root, ['log', '-n', String(MAX_COMMITS), '--format=%h\t%ar\t%s']),
+        git($, root, ['remote']),
+        git($, root, ['for-each-ref', '--format=%(refname:short)\t%(upstream:track)\t%(upstream:short)\t%(upstream:remotename)', 'refs/heads']),
+        git($, root, ['tag', '--sort=-creatordate', '--format=%(refname:short)\t%(creatordate:relative)']),
+        git($, root, ['for-each-ref', '--format=%(refname)\t%(symref:short)', 'refs/remotes']),
       ])
       Object.assign(fresh, parseStatus(status.stdout))
       fresh.operation = operation
@@ -146,6 +164,10 @@ async function refreshOnce($: Engine): Promise<void> {
       fresh.remotes = all.remote.slice(0, MAX_BRANCHES)
       fresh.stashes = stashes.exitCode === 0 ? parseStashes(stashes.stdout) : []
       fresh.commits = log.exitCode === 0 ? parseCommits(log.stdout) : []
+      fresh.remoteNames = remoteNames.exitCode === 0 ? parseRemoteNames(remoteNames.stdout) : []
+      Object.assign(fresh, tracking.exitCode === 0 ? parseTracking(tracking.stdout, fresh.branch) : {})
+      fresh.tags = tags.exitCode === 0 ? parseTags(tags.stdout) : []
+      fresh.mainBranch = mainBranchOf(symrefs.exitCode === 0 ? symrefs.stdout : '', defaultRemote(fresh), all.local, fresh.branch)
       const counts = new Map<string, readonly [number, number]>()
 
       for (const line of numstat.stdout.split('\n')) {
@@ -202,9 +224,57 @@ async function refreshOnce($: Engine): Promise<void> {
     if (JSON.stringify(fresh) !== before) {
       await update($, repo, () => fresh)
     }
+    // The field's words are the merge's only while a merge waits (D8).
+    if (isRepo && fresh.operation !== 'merge' && chosen.messageOp !== '') {
+      await patch($, { messageOp: '' })
+    }
+    // A preview is of one HEAD: another HEAD drops it (D6).
+    if (isRepo && chosen.mergePreview.kind !== '' && chosen.mergePreview.kind !== 'running') {
+      const head = (await git($, root, ['rev-parse', 'HEAD'])).stdout.trim()
+
+      if (head !== chosen.mergePreview.head) {
+        await patch($, { mergePreview: EMPTY_PREVIEW })
+      }
+    }
+    // The cleanup list is read again at every look while it is open (D3).
+    if (isRepo && chosen.cleanup) {
+      const list = (await readCleanup(gitIn($, root), fresh)) ?? []
+      const now = await read($, view)
+
+      if (now.cleanup && JSON.stringify(list) !== JSON.stringify(now.cleanupList)) {
+        await patch($, { cleanupList: list })
+      }
+    }
   } catch (error) {
     $.ui.log(`${PLUGIN}: ${String(error)}`, { to: 'debug' })
   }
+}
+
+/** Every row menu of the Git tab shut, with what each had read for itself. */
+export const CLOSED_MENUS: Pick<View, 'mergeMenu' | 'rowMenu' | 'mergePreview' | 'cherryList'> = {
+  mergeMenu: '',
+  rowMenu: '',
+  mergePreview: EMPTY_PREVIEW,
+  cherryList: [],
+}
+
+/**
+ * The row a menu hangs from, as a cursor key: the branch's (merge menu,
+ * cherry-pick list), else the row the menu was opened on (`log:<hash>`,
+ * `tree:<path>`, `staged:<path>`).
+ */
+export const menuOwner = (chosen: Pick<View, 'mergeMenu' | 'rowMenu' | 'cursor'>): string =>
+  chosen.mergeMenu !== ''
+    ? `br:${chosen.mergeMenu}`
+    : chosen.rowMenu.startsWith('cherry:')
+      ? `br:${chosen.rowMenu.slice('cherry:'.length)}`
+      : chosen.rowMenu !== ''
+        ? chosen.rowMenu
+        : chosen.cursor
+
+/** Opens the menu of one row (D2), closing any other, the merge menu too; again on the same row, it closes. */
+export function openRowMenu($: Engine, chosen: Pick<View, 'rowMenu'>, key: string): Promise<View> {
+  return patch($, chosen.rowMenu === key ? { ...CLOSED_MENUS, armed: '' } : { ...CLOSED_MENUS, rowMenu: key, armed: '' })
 }
 
 export function patch($: Engine, change: Partial<View>): Promise<View> {

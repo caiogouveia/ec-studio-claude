@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { activePane, currentInsertField, focusOn } from '../mode.js'
 import { basename, dirname, join } from '../paths.js'
-import { patch, refresh } from '../repo.js'
+import { CLOSED_MENUS, menuOwner, patch, refresh } from '../repo.js'
 import { stepSubtab } from '../tabs.js'
 import { closeWorkbench, follow, toggleWorkbench } from '../workbench/workbench.js'
 import type { PaneCtx, Press } from './context.js'
@@ -66,7 +66,8 @@ export async function open($: Engine, ctx: PaneCtx): Promise<void> {
 export const hasBack = (ctx: PaneCtx): boolean =>
   (ctx.chosen.tab === 'files' && (ctx.chosen.dir !== '' || ctx.chosen.previewPath !== '')) ||
   (ctx.chosen.tab === 'diff' && ctx.chosen.diffPath !== '') ||
-  (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'docs' && ctx.chosen.specFile !== '' && !ctx.chosen.editing)
+  (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'docs' && ctx.chosen.specFile !== '' && !ctx.chosen.editing) ||
+  (ctx.chosen.tab === 'git' && (ctx.chosen.mergeMenu !== '' || ctx.chosen.rowMenu !== ''))
 
 /** Up a folder, or out of a diff, with the cursor on what was left. */
 export async function back($: Engine, ctx: PaneCtx): Promise<void> {
@@ -80,6 +81,11 @@ export async function back($: Engine, ctx: PaneCtx): Promise<void> {
     await patch($, { diffPath: '', cursor: `diff:${chosen.diffPath}` })
   } else if (chosen.tab === 'spec' && chosen.subtab === 'docs' && chosen.specFile !== '' && !chosen.editing) {
     await patch($, { specFile: '', cursor: `doc:${chosen.specFile}` })
+
+    return
+  } else if (chosen.tab === 'git' && (chosen.mergeMenu !== '' || chosen.rowMenu !== '')) {
+    // Out of a row menu, the cursor is on the row it hangs from.
+    await patch($, { ...CLOSED_MENUS, armed: '', cursor: menuOwner(chosen) })
 
     return
   } else {
