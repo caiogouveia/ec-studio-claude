@@ -117,7 +117,7 @@ Escondida, ela não consulta o GitHub.
 
 Na sub-aba Changes cada change mostra os números das suas issues. O Detalhe lista as issues com título e estado (aberta, fechada ou não encontrada): tocar numa aberta leva a ela em Issues, e tocar numa fechada a abre no navegador.
 
-**Teclas e botões**, na issue do cursor. Embaixo dela aparece uma linha de botões com as mesmas ações (`ler`, `nova change`, `ir à change`, `comentar`, `navegador` e, quando cabe, `fechar`), cada um com a sua tecla. Os botões servem ao clique: `j`/`k` continuam andando de issue em issue.
+**Teclas e botões**, na issue do cursor. Embaixo dela (da primeira, antes de o cursor entrar na lista) aparece uma linha de botões com as mesmas ações (`ler`, `nova change`, `ir à change`, `comentar`, `navegador` e, quando cabe, `fechar`), cada um com a sua tecla. Os botões servem ao clique: `j`/`k` continuam andando de issue em issue.
 - `e` lê a issue no Helix: o título, o corpo e os comentários vão para um Markdown da sessão (`$XDG_RUNTIME_DIR/claude-mods/<sessão>/issues/issue-<n>.md`), aberto como os demais arquivos.
 - `n` põe no prompt, sem enviar, o pedido da skill `openspec-propose` para criar uma change a partir da issue. O título e o corpo da issue vão num bloco rotulado como dado escrito por terceiros, e você revisa e envia. Numa issue que já tem change ativa, ou com um rascunho no prompt, pede dois toques.
 - `o` abre a issue no navegador ou, sem issue no cursor, a lista de issues do repositório.

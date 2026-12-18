@@ -225,7 +225,8 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
     await patch($, { subtab: 'detail', specSelected: name, cursor: '', armed: '', filter: '', isFiltering: false })
   }
 
-  // The buttons under the issue on the cursor: the same actions as its keys,
+  // The buttons under the issue on the cursor (the first one, with the cursor
+  // off the list): the same actions as its keys,
   // each with its key; out of j/k, so the cursor still walks issue by issue.
   const actionsOf = (issue: Issue, link: IssueLink): RenderChildren => {
     const n = issue.number
@@ -303,7 +304,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
                 </Text>
               )}
               {linkLineOf(ctx, link, `link:${issue.number}`)}
-              {issue.number === current?.number && actionsOf(issue, link)}
+              {issue.number === (current ?? visible[0])?.number && actionsOf(issue, link)}
               {error !== undefined && (
                 <Text key={`close-error:${issue.number}`} color={TONE.bad} wrap="wrap">
                   {'   '}

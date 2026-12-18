@@ -739,7 +739,8 @@ test('the issue on the cursor shows its actions as buttons; ler writes it with i
     { number: 12, title: 'Exportar', updatedAt: '2026-12-05T00:00:00Z' },
   ]
   const ui = await issuesOf($, w)
-  expect(await keysOf(ui, 'iact:')).toEqual([])
+  // No cursor yet: the buttons stand under the first issue.
+  expect(await keysOf(ui, 'iact:')).toEqual(['iact:read:7', 'iact:new:7', 'iact:comment:7', 'iact:browse:7'])
   await ui.press({ key: 'key-down' })
   expect(await keysOf(ui, 'iact:')).toEqual(['iact:read:7', 'iact:new:7', 'iact:comment:7', 'iact:browse:7'])
   // j still walks issue by issue; #12 is cited by add-export.
