@@ -23,6 +23,9 @@ export const EMPTY_PREVIEW: MergePreview = { branch: '', head: '', kind: '', fil
 export const EMPTY_VIEW: View = {
   tab: 'files',
   subtab: 'changes',
+  projectSubtab: 'summary',
+  manualField: '',
+  manualFieldError: '',
   specSelected: '',
   specFile: '',
   editing: false,
@@ -82,7 +85,7 @@ export const EMPTY_REPO: Repo = {
 
 // Change a tag when its value's fields change: a reload keeps what was stored.
 const view = atom({ plugin: 'ec-studio', key: 'view' } as const, EMPTY_VIEW, {
-  shape: 'view-9',
+  shape: 'view-10',
 })
 const repo = atom({ plugin: 'ec-studio', key: 'repo' } as const, EMPTY_REPO, {
   shape: 'repo-7',

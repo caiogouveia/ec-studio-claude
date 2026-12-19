@@ -3,6 +3,9 @@ export type Tab = 'files' | 'diff' | 'git' | 'spec' | 'project'
 /** The Specs tab's sub-tabs, in order. */
 export type SubTab = 'changes' | 'detail' | 'docs' | 'deps' | 'issues'
 
+/** The Projeto tab's sub-tabs, in order. */
+export type ProjectSubTab = 'summary' | 'manual'
+
 /** One changed path, as `git status` tells it: `x` the index, `y` the tree. */
 export type Change = {
   path: string
@@ -60,6 +63,12 @@ export type View = {
   tab: Tab
   /** The Specs tab's sub-tab, kept while other tabs show. */
   subtab: SubTab
+  /** The Projeto tab's sub-tab, kept apart from the Specs one. */
+  projectSubtab: ProjectSubTab
+  /** The Manual sub-tab's field that shows: a new module's name or a change for a benchmark. */
+  manualField: '' | 'module' | 'bench'
+  /** What the Manual field says is wrong with the text sent (`change não encontrada`); '' for nothing. */
+  manualFieldError: string
   /** The change the Specs cursor last chose; '' for the first. */
   specSelected: string
   /** The planning file open in Docs, relative to the change; '' for the list. */
@@ -288,6 +297,57 @@ export type ThemeInfo = {
 export type OverviewLang = { name: string; share: number; color: string }
 
 /** What the Projeto tab shows, as the collector last read it. */
+/** One problem of a module, as `painel --json` gives it. */
+export type ManualProblem = { txt: string; evid: string }
+
+export type ManualModule = {
+  num: string
+  titulo: string
+  arquivo: string
+  /** Files changed since the analysis; null when unknown (no commit recorded, or one git cannot find). */
+  alteracoes: number | null
+  analisado?: boolean
+  pendente?: boolean
+  desatualizado: boolean
+  /** By urgency: Crítica, Alta, Média, Baixa. */
+  problemas: Record<string, ManualProblem[]>
+  alterados: { lado: string; arquivo: string; origem: string }[]
+  avisos: string[]
+}
+
+export type ManualMessage = { txt: string; arquivo?: string | null; linha?: number | null; segredo?: boolean }
+
+/** What `manual.py painel --json` prints. */
+export type ManualPanel = {
+  raiz: string
+  heads: Record<string, string | null>
+  limiar: number
+  modulos: ManualModule[]
+  criticos: { txt: string; evid: string; modulos: string[] }[]
+  contagem: Record<string, number>
+  benchmarks: { titulo: string; data: string; resumo: string; arquivo: string; destaques: string[] }[]
+  validacao: { erros: ManualMessage[]; avisos: ManualMessage[] }
+  cobertura: { total: number; grupos: { grupo: string; arquivos: string[] }[] }
+}
+
+/** One read of the manual: what it said, or why there was nothing to say. */
+export type ManualRead =
+  | { kind: 'ok'; data: ManualPanel }
+  | { kind: 'none' }
+  | { kind: 'no-python' }
+  | { kind: 'failed'; error: string }
+
+/** The `manual` atom: the last read, kept through a read that ran out of time. */
+export type ManualState = {
+  isRead: boolean
+  isLoading: boolean
+  result: ManualRead | null
+  /** When the result was read (ms); 0 for never. */
+  at: number
+  /** The last read ran out of time: `result` is the one before it. */
+  isStale: boolean
+}
+
 export type Overview = {
   name: string
   root: string
@@ -315,6 +375,6 @@ export type Overview = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
+    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
   }
 }

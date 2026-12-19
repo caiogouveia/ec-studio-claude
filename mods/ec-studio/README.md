@@ -4,7 +4,7 @@ Painel lateral do Claude Code com cinco abas (Arquivos, Diffs, Git, Specs e Proj
 
 ## Painel
 
-A primeira linha é a régua `── ec-studio v<versão> ───`. Ela mostra a etiqueta `CODE` (ou `INSERT`) quando o painel tem o teclado, e na ponta ficam o botão de atualizar (`↻`) e o de recolher (`[-]`). Embaixo vêm as abas numeradas: `1 Arq  2 Dif  3 Git  4 Spc  5 Prj` na doca de 46 colunas, e `Arquivos`, `Diffs`, `Git`, `Specs` e `Projeto` a partir de 60 colunas. Na aba Specs, uma segunda linha mostra as sub-abas `Changes  Detalhe  Docs  Deps  Issues`, com a ativa destacada.
+A primeira linha é a régua `── ec-studio v<versão> ───`. Ela mostra a etiqueta `CODE` (ou `INSERT`) quando o painel tem o teclado, e na ponta ficam o botão de atualizar (`↻`) e o de recolher (`[-]`). Embaixo vêm as abas numeradas: `1 Arq  2 Dif  3 Git  4 Spc  5 Prj` na doca de 46 colunas, e `Arquivos`, `Diffs`, `Git`, `Specs` e `Projeto` a partir de 60 colunas. Na aba Specs, uma segunda linha mostra as sub-abas `Changes  Detalhe  Docs  Deps  Issues`, e na aba Projeto as sub-abas `Resumo  Manual`, com a ativa destacada.
 
 - `/ec-studio` abre ou fecha o painel. Ele também abre sozinho quando o terminal tem 144 colunas ou mais.
 - `[-]`, ou `-` no CODE, recolhe o painel. A doca fecha, a conversa fica com a largura toda e uma linha `── ec-studio [+] ctrl+x 0 abre` aparece acima do prompt. Um clique nela, ou `ctrl+x 0`, traz o painel de volta na mesma aba e com o mesmo cursor. Recolhido, ele continua assim depois de um reload da sessão.
@@ -12,7 +12,7 @@ A primeira linha é a régua `── ec-studio v<versão> ───`. Ela mostra
 - `/ec-projeto` imprime no chat o resumo da aba Projeto.
 - Quando uma aba falha, só ela mostra o erro: o cabeçalho, as outras abas e o rodapé continuam funcionando.
 
-Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do Helix, o `herdr`. A aba Specs usa o `openspec`, e a sub-aba Issues usa o `gh`.
+Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do Helix, o `herdr`. A aba Specs usa o `openspec`, a sub-aba Issues usa o `gh`, e a sub-aba Manual usa o `python3` (3.9 ou mais novo) e o `xdg-open`.
 
 ## Aba Arquivos
 
@@ -141,7 +141,11 @@ Na sub-aba Changes cada change mostra os números das suas issues. O Detalhe lis
 
 ## Aba Projeto
 
-A aba resume o projeto da pasta da sessão sem depender de outro mod. Ela não lê o `project.json` de outro plugin. Ela mostra, nesta ordem:
+A aba tem duas sub-abas, `Resumo` e `Manual`; `[` e `]` trocam entre elas. Ela abre no Resumo, e cada aba guarda a sua sub-aba quando você vai a outra.
+
+### Resumo
+
+O Resumo mostra o projeto da pasta da sessão sem depender de outro mod. Ele não lê o `project.json` de outro plugin. Ele mostra, nesta ordem:
 
 - o nome (a raiz do git, ou a pasta fora de um repositório), a versão, o caminho e o remoto `origin`;
 - a seção **git**:
@@ -172,15 +176,44 @@ Duas leituras não rodam ao mesmo tempo, e cada comando tem 10 segundos. Um coma
 
 `/ec-projeto` pede uma leitura, espera ela terminar e imprime no chat o resumo do projeto (nome, versão, caminho, git, remoto, último commit, linguagens e stack), com o painel aberto, recolhido ou sem doca. Sem nenhum dado, imprime `Não consegui ler o projeto.`
 
+### Manual
+
+A sub-aba Manual mostra o Manual Técnico do projeto, a pasta `manual_tecnico/` na raiz do git (ou numa subpasta de primeiro nível). Quem cria e atualiza o manual é a skill `ec-studio:manual-tecnico`, que vem com o plugin: ela gera uma página HTML por módulo, com fluxos, exemplos, análise crítica e problemas por urgência, e um `index.html` que junta tudo. A sub-aba mostra, nesta ordem:
+
+- a raiz do manual e a contagem: críticos distintos, alta, média e baixa;
+- **Críticos**: até 5, cada um com os módulos em que aparece (`+N` quando há mais);
+- **Módulos**: número, título, arquivos alterados desde a análise e `DESATUALIZADO` a partir do limiar do manual (3, salvo outro no `config.json`). Um módulo cujo commit de análise o git não acha mostra `? alterados`;
+- **Sem módulo**: o código de domínio que nenhum módulo cobre, por pasta;
+- **Benchmarks**: os documentos de `docs/`, do mais recente ao mais antigo;
+- **Validação**: os erros antes dos avisos, e os possíveis segredos antes dos outros erros, com arquivo e linha e nunca o valor.
+
+O cursor anda por essas linhas, e o detalhe da linha do cursor aparece embaixo dela, até 10 linhas: os problemas e os arquivos alterados de um módulo, os arquivos de uma pasta sem módulo, o resumo de um benchmark, a evidência de um crítico ou a mensagem inteira da validação. No Workbench, o detalhe fica na coluna da direita, inteiro.
+
+O painel lê o manual com uma chamada só ao script da skill (`manual.py painel --json --raiz <raiz do git>`), com 30 segundos de limite: na primeira vez que a sub-aba aparece, no `r`, depois do `i` e no fim de cada turno, sempre só com a sub-aba à vista. Roda uma chamada ao script por vez. Uma leitura que passa do limite deixa o último resultado com o aviso `a leitura não terminou · r tenta de novo`. A leitura não muda nenhum arquivo.
+
+As ações que precisam do agente põem o pedido no prompt, sem enviar, e só com o prompt vazio (com um rascunho, o painel avisa e não mexe nele):
+
+- `u` atualiza o módulo do cursor (`atualizar 05`), os módulos de um crítico, ou, fora deles, os desatualizados (`atualizar alterados`). O rótulo diz o custo: cerca de 15 minutos e 250 mil tokens por módulo. Sem desatualizados, avisa `nada desatualizado`;
+- `n` abre um campo para o nome de um módulo novo (`novo-modulo <nome>`);
+- `b` abre um campo para a change de um benchmark (`benchmark <change>`). A change precisa existir em `openspec/changes/` ou no arquivo; senão o campo diz `change não encontrada`;
+- `c`, só num projeto sem manual, pede o `criar`, que propõe a configuração e os módulos e para antes de gerar as páginas.
+
+Nos campos, Enter põe o pedido no prompt; Esc, ou Enter com o campo vazio, fecha sem mudar nada. O texto perde quebras de linha e `/` no início, e fica em 80 caracteres.
+
+O painel mesmo roda duas ações: `i`, em dois toques, regenera o `index.html` (120 segundos de limite) e lê o manual de novo, o que já valida; `o` abre no navegador a página do módulo do cursor, o benchmark do cursor ou o `index.html`. O `o` só abre arquivos `.html` de nome simples cujo caminho real, seguidos os links simbólicos, fica dentro do manual; fora disso, diz `arquivo inválido no manifesto`.
+
+Sem `manual_tecnico/`, a sub-aba diz `Este projeto não tem Manual Técnico` e oferece `c criar manual`. Sem `python3`, diz que o manual precisa dele. Com o script falhando, mostra a primeira linha do erro. Nenhum desses estados afeta o Resumo.
+
 ## Workbench
 
 O Workbench abre o ec-studio na janela inteira, com duas colunas: a lista da aba atual à esquerda e o item do cursor à direita. Abra por `.` em CODE, por `ctrl+x 6` ou por `/ec-workbench` (`/ec-wb`). O item da direita depende da aba:
 
 - em Arquivos, o preview numerado do arquivo;
 - em Diffs, o diff;
-- em Specs, o detalhe da change, o documento ou a issue.
+- em Specs, o detalhe da change, o documento ou a issue;
+- na sub-aba Manual da aba Projeto, o detalhe do item do cursor, inteiro.
 
-Mover o cursor (`j`, `k`) troca o item da direita. As abas, o cursor, as teclas e o estado são os mesmos da doca. Git e Projeto ficam numa coluna só.
+Mover o cursor (`j`, `k`) troca o item da direita. As abas, o cursor, as teclas e o estado são os mesmos da doca. Git e o Resumo da aba Projeto ficam numa coluna só.
 
 `q`, `esc` ou `.` fecham o Workbench e devolvem a conversa, com a doca na mesma aba e no mesmo cursor. O que o Workbench abriu para seguir o cursor é desfeito ao fechar.
 
@@ -198,7 +231,7 @@ O teclado tem três modos:
 
 - **NORMAL**: o teclado é do prompt. As letras vão para o texto, e o painel só ouve os `ctrl+x <dígito>`.
 - **CODE**: o painel tem o teclado. As teclas soltas agem nele e não vão para o prompt; uma tecla sem ação na aba não faz nada. `esc` volta ao NORMAL.
-- **INSERT**: um campo do painel tem o teclado (mensagem do commit, nova worktree, filtro, comentário). Nenhuma tecla do mapa age. Enter confirma e volta ao CODE.
+- **INSERT**: um campo do painel tem o teclado (mensagem do commit, nova worktree, filtro, comentário, módulo novo). Nenhuma tecla do mapa age. Enter confirma e volta ao CODE.
 
 O modo aparece na régua, na linha de status (`CODE · ec-studio`, `INSERT · ec-studio`; nada em NORMAL) e no arquivo `$XDG_RUNTIME_DIR/claude-mods/<sessão>/ec-studio.mode`, que outros mods leem.
 
@@ -221,7 +254,7 @@ O rodapé mostra só as teclas que valem ali. Em NORMAL, mostra `ctrl+x 0 entrar
 | `h` | volta um nível |
 | `g` | vai à primeira linha; na primeira, vai à última |
 | `1`–`5` | Arquivos, Diffs, Git, Specs, Projeto |
-| `[` / `]` | sub-aba anterior / seguinte da aba Specs |
+| `[` / `]` | sub-aba anterior / seguinte das abas Specs e Projeto |
 | `0` | abre e fecha a ajuda, no lugar da aba: as teclas comuns, as da aba que valem onde o cursor está, as que valem noutras linhas (como `d` num branch remoto ou `v` num arquivo) e as do prompt |
 | `-` | recolhe o painel |
 | `r` | atualiza |
@@ -286,6 +319,20 @@ Na sub-aba Issues:
 | `x` | fecha a issue (dois toques) |
 | `f` | filtro |
 | `l` | abre a change vinculada |
+
+### Projeto
+
+Na sub-aba Manual (o Resumo não tem teclas próprias):
+
+| Tecla | Faz |
+| --- | --- |
+| `u` | põe no prompt o pedido de atualizar o módulo do cursor, ou os desatualizados (~15 min e ~250 mil tokens por módulo) |
+| `n` | campo do módulo novo |
+| `b` | campo da change do benchmark |
+| `c` | sem manual, põe no prompt o pedido de criar o manual |
+| `i` | regenera o índice (dois toques) |
+| `o` | abre no navegador o módulo, o benchmark ou o índice |
+| `r` | lê o manual de novo |
 
 ### Dois toques
 

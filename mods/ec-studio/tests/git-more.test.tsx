@@ -64,7 +64,7 @@ test('a view stored under the shape before this change reads as the defaults', a
 
 test('the same view stored under the shape of now is read as stored', async ($, on) => {
   const w = world(on)
-  storedView(on, 'view-9', { ...EMPTY_VIEW, tab: 'git' })
+  storedView(on, 'view-10', { ...EMPTY_VIEW, tab: 'git' })
   const ui = await start($, w, true)
 
   expect(await ui.find({ key: 'dir:src' })).toBeUndefined()

@@ -7,7 +7,7 @@ import { ICON } from '../icons.js'
 import { TITLE, closePane } from '../mode.js'
 import { beforeKey } from '../confirm.js'
 import { patch } from '../repo.js'
-import { ENTER_ACTION, ENTER_CHORD, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
+import { ENTER_ACTION, ENTER_CHORD, PROJECT_SUBTABS, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
 import { TONE, chip, rule, tabLabel } from '../ui-kit.js'
 import type { Seg } from '../ui-kit.js'
 import type { PaneCtx } from './context.js'
@@ -90,6 +90,21 @@ export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChil
           ))}
         </Box>
       )}
+      {chosen.tab === 'project' && (
+        <Box key="subtabs" flexDirection="row" columnGap={2} height={1} overflow="hidden">
+          {PROJECT_SUBTABS.map(({ subtab, label }) => (
+            <Button key={`psub-${subtab}`} plain onPress={() => ctx.setProjectSubtab(subtab)}>
+              {chosen.projectSubtab === subtab ? (
+                <Text color={TONE.onBrand} backgroundColor={TONE.brand} bold>
+                  {` ${label} `}
+                </Text>
+              ) : (
+                <Text color={TONE.dim}>{label}</Text>
+              )}
+            </Button>
+          ))}
+        </Box>
+      )}
       {chosen.busy !== '' && (
         <Text color={TONE.warn}>
           {ICON.spin} {chosen.busy}
@@ -105,7 +120,11 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
   const { Box, Text } = ctx.ui
   // The help words keys as the map does (the legend's labels are short); the tab's keys that
   // act elsewhere than where the cursor stands now come after, under their own heading.
-  const map = TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab] ?? []
+  // The Projeto keys are the Manual sub-tab's: the Resumo has none.
+  const map =
+    chosen.tab === 'project' && chosen.projectSubtab !== 'manual'
+      ? []
+      : (TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab] ?? [])
   const elsewhere = map.filter(one => !tabKeys.some(own => own.hotkey === one.key))
   // ── Help (0): every key of the mod, grouped, in place of the body ──
   const helpLine = (key: string, words: string, id: string) => (
@@ -124,7 +143,7 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
       {helpLine('h', 'volta um nível (pasta acima, sai do diff)', 'h-h')}
       {helpLine('g', 'alterna entre a primeira e a última linha', 'h-g')}
       {helpLine(TAB_DIGITS, labelsOf(TABS), 'h-tabs')}
-      {helpLine('[ / ]', `sub-aba da aba Specs (${SUBTABS.map(one => one.label).join(' · ')})`, 'h-subtabs')}
+      {helpLine('[ / ]', `sub-aba das abas Specs (${SUBTABS.map(one => one.label).join(' · ')}) e Projeto (${PROJECT_SUBTABS.map(one => one.label).join(' · ')})`, 'h-subtabs')}
       {helpLine('.', 'abre ou fecha o Workbench', 'h-dot')}
       {helpLine('r', 'atualiza', 'h-r')}
       {helpLine('0', 'abre e fecha esta ajuda', 'h-0')}

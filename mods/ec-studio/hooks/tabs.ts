@@ -7,7 +7,7 @@
 // action that only acts in a window of Claude Code's own, and the person binds
 // it to a ctrl+x chord in ~/.claude/keybindings.json. The seven actions are the
 // ones ec-ide and ec-spec already borrowed (design D4).
-import type { SubTab, Tab } from '../types'
+import type { ProjectSubTab, SubTab, Tab } from '../types'
 
 export type TabDef = {
   readonly tab: Tab
@@ -44,6 +44,20 @@ export const stepSubtab = (from: SubTab, step: number): SubTab => {
   return SUBTABS[next]?.subtab ?? 'changes'
 }
 
+/** The Projeto tab's sub-tabs, in order: [ and ] go round them there. */
+export const PROJECT_SUBTABS: readonly { readonly subtab: ProjectSubTab; readonly label: string }[] = [
+  { subtab: 'summary', label: 'Resumo' },
+  { subtab: 'manual', label: 'Manual' },
+]
+
+/** The Projeto sub-tab `step` places from `from`, going round. */
+export const stepProjectSubtab = (from: ProjectSubTab, step: number): ProjectSubTab => {
+  const at = PROJECT_SUBTABS.findIndex(one => one.subtab === from)
+  const next = (at + step + PROJECT_SUBTABS.length) % PROJECT_SUBTABS.length
+
+  return PROJECT_SUBTABS[next]?.subtab ?? 'summary'
+}
+
 /** From this width on, the tab row shows the long labels. */
 export const WIDE_COLUMNS = 60
 
@@ -75,8 +89,8 @@ export const COMMON_KEYS: readonly KeyDef[] = [
   { key: 'h', words: 'volta um nível' },
   { key: 'g', words: 'primeira ou última linha' },
   ...TABS.map((def, index) => ({ key: String(index + 1), words: def.label })),
-  { key: '[', words: 'sub-aba anterior (Specs)' },
-  { key: ']', words: 'próxima sub-aba (Specs)' },
+  { key: '[', words: 'sub-aba anterior (Specs e Projeto)' },
+  { key: ']', words: 'próxima sub-aba (Specs e Projeto)' },
   { key: '0', words: 'ajuda' },
   { key: '-', words: 'recolhe' },
   { key: 'r', words: 'atualiza' },
@@ -140,7 +154,15 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'f', words: 'filtro' },
     { key: 'l', words: 'change vinculada' },
   ],
-  project: [],
+  // The Manual sub-tab's keys; the Resumo has none of its own.
+  project: [
+    { key: 'u', words: 'atualizar o módulo do cursor, ou os desatualizados (~15 min e ~250 mil tokens por módulo)' },
+    { key: 'n', words: 'novo módulo (~15 min, ~250 mil tokens)' },
+    { key: 'b', words: 'benchmark de uma change' },
+    { key: 'c', words: 'criar o manual (sem manual; cada módulo criado ~15 min e ~250 mil tokens)' },
+    { key: 'i', words: 'regenerar o índice (dois toques)' },
+    { key: 'o', words: 'abrir no navegador (módulo, benchmark ou índice)' },
+  ],
 }
 
 /** The chords from the prompt, as keybindings.json binds them. */

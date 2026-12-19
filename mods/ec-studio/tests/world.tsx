@@ -61,6 +61,10 @@ export type World = {
   operationMark?: string
   /** The prompts model.complete was asked. */
   asked: string[]
+  /** A command that does not end: the message it rejects with (`timed out…`, `spawn … ENOENT`), or undefined. */
+  fail?: (line: string) => string | undefined
+  /** A command held until the promise settles (a slow read), or undefined to answer now. */
+  hold?: (line: string) => Promise<void> | undefined
   /** Answers git ahead of the table below: undefined goes on to it. */
   answer?: (line: string) => string | readonly [string, number] | undefined
   /** Every path fs.read was asked for. */
@@ -200,12 +204,16 @@ export const world = (on: On): World => {
 
     return { value: undefined as never }
   })
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
     const argv = [...(e as { argv: readonly string[] }).argv]
     w.ran.push(argv)
     const line = argv.join(' ')
+    await w.hold?.(line)
 
     if (argv[0] === 'hx' && w.isHelixMissing === true) throw new Error('spawn hx ENOENT')
+    // A hook's deny rejects the caller, as a command out of time or not started does.
+    const failed = w.fail?.(line)
+    if (failed !== undefined) return { deny: failed } as never
     if (argv.includes('--untracked-files=normal')) return { value: { exitCode: 0, stdout: w.treeStatus ?? '', stderr: '' } as never }
     if (line.includes('--show-toplevel')) {
       if (w.top === 'missing') throw new Error('spawn git ENOENT')

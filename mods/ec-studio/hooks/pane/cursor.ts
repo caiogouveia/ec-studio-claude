@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import { activePane, currentInsertField, focusOn } from '../mode.js'
 import { basename, dirname, join } from '../paths.js'
 import { CLOSED_MENUS, menuOwner, patch, refresh } from '../repo.js'
-import { stepSubtab } from '../tabs.js'
+import { stepProjectSubtab, stepSubtab } from '../tabs.js'
 import { closeWorkbench, follow, toggleWorkbench } from '../workbench/workbench.js'
 import type { PaneCtx, Press } from './context.js'
 
@@ -117,14 +117,20 @@ export type KeyDef = { id: string; hotkey: string; label: string; press: Press }
 /** The keys every tab shares, each only while it acts. */
 export function commonKeys($: Engine, ctx: PaneCtx): KeyDef[] {
   const count = ctx.acts.length
+  // [ and ] go round the sub-tabs of the tab on show: Specs and Projeto have them.
+  const hasSubtabs = ctx.chosen.tab === 'spec' || ctx.chosen.tab === 'project'
+  const stepAny = (by: number) =>
+    ctx.chosen.tab === 'project'
+      ? ctx.setProjectSubtab(stepProjectSubtab(ctx.chosen.projectSubtab, by))
+      : ctx.setSubtab(stepSubtab(ctx.chosen.subtab, by))
   const all: (KeyDef & { when: boolean })[] = [
     { id: 'down', hotkey: 'j', label: 'desce', when: count > 0, press: () => move($, ctx, 1) },
     { id: 'up', hotkey: 'k', label: 'sobe', when: count > 0, press: () => move($, ctx, -1) },
     { id: 'open', hotkey: 'l', label: 'abre', when: count > 0, press: () => open($, ctx) },
     { id: 'back', hotkey: 'h', label: 'volta', when: hasBack(ctx), press: () => back($, ctx) },
     { id: 'ends', hotkey: 'g', label: 'topo/fim', when: count > 1, press: () => topOrEnd($, ctx) },
-    { id: 'sub-prev', hotkey: '[', label: 'sub-aba', when: ctx.chosen.tab === 'spec', press: () => ctx.setSubtab(stepSubtab(ctx.chosen.subtab, -1)) },
-    { id: 'sub-next', hotkey: ']', label: 'sub-aba', when: ctx.chosen.tab === 'spec', press: () => ctx.setSubtab(stepSubtab(ctx.chosen.subtab, 1)) },
+    { id: 'sub-prev', hotkey: '[', label: 'sub-aba', when: hasSubtabs, press: () => stepAny(-1) },
+    { id: 'sub-next', hotkey: ']', label: 'sub-aba', when: hasSubtabs, press: () => stepAny(1) },
     { id: 'workbench', hotkey: '.', label: ctx.isWorkbench ? 'doca' : 'workbench', when: true, press: async () => void (await toggleWorkbench($)) },
     { id: 'quit', hotkey: 'q', label: 'sair', when: ctx.isWorkbench, press: () => closeWorkbench($) },
   ]

@@ -7,11 +7,12 @@
 // declaration (design of split-ide-register, decision 0).
 import type { ElementTable, EngineInterface, RenderChildren } from 'claude-code'
 
-import type { Change, ModeName, Overview, Repo, SubTab, Tab, View } from '../../types'
+import type { Change, ModeName, Overview, ProjectSubTab, Repo, SubTab, Tab, View } from '../../types'
 import { ICON } from '../icons.js'
 import { focusOn, openPane, setInsertField, syncMode } from '../mode.js'
 import { patch, refresh } from '../repo.js'
 import { ensureIssues } from '../issues/state.js'
+import { ensureManual } from '../project/manual.js'
 import { refreshSpec } from '../spec/state.js'
 import { TONE } from '../ui-kit.js'
 
@@ -55,6 +56,8 @@ export type PaneCtx = {
   setTab: (tab: Tab) => Promise<void>
   /** Shows a sub-tab of the Specs tab; the cursor starts over. */
   setSubtab: (subtab: SubTab) => Promise<void>
+  /** Shows a sub-tab of the Projeto tab; the cursor starts over. */
+  setProjectSubtab: (subtab: ProjectSubTab) => Promise<void>
   /** The refresh button: the repository and the project overview. */
   refreshAll: () => Promise<unknown>
 }
@@ -130,6 +133,16 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
       if (chosen.subtab === 'issues') {
         void ensureIssues($)
       }
+    }
+    if (tab === 'project' && chosen.projectSubtab === 'manual') {
+      void ensureManual($)
+    }
+  }
+
+  const setProjectSubtab = async (subtab: ProjectSubTab) => {
+    await patch($, { projectSubtab: subtab, manualField: '', manualFieldError: '', armed: '', cursor: '', help: false })
+    if (subtab === 'manual') {
+      void ensureManual($)
     }
   }
 
@@ -225,5 +238,6 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     backToCode,
     setTab,
     setSubtab,
+    setProjectSubtab,
   }
 }

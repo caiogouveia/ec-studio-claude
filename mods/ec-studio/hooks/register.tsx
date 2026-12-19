@@ -5,6 +5,8 @@ import type { ModeName, Overview } from '../types'
 import { NEON_THEME, currentGeneration, loadTheme, lookOf } from './omarchy-theme.js'
 import { OVERVIEW_MS, readOverview, summary } from './project/collect.js'
 import { drawProjectTab } from './project/tab.js'
+import { manualTab } from './project/manual-tab.js'
+import { isManualShown, readManual, refreshManual, tickManual } from './project/manual.js'
 import { readVersion } from './version.js'
 import { makeCtx } from './pane/context.js'
 import { commonKeys } from './pane/cursor.js'
@@ -135,6 +137,8 @@ export const register: Register = on => {
     $.clock.every(ISSUES_REFRESH_MS, () => void tickIssues($))
     void refreshOverview($)
     $.clock.every(OVERVIEW_MS, () => void refreshOverview($))
+    // The Manual sub-tab left on show by the last session reads once (not on the overview's clock).
+    void tickManual($)
 
     return next(e)
   })
@@ -192,6 +196,11 @@ export const register: Register = on => {
     if (e.component === 'Pane' && e.requestId === PANE) {
       setInsertField(e.element)
       await syncMode($)
+      // Out of the Manual field (Esc, or the ring moved on), the field closes.
+      const chosen = await readView($)
+      if (chosen.manualField !== '' && e.element !== 'manual-field') {
+        await patch($, { manualField: '', manualFieldError: '' })
+      }
     }
 
     return moved
@@ -202,6 +211,8 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     await refreshOverview($)
+    // What the agent changed in the manual, following the skill: only with the sub-tab on show.
+    void tickManual($)
 
     return done
   })
@@ -349,6 +360,7 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
     const chosen = await readView($)
     const state = await readRepo($)
     const info = await read($, overview)
+    const manual = await readManual($)
     const version = await readVersion($)
     const width = Math.max(20, e.props.bodyColumns)
 
@@ -374,6 +386,7 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
           refreshOverview($),
           refreshSpec($),
           chosen.tab === 'spec' && chosen.subtab === 'issues' ? refreshIssues($, true) : undefined,
+          isManualShown($).then(isShown => (isShown ? refreshManual($) : undefined)),
         ]),
     })
     const { tabKeys, empty, showHelp } = ctx
@@ -395,8 +408,8 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
     let tabBody: RenderChildren
     try {
       tabBody =
-        isWorkbench && chosen.tab !== 'project'
-          ? workbenchBody($, ctx, specData, width)
+        isWorkbench && !(chosen.tab === 'project' && chosen.projectSubtab !== 'manual')
+          ? workbenchBody($, ctx, specData, manual, width)
           : chosen.tab === 'files'
           ? filesTab($, ctx)
           : chosen.tab === 'diff'
@@ -404,7 +417,9 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
             : chosen.tab === 'spec'
               ? specTab($, ctx, specData)
               : chosen.tab === 'project'
-                ? drawProjectTab({ Box, Text, empty }, info, width)
+                ? chosen.projectSubtab === 'manual'
+                  ? manualTab($, ctx, manual, true)
+                  : drawProjectTab({ Box, Text, empty }, info, width)
                 : gitTab($, ctx)
     } catch (error) {
       ctx.tabKeys.length = 0
