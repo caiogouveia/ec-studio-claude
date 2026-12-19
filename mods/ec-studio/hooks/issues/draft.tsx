@@ -1,0 +1,279 @@
+// issues/draft.tsx: a new GitHub issue from the pane (change
+// create-github-issue), from the Issues sub-tab (`repo`) or from a change
+// (Changes and Detalhe). One field: the first line is the title, the rest the
+// body. a opens it, filled from INTENT.md for a change; Enter keeps the text
+// and arms; the next a, in CODE, publishes with gh. An issue made from a
+// change has its number added to `issues` in that change's INTENT.md.
+import type { EngineInterface, RenderChildren } from 'claude-code'
+
+import type { IssuesState, SpecChange, SpecProject, View } from '../../types'
+import { confirmed, disarm, pressing } from '../confirm.js'
+import { ICON } from '../icons.js'
+import { focusField } from '../mode.js'
+import type { PaneCtx } from '../pane/context.js'
+import { patch, readView } from '../repo.js'
+import { addIssue, issueFromIntent } from '../spec/parse.js'
+import { refreshSpec } from '../spec/state.js'
+import { TONE } from '../ui-kit.js'
+import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, failureTitleOf, mentionsOf, splitIssueText } from './gh.js'
+import { ensureIssues, readIssues, refreshIssues } from './state.js'
+
+type Engine = EngineInterface
+
+/** Where a draft comes from: the Issues sub-tab, or a change by its name. */
+export const REPO = 'repo'
+/** The title shown in the armed label, at most. */
+export const LABEL_TITLE_CHARS = 40
+
+/** What the new issue is made of here: the issues' state, the project and the change (none for `repo`). */
+export type DraftScope = { issues: IssuesState; spec: SpecProject; change?: SpecChange }
+
+// An issue being made: every a, from any origin, is let go meanwhile.
+let isCreating = false
+
+const NO_TODO = { change: '', number: 0 }
+
+const originOf = (scope: DraftScope): string => scope.change?.name ?? REPO
+
+const cut = (title: string): string => (title.length > LABEL_TITLE_CHARS ? `${title.slice(0, LABEL_TITLE_CHARS)}…` : title)
+
+/** The armed label of publishing: the title cut at 40, the repository, the change, and who the text mentions. */
+export const publishLabel = (text: string, repo: string, origin: string): string => {
+  const { title, body } = splitIssueText(text)
+  const people = mentionsOf(`${title}\n${body}`)
+
+  return `publicar issue "${cut(title)}" em ${repo}${origin === REPO ? '' : ` e ligar a ${origin}`}? a de novo${people.length > 0 ? ` · menciona ${people.join(', ')}` : ''}`
+}
+
+/** What the a key and the button say now. */
+export const draftLabel = (chosen: Pick<View, 'armed' | 'issueDraft'>, repo: string, origin: string): string =>
+  chosen.armed === `issue-new:${origin}`
+    ? publishLabel(chosen.issueDraft, repo, origin)
+    : chosen.armed === `issue-replace:${origin}`
+      ? 'substituir rascunho? a de novo'
+      : origin === REPO
+        ? 'nova issue'
+        : 'nova issue da change'
+
+/** Why a new issue cannot be made, as the Issues sub-tab says it; '' when it can. */
+const blockOf = (state: IssuesState): string =>
+  state.failure !== '' && !(state.failure === 'failed' && state.repo !== '')
+    ? failureTitleOf(state)
+    : state.repo === ''
+      ? 'as issues ainda não foram lidas: tecle r'
+      : ''
+
+/** The field's text for a change: from its INTENT.md, or its name alone. */
+async function textOfChange($: Engine, change: SpecChange): Promise<string> {
+  const path = `${change.root}/INTENT.md`
+  const intent = (await $.fs.exists(path)) ? await $.fs.read(path).catch(() => undefined) : undefined
+
+  return issueFromIntent(change.name, intent)
+}
+
+/**
+ * Adds `number` to `issues` in the change's INTENT.md, read again now. False
+ * when it is not written: no number, the file open in the Docs edit, no
+ * INTENT.md, a form addIssue does not know, or the write failing.
+ */
+async function linkToChange($: Engine, spec: SpecProject, name: string, number: number): Promise<boolean> {
+  const now = await readView($)
+  const change = spec.changes.find(one => one.name === name)
+
+  if (number <= 0 || change === undefined || (now.editing && now.specSelected === name && now.specFile === 'INTENT.md')) {
+    return false
+  }
+  try {
+    const path = `${change.root}/INTENT.md`
+
+    if (!(await $.fs.exists(path))) {
+      return false
+    }
+    const text = await $.fs.read(path)
+    const next = addIssue(text, number)
+
+    if (next === undefined) {
+      return false
+    }
+    if (next !== text) {
+      await $.fs.write(path, next)
+    }
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The new issue's actions for one origin: press (a and the buttons) and keep (Enter in the field). */
+export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
+  const { chosen } = ctx
+  const origin = originOf(scope)
+
+  const open = async () => {
+    await ensureIssues($)
+    const state = await readIssues($)
+    const block = blockOf(state)
+
+    if (block !== '') {
+      $.ui.toast(`${ICON.warn} ${block}`)
+
+      return
+    }
+    const hasOther = chosen.issueDraft.trim() !== '' && chosen.issueDraftFor !== '' && chosen.issueDraftFor !== origin
+
+    if (hasOther && !(await confirmed($, chosen, `issue-replace:${origin}`))) {
+      return
+    }
+    const isSame = chosen.issueDraftFor === origin && chosen.issueDraft.trim() !== ''
+    const text = isSame ? chosen.issueDraft : scope.change === undefined ? '' : await textOfChange($, scope.change)
+
+    await patch($, { issueDraft: text, issueDraftFor: origin, armed: '' })
+    await focusField($, 'issue-draft')
+  }
+
+  const publish = async () => {
+    const { title, body } = splitIssueText(chosen.issueDraft)
+
+    if (title === '') {
+      $.ui.toast(`${ICON.warn} falta o título`)
+
+      return
+    }
+    try {
+      const state = await readIssues($)
+      const cwd = scope.spec.root || ctx.state.root || (await $.session.cwd())
+      const made = await createIssue($, cwd, state.repo, title, body)
+
+      if (made.kind === 'failed') {
+        await patch($, { armed: '' })
+        $.ui.toast(`${ICON.warn} gh: ${made.error}`)
+
+        return
+      }
+      const number = made.number
+      const isLinked = origin !== REPO && (await linkToChange($, scope.spec, origin, number))
+
+      await patch($, {
+        armed: '',
+        issueDraft: '',
+        issueDraftFor: '',
+        ...(origin === REPO ? {} : { issueTodo: isLinked ? NO_TODO : { change: origin, number } }),
+      })
+      $.ui.toast(number > 0 ? `${ICON.check} issue #${number} criada` : `${ICON.check} issue criada (o gh não disse o número)`)
+      if (isLinked) {
+        await refreshSpec($)
+      }
+      await refreshIssues($)
+      const now = await readView($)
+
+      if (origin === REPO && number > 0 && now.tab === 'spec' && now.subtab === 'issues') {
+        await patch($, { cursor: `issue:${number}`, filter: '', isFiltering: false })
+      }
+    } catch (error) {
+      $.ui.toast(`${ICON.warn} ${String(error)}`)
+    }
+  }
+
+  const press = async () => {
+    if (isCreating) {
+      return
+    }
+    if (chosen.armed === `issue-new:${origin}` && chosen.issueDraftFor === origin) {
+      // Taken before the first await, so a press meanwhile finds it.
+      isCreating = true
+
+      try {
+        await disarm($)
+        await publish()
+      } finally {
+        isCreating = false
+      }
+
+      return
+    }
+    await open()
+  }
+
+  // Enter keeps the text and arms publishing: only the next a, in CODE, sends it.
+  const keep = async (typed: string) => {
+    await patch($, { issueDraft: typed })
+    await ctx.backToCode('idraft')
+    const { title, body } = splitIssueText(typed)
+
+    if (title === '') {
+      $.ui.toast(`${ICON.warn} falta o título`)
+    } else if (title.length > MAX_TITLE_CHARS) {
+      $.ui.toast(`${ICON.warn} o título passa de ${MAX_TITLE_CHARS} caracteres (${title.length})`)
+    } else if (body.length > MAX_ISSUE_BODY_CHARS) {
+      $.ui.toast(`${ICON.warn} o corpo passa de ${MAX_ISSUE_BODY_CHARS} caracteres (${body.length})`)
+    } else {
+      pressing('a')
+      await confirmed($, { ...chosen, armed: '' }, `issue-new:${chosen.issueDraftFor || origin}`)
+    }
+  }
+
+  return { origin, press, keep, label: draftLabel(chosen, scope.issues.repo, origin) }
+}
+
+/** The a key of the new issue, for this origin. */
+export function draftKey($: Engine, ctx: PaneCtx, scope: DraftScope): void {
+  const actions = draftActions($, ctx, scope)
+
+  ctx.tabKey('issue-new', 'a', actions.label, actions.press)
+}
+
+/**
+ * The field of the draft, where it was opened: the Issues sub-tab for `repo`,
+ * Changes and Detalhe for a change. Its head is a button that presses a,
+ * out of j/k like the buttons of an issue.
+ */
+export function draftBoxOf($: Engine, ctx: PaneCtx, scope: DraftScope, where: 'repo' | 'change'): RenderChildren {
+  const { Box, Button, Text, Input } = ctx.ui
+  const { chosen } = ctx
+  const owner = chosen.issueDraftFor
+  const change = owner === REPO ? undefined : scope.spec.changes.find(one => one.name === owner)
+
+  if (owner === '' || (where === 'repo') !== (owner === REPO) || (where === 'change' && change === undefined)) {
+    return undefined
+  }
+  const own: DraftScope = { ...scope, change }
+  const actions = draftActions($, ctx, own)
+  const isArmed = chosen.armed === `issue-new:${owner}`
+
+  return (
+    <Box key="idraft-box" flexDirection="column" marginTop={1}>
+      <Button key="idraft" plain onPress={actions.press}>
+        <Text color={isArmed ? TONE.warn : TONE.dim} bold={isArmed} wrap="wrap">
+          {ICON.issue} {isArmed ? actions.label : owner === REPO ? `issue nova em ${scope.issues.repo}` : `issue nova de ${owner}`}
+        </Text>
+      </Button>
+      <Input
+        key="issue-draft"
+        rows={6}
+        value={chosen.issueDraft}
+        placeholder="título na primeira linha, depois o corpo"
+        submitLabel="guardar"
+        onSubmit={value => {
+          void actions.keep(value)
+        }}
+      />
+    </Box>
+  )
+}
+
+/** The fixed line of an issue made from `change` whose number INTENT.md still lacks. */
+export function todoLineOf(ctx: PaneCtx, change: SpecChange): RenderChildren {
+  const { Text } = ctx.ui
+  const { change: name, number } = ctx.chosen.issueTodo
+
+  if (name !== change.name || (number > 0 && change.issues.includes(number))) {
+    return undefined
+  }
+
+  return (
+    <Text key={`itodo:${name}`} color={TONE.warn} wrap="wrap">
+      {ICON.warn} {number > 0 ? `#${number} criada: acrescente ${number} em issues do INTENT.md` : 'issue criada sem número: confira issues do INTENT.md'}
+    </Text>
+  )
+}

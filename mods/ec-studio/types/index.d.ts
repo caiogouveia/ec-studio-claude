@@ -87,6 +87,12 @@ export type View = {
   issueComment: string
   /** The issue `issueComment` is for; 0 for none. */
   issueCommentFor: number
+  /** The new issue's text (first line the title), kept until it is published or emptied. */
+  issueDraft: string
+  /** Where `issueDraft` came from: `repo` (the Issues sub-tab) or a change's name; '' for none. */
+  issueDraftFor: string
+  /** An issue made from a change whose number INTENT.md does not have yet (`number` 0: gh did not say it); `change` '' for none. */
+  issueTodo: { change: string; number: number }
   /** The folder the files tab shows, relative to the root; '' is the root. */
   dir: string
   /** The file the Files tab previews (in the dock, in place of the list); '' shows the list. */

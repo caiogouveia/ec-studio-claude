@@ -2,7 +2,7 @@
 // (design D5): no token of the mod's, every call by argv, none while drawing.
 import type { EngineInterface } from 'claude-code'
 
-import type { Issue, IssuesFailure, LinkedIssue } from '../../types'
+import type { Issue, IssuesFailure, IssuesState, LinkedIssue } from '../../types'
 import { run } from '../git.js'
 import { firstLine } from '../paths.js'
 
@@ -222,3 +222,99 @@ export const issueAsk = (issue: Pick<Issue, 'number' | 'title' | 'url'>, body: s
     '</issue-data>',
   ].join('\n')
 }
+
+/** The longest title and body GitHub takes for an issue. */
+export const MAX_TITLE_CHARS = 256
+export const MAX_ISSUE_BODY_CHARS = 65536
+
+/**
+ * The new issue's field as title and body: the first line not blank is the
+ * title, trimmed; the rest, from its first line not blank, with its end
+ * trimmed, is the body.
+ */
+export const splitIssueText = (text: string): { title: string; body: string } => {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+
+  while (lines.length > 0 && (lines[0] ?? '').trim() === '') {
+    lines.shift()
+  }
+  const title = (lines.shift() ?? '').trim()
+
+  while (lines.length > 0 && (lines[0] ?? '').trim() === '') {
+    lines.shift()
+  }
+
+  return { title, body: lines.join('\n').trimEnd() }
+}
+
+/** The people a text mentions (`@user`), each once, in order; an e-mail's `@` is not one. */
+export const mentionsOf = (text: string): string[] => [
+  ...new Set([...text.matchAll(/(?:^|[^\w@./-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![\w/-])/g)].map(hit => `@${hit[1]}`)),
+]
+
+/** The number at the end of the URL `gh issue create` prints, or 0. */
+export const issueNumberOf = (stdout: string): number => Number(/\/issues\/(\d+)\s*$/.exec(stdout.trim())?.[1] ?? 0)
+
+export type Created = { kind: 'created'; number: number } | { kind: 'failed'; error: string }
+
+/** A failure that does not say whether the issue was made: out of time, no process, or the network gone before an answer. */
+export const isAmbiguous = (ran: Ran): boolean =>
+  ran.exitCode === -1 || (!/HTTP \d{3}/.test(`${ran.stderr}\n${ran.stdout}`) && /timed? ?out|timeout|connection|network|EOF|reset by peer|could not resolve|dial tcp/i.test(`${ran.stderr}\n${ran.stdout}`))
+
+type Found = { number?: number; title?: string; createdAt?: string }
+
+/** Among the person's open issues, one with this title made in the last 10 minutes (as `now`, ms), or 0. */
+export const madeLately = (stdout: string, title: string, now: number): number => {
+  const listed = parseJson(stdout)
+
+  if (!Array.isArray(listed)) {
+    return 0
+  }
+  const hit = (listed as Found[]).find(one => one.title === title && now - Date.parse(one.createdAt ?? '') <= 10 * 60_000 && now - Date.parse(one.createdAt ?? '') >= -60_000)
+
+  return hit?.number ?? 0
+}
+
+/**
+ * `gh issue create` with the title and the body as `--opção=valor`, so a text
+ * starting with `-` stays a value, and gh asks nothing. An answer that does
+ * not say whether it made the issue is checked against the person's issues
+ * of the last 10 minutes, so a second try never doubles it. A made issue
+ * whose number gh did not print is `created` with 0.
+ */
+export async function createIssue($: Engine, cwd: string, repo: string, title: string, body: string): Promise<Created> {
+  const ran = await run($, ['gh', 'issue', 'create', '-R', repo, `--title=${title}`, `--body=${body}`], cwd, 60000)
+
+  if (ran.exitCode === 0) {
+    return { kind: 'created', number: issueNumberOf(ran.stdout) }
+  }
+  if (isAmbiguous(ran)) {
+    const found = await run(
+      $,
+      ['gh', 'issue', 'list', '-R', repo, '--author', '@me', '--state', 'open', '--search', `${title} in:title`, '--limit', '10', '--json', 'number,title,createdAt'],
+      cwd,
+      30000,
+    )
+    const number = found.exitCode === 0 ? madeLately(found.stdout, title, await $.clock.now()) : 0
+
+    if (number > 0) {
+      return { kind: 'created', number }
+    }
+  }
+
+  return { kind: 'failed', error: firstLine(ran.stderr || ran.stdout) || `gh saiu com ${ran.exitCode}` }
+}
+
+/** The first line the Issues sub-tab shows for a failure ('' for none). */
+export const failureTitleOf = (state: Pick<IssuesState, 'failure' | 'repo' | 'error'>): string =>
+  state.failure === 'no-gh'
+    ? '`gh` não encontrado'
+    : state.failure === 'no-login'
+      ? 'gh sem login'
+      : state.failure === 'no-repo'
+        ? 'só repositórios do `github.com` são suportados'
+        : state.failure === 'disabled'
+          ? `o repositório ${state.repo} não usa issues`
+          : state.failure === 'failed'
+            ? state.error
+            : ''

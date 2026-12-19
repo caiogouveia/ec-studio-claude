@@ -283,3 +283,100 @@ export const changeOfCall = (tool: string, input: Record<string, unknown>, at: n
 
   return { change, what, at }
 }
+
+/** The sections of INTENT.md a change's issue carries, in this order. */
+const ISSUE_SECTIONS = ['Objetivo', 'Problema', 'Critérios de sucesso'] as const
+
+/**
+ * The new issue's field for a change (design D5): the intent's title on the
+ * first line (the change's name without one, or without INTENT.md), then the
+ * goal, the problem and the success criteria as written, HTML comments left
+ * out, and a last line naming the change.
+ */
+export const issueFromIntent = (change: string, intent: string | undefined): string => {
+  if (intent === undefined) {
+    return change
+  }
+  const text = forField(intent).replace(/<!--[\s\S]*?-->/g, '')
+  const title = /^#\s+(?:Intent:\s*)?(.+)$/m.exec(text)?.[1]?.trim() || change
+  const sections: string[] = []
+
+  for (const name of ISSUE_SECTIONS) {
+    const hit = new RegExp(`^##\\s+${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(text)
+    const content = (hit?.[1] ?? '').trim()
+
+    if (content !== '') {
+      sections.push(`## ${name}\n\n${content}`)
+    }
+  }
+  sections.push(`Change do OpenSpec: \`${change}\``)
+
+  return `${title}\n\n${sections.join('\n\n')}`
+}
+
+/**
+ * INTENT.md with `number` added to the frontmatter's `issues` (design D6),
+ * keeping the numbers there, the list's form, the line breaks and the rest of
+ * the file; the text as it was when the number is there already. `undefined`
+ * for a form it does not know (a comment on the line, a lone value, an opening
+ * `---` never closed): then nothing is written.
+ */
+export const addIssue = (text: string, number: number): string | undefined => {
+  const lines = forField(text).split('\n')
+  const clean = (value: string) => value.trim().replace(/^["']|["']$/g, '').trim().replace(/^#/, '')
+
+  if ((lines[0] ?? '').trim() !== '---') {
+    return toSave(text, `---\nissues: [${number}]\n---\n${forField(text)}`)
+  }
+  const close = lines.findIndex((line, at) => at > 0 && line.trim() === '---')
+
+  if (close === -1) {
+    return undefined
+  }
+  const at = lines.findIndex((line, index) => index > 0 && index < close && /^issues:/.test(line))
+
+  if (at === -1) {
+    lines.splice(close, 0, `issues: [${number}]`)
+
+    return toSave(text, lines.join('\n'))
+  }
+  const value = (lines[at] ?? '').slice('issues:'.length)
+
+  if (/(^|\s)#/.test(value)) {
+    return undefined
+  }
+  const inline = /^\s*\[(.*)\]\s*$/.exec(value)
+
+  if (inline !== null) {
+    const items = (inline[1] ?? '').split(',').map(item => item.trim()).filter(Boolean)
+
+    if (items.some(item => clean(item) === String(number))) {
+      return text
+    }
+    lines[at] = `issues: [${[...items, String(number)].join(', ')}]`
+
+    return toSave(text, lines.join('\n'))
+  }
+  if (value.trim() !== '') {
+    return undefined
+  }
+  let last = at
+
+  while (last + 1 < close && /^\s*-\s*\S/.test(lines[last + 1] ?? '')) {
+    last++
+  }
+  if (last === at) {
+    lines[at] = `issues: [${number}]`
+
+    return toSave(text, lines.join('\n'))
+  }
+  const items = lines.slice(at + 1, last + 1).map(line => clean(line.replace(/^\s*-\s*/, '')))
+
+  if (items.includes(String(number))) {
+    return text
+  }
+  const indent = /^(\s*)-/.exec(lines[last] ?? '')?.[1] ?? '  '
+  lines.splice(last + 1, 0, `${indent}- ${number}`)
+
+  return toSave(text, lines.join('\n'))
+}

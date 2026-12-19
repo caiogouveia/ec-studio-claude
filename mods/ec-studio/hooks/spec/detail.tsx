@@ -5,6 +5,7 @@ import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { Task } from '../../types'
 import { ICON } from '../icons.js'
+import { draftBoxOf, draftKey, todoLineOf } from '../issues/draft.js'
 import { openInBrowser } from '../issues/gh.js'
 import { patch } from '../repo.js'
 import type { PaneCtx } from '../pane/context.js'
@@ -12,7 +13,7 @@ import { TONE } from '../ui-kit.js'
 import { blockersOf, branchOfChange } from './actions.js'
 import { isRunning } from './state.js'
 import type { SpecView } from './tab.js'
-import { actionsOf, artifactColor, artifactMark, changeKeys, filesOf, reconcileButtonOf, reconcileKey } from './tab.js'
+import { actionsOf, artifactColor, artifactMark, changeKeys, draftScopeOf, filesOf, reconcileButtonOf, reconcileKey } from './tab.js'
 
 type Engine = EngineInterface
 
@@ -60,7 +61,7 @@ export const taskRowsOf = (tasks: readonly Task[]): TaskRow[] => {
   return rows
 }
 
-export function detailOf(_$: Engine, ctx: PaneCtx, view: SpecView): RenderChildren {
+export function detailOf($: Engine, ctx: PaneCtx, view: SpecView): RenderChildren {
   const { Box, Text, Button, Progress } = ctx.ui
   const { act, sel, empty, state } = ctx
   const { current, spec, now, at } = view
@@ -70,6 +71,7 @@ export function detailOf(_$: Engine, ctx: PaneCtx, view: SpecView): RenderChildr
   if (current === undefined) {
     return empty('Nenhuma change ativa.', 'n', 'nova change')
   }
+  draftKey($, ctx, draftScopeOf(view))
   const blockers = blockersOf(current, spec)
   const isOn = isRunning(current.name, now, at)
   const done = current.totalTasks > 0 && current.completedTasks === current.totalTasks
@@ -131,9 +133,9 @@ export function detailOf(_$: Engine, ctx: PaneCtx, view: SpecView): RenderChildr
             plain
             onPress={act(key, async () => {
               if (state === 'open') {
-                await patch(_$, { subtab: 'issues', cursor: `issue:${number}`, armed: '', filter: '', isFiltering: false })
+                await patch($, { subtab: 'issues', cursor: `issue:${number}`, armed: '', filter: '', isFiltering: false })
               } else if (state === 'closed' && view.issues.repo !== '') {
-                await openInBrowser(_$, view.spec.root, view.issues.repo, number)
+                await openInBrowser($, view.spec.root, view.issues.repo, number)
               }
             })}
           >
@@ -151,6 +153,7 @@ export function detailOf(_$: Engine, ctx: PaneCtx, view: SpecView): RenderChildr
           {ICON.warn} `issues` do INTENT.md ignorou: {current.badIssues.join(', ')} (só números de issue)
         </Text>
       )}
+      {todoLineOf(ctx, current)}
       {hasBranch && (
         <Text key="branch-line" color={TONE.git} wrap="truncate-end">
           {ICON.branch} {branch}
@@ -199,6 +202,7 @@ export function detailOf(_$: Engine, ctx: PaneCtx, view: SpecView): RenderChildr
 
       {actionsOf(ctx, view)}
       {reconcileButtonOf(ctx, view)}
+      {draftBoxOf($, ctx, draftScopeOf(view), 'change')}
 
       {section(`Tarefas ${done ? ICON.check : ''}`)}
       {taskRows.length === 0 && empty('tasks.md ainda não existe.')}

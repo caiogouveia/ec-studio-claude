@@ -1,16 +1,18 @@
 // spec/changes.tsx: the Changes sub-tab: the active changes, the running one
 // first, each with its task bar, artifact chips, review state, lock and
-// linked issues; the filter (f) and the field of a new change (n).
+// linked issues; the filter (f), the field of a new change (n) and the new
+// issue of the selected change (a, issues/draft.tsx).
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { SpecChange } from '../../types'
+import { draftBoxOf, draftKey, todoLineOf } from '../issues/draft.js'
 import { ICON } from '../icons.js'
 import type { PaneCtx } from '../pane/context.js'
 import { TONE } from '../ui-kit.js'
 import { blockersOf } from './actions.js'
 import { isRunning } from './state.js'
 import type { SpecView } from './tab.js'
-import { actionsOf, artifactColor, bar, changeKeys, reconcileKey } from './tab.js'
+import { actionsOf, artifactColor, bar, changeKeys, draftScopeOf, reconcileKey } from './tab.js'
 
 type Engine = EngineInterface
 
@@ -66,6 +68,9 @@ export function changesOf($: Engine, ctx: PaneCtx, view: SpecView): RenderChildr
     tabKey('filter', 'f', 'filtro', filter.openFilter)
   }
   tabKey('insert', 'i', 'campo', view.newChange)
+  if (current !== undefined) {
+    draftKey($, ctx, draftScopeOf(view))
+  }
 
   return (
     <Box flexDirection="column">
@@ -111,10 +116,12 @@ export function changesOf($: Engine, ctx: PaneCtx, view: SpecView): RenderChildr
                 {ICON.bolt} {now.what}
               </Text>
             )}
+            {todoLineOf(ctx, change)}
           </Box>
         )
       })}
       {current !== undefined && actionsOf(ctx, view)}
+      {draftBoxOf($, ctx, draftScopeOf(view), 'change')}
       <Text color={TONE.dim} wrap="clip">
         {'─'.repeat(width)}
       </Text>

@@ -144,6 +144,7 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'f', words: 'filtro' },
     { key: 'e', words: 'Helix' },
     { key: 'i', words: 'editar' },
+    { key: 'a', words: 'nova issue da change' },
   ],
   issues: [
     { key: 'e', words: 'ler no Helix' },
@@ -153,6 +154,7 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'x', words: 'fechar' },
     { key: 'f', words: 'filtro' },
     { key: 'l', words: 'change vinculada' },
+    { key: 'a', words: 'nova issue' },
   ],
   // The Manual sub-tab's keys; the Resumo has none of its own.
   project: [

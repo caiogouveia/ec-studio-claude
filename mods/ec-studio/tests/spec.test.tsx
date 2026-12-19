@@ -1,8 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { classifyRepoView, issueAsk, issueMarkdown, parseIssueList } from '../hooks/issues/gh.js'
-import { issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
+import { publishLabel } from '../hooks/issues/draft.js'
+import { classifyRepoView, isAmbiguous, issueAsk, issueMarkdown, mentionsOf, parseIssueList, splitIssueText } from '../hooks/issues/gh.js'
+import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
 
 // The Specs tab (group 6 of port-ec-studio-claude-code): sub-tabs, the
 // changes, their detail, docs and dependencies, and the actions on them.
@@ -51,7 +52,17 @@ type World = {
   /** What gh does: answers, is not there, has no login, sees no GitHub remote, or fails. */
   gh: 'ok' | 'missing' | 'no-login' | 'gitlab' | 'disabled' | 'offline'
   /** The open issues gh lists. */
-  issues: { number: number; title: string; labels?: { name: string }[]; updatedAt: string; url?: string }[]
+  issues: { number: number; title: string; labels?: { name: string }[]; updatedAt: string; url?: string; createdAt?: string }[]
+  /** The issues `gh issue create` made: title and body as gh got them. */
+  created: { title: string; body: string }[]
+  /** The number the next `gh issue create` gives. */
+  nextIssue: number
+  /** What `gh issue create` does instead of making the issue: fails with a line, times out (making it or not), or prints no URL. */
+  create?: { fails: string } | { timeout: 'made' | 'none' } | 'no-url'
+  /** While set, `gh issue create` waits for it. */
+  createGate?: Promise<void>
+  /** INTENT.md writes that fail. */
+  isWriteFailing?: boolean
   /** `gh issue view` of issues outside the list: OPEN or CLOSED, by number. */
   views: Record<number, { state: string; title: string }>
   /** Issues whose close fails, and the comment's failure. */
@@ -98,6 +109,8 @@ const world = (on: On): World => {
     clock: undefined as never,
     gh: 'ok',
     issues: [],
+    created: [],
+    nextIssue: 13,
     views: {},
     closeFails: new Set(),
     isCommentFailing: false,
@@ -181,12 +194,13 @@ const world = (on: On): World => {
   on('fs.list', (_, e) => ({ value: (w.dirs.get(String((e as { path: string }).path)) ?? []).map(one => ({ size: 0, ...one })) as never }))
   on('fs.write', (_, e) => {
     const { path, text } = e as unknown as { path: string; text: string }
+    if (w.isWriteFailing === true && path.endsWith('/INTENT.md')) return { deny: 'EACCES: permission denied' } as never
     w.writes.set(path, text)
     w.files.set(path, text)
 
     return { value: undefined as never }
   })
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
     const argv = [...(e as { argv: readonly string[] }).argv]
     w.ran.push(argv)
     const line = argv.join(' ')
@@ -211,6 +225,28 @@ const world = (on: On): World => {
           : w.gh === 'gitlab'
             ? done('none of the git remotes configured for this repository point to a known GitHub host.', 1)
             : done(JSON.stringify({ nameWithOwner: 'acme/app', hasIssuesEnabled: w.gh !== 'disabled', url: 'https://github.com/acme/app' }))
+      }
+      if (argv[1] === 'issue' && argv[2] === 'create') {
+        await w.createGate
+        const title = argv.find(one => one.startsWith('--title='))?.slice('--title='.length) ?? ''
+        const body = argv.find(one => one.startsWith('--body='))?.slice('--body='.length) ?? ''
+        const make = () => {
+          const number = w.nextIssue++
+          w.created.push({ title, body })
+          w.issues = [{ number, title, updatedAt: '2026-12-19T00:00:00Z', createdAt: new Date(1_800_000_000_000).toISOString() }, ...w.issues]
+
+          return number
+        }
+        if (w.create !== undefined && w.create !== 'no-url' && 'fails' in w.create) return done(w.create.fails, 1)
+        if (w.create !== undefined && w.create !== 'no-url' && 'timeout' in w.create) {
+          if (w.create.timeout === 'made') make()
+          return { deny: 'process timed out after 60000ms' } as never
+        }
+        const number = make()
+        return done(w.create === 'no-url' ? 'Creating issue in acme/app\n' : `https://github.com/acme/app/issues/${number}\n`)
+      }
+      if (argv[1] === 'issue' && argv[2] === 'list' && argv.includes('--author')) {
+        return done(JSON.stringify(w.issues.filter(one => one.createdAt !== undefined).map(one => ({ number: one.number, title: one.title, createdAt: one.createdAt }))))
       }
       if (argv[1] === 'issue' && argv[2] === 'list') {
         return w.gh === 'offline' ? done('error connecting to api.github.com', 1) : done(JSON.stringify(w.issues.map(one => ({ labels: [], url: `https://github.com/acme/app/issues/${one.number}`, ...one }))))
@@ -882,4 +918,512 @@ test('the openspec skills are extended: INTENT.md with issues, the review, and a
 
   for (const text of [propose, apply, update, archive]) expect(text).not.toContain('ec-spec')
   expect((await $.skill.prompt({ skill: 'openspec-explore', text: 'BASE' })).text).toBe('BASE')
+})
+
+// ── New issue (create-github-issue) ─────────────────────────────────────────
+
+const ONE_ISSUE = [{ number: 12, title: 'Exportar', updatedAt: '2026-12-05T00:00:00Z' }]
+const labelOf = async (ui: Mounted) => (await ui.find({ key: 'key-issue-new' }))?.text ?? ''
+const draftField = async (ui: Pick<Mounted, 'findAll'>) => ((await ui.findAll({ type: 'Input' })) as readonly Found[]).find(one => one.key === 'issue-draft')
+const gate = () => {
+  let release: () => void = () => undefined
+  const held = new Promise<void>(resolve => {
+    release = resolve
+  })
+
+  return { held, release }
+}
+
+test('splitIssueText: title with body, title alone, blank lines first, empty text', () => {
+  expect(splitIssueText('Exportar em CSV\n\nPrecisamos do relatório.\nEm CSV.\n\n')).toEqual({ title: 'Exportar em CSV', body: 'Precisamos do relatório.\nEm CSV.' })
+  expect(splitIssueText('Só o título')).toEqual({ title: 'Só o título', body: '' })
+  expect(splitIssueText('\n\n   Título  \r\n\r\ncorpo')).toEqual({ title: 'Título', body: 'corpo' })
+  expect(splitIssueText('')).toEqual({ title: '', body: '' })
+  expect(splitIssueText('\n  \n')).toEqual({ title: '', body: '' })
+})
+
+test('issueFromIntent: whole INTENT.md, no Problema, HTML comments, no title, no file', () => {
+  const intent = [
+    '---',
+    'issues: []',
+    '---',
+    '',
+    '# Intent: Exportar relatório',
+    '',
+    '## Pedido original',
+    '',
+    '> quero CSV',
+    '',
+    '## Problema',
+    '',
+    'Sem CSV hoje.',
+    '',
+    '## Objetivo',
+    '',
+    '<!-- uma frase -->',
+    'Exportar o relatório em CSV.',
+    '',
+    '## Fora de escopo',
+    '',
+    '- PDF',
+    '',
+    '## Critérios de sucesso',
+    '',
+    '- o relatório baixa em CSV',
+    '',
+  ].join('\n')
+  expect(issueFromIntent('add-export', intent)).toBe(
+    'Exportar relatório\n\n## Objetivo\n\nExportar o relatório em CSV.\n\n## Problema\n\nSem CSV hoje.\n\n## Critérios de sucesso\n\n- o relatório baixa em CSV\n\nChange do OpenSpec: `add-export`',
+  )
+  expect(issueFromIntent('add-export', intent.replace('## Problema\n\nSem CSV hoje.\n\n', ''))).not.toContain('## Problema')
+  expect(issueFromIntent('fix-login', '## Objetivo\n\nCorrigir.\n')).toBe('fix-login\n\n## Objetivo\n\nCorrigir.\n\nChange do OpenSpec: `fix-login`')
+  expect(issueFromIntent('fix-login', undefined)).toBe('fix-login')
+})
+
+test('addIssue: inline, empty, spaced, YAML lists, no issues, no frontmatter, repeated, CRLF, unknown forms', () => {
+  expect(addIssue('---\nissues: [12]\n---\n# x\n', 13)).toBe('---\nissues: [12, 13]\n---\n# x\n')
+  expect(addIssue('---\nissues: []\n---\n', 13)).toBe('---\nissues: [13]\n---\n')
+  expect(addIssue('---\nissues: [ 12 , ]\n---\n', 13)).toBe('---\nissues: [12, 13]\n---\n')
+  expect(addIssue('---\nissues:\n    - 12\n---\n', 13)).toBe('---\nissues:\n    - 12\n    - 13\n---\n')
+  expect(addIssue('---\nissues:\n  - "12"\nchange: x\n---\n', 13)).toBe('---\nissues:\n  - "12"\n  - 13\nchange: x\n---\n')
+  expect(addIssue('---\nissues:\n---\n', 13)).toBe('---\nissues: [13]\n---\n')
+  expect(addIssue('---\nchange: x\n---\n# t\n', 13)).toBe('---\nchange: x\nissues: [13]\n---\n# t\n')
+  expect(addIssue('# t\n', 13)).toBe('---\nissues: [13]\n---\n# t\n')
+  expect(addIssue('---\nissues: [12, "#13"]\n---\n', 13)).toBe('---\nissues: [12, "#13"]\n---\n')
+  expect(addIssue('---\nissues:\n  - 13\n---\n', 13)).toBe('---\nissues:\n  - 13\n---\n')
+  expect(toSave('---\r\nissues: [12]\r\n---\r\n', addIssue('---\r\nissues: [12]\r\n---\r\n', 13) ?? '')).toBe('---\r\nissues: [12, 13]\r\n---\r\n')
+  expect(addIssue('---\r\nissues: [12]\r\n---\r\n', 13)).toBe('---\r\nissues: [12, 13]\r\n---\r\n')
+  expect(addIssue('---\nissues: [12] # ver depois\n---\n', 13)).toBeUndefined()
+  expect(addIssue('---\nissues: 12\n---\n', 13)).toBeUndefined()
+  expect(addIssue('---\nissues: [12]\n# sem fechar\n', 13)).toBeUndefined()
+})
+
+test('mentions, the armed label and what counts as an answer that says nothing', () => {
+  expect(mentionsOf('cc @maria e @joao-s; mail x@y.com; @maria de novo')).toEqual(['@maria', '@joao-s'])
+  expect(publishLabel(`${'a'.repeat(50)}\n\ncc @maria`, 'acme/app', 'repo')).toBe(`publicar issue "${'a'.repeat(40)}…" em acme/app? a de novo · menciona @maria`)
+  expect(publishLabel('Exportar', 'acme/app', 'add-export')).toBe('publicar issue "Exportar" em acme/app e ligar a add-export? a de novo')
+  expect(isAmbiguous({ exitCode: -1, stdout: '', stderr: 'Error: timed out' })).toBe(true)
+  expect(isAmbiguous({ exitCode: 1, stdout: '', stderr: 'error connecting to api.github.com: connection reset by peer' })).toBe(true)
+  expect(isAmbiguous({ exitCode: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' })).toBe(false)
+})
+
+test('createIssue: argv with --title= and --body=, the number from the URL, no URL, the search after a timeout', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+  const publish = async (text: string) => {
+    await ui.press({ key: 'key-issue-new' })
+    await ui.input({ key: 'issue-draft', text, kind: 'submit' })
+    await ui.press({ key: 'key-issue-new' })
+  }
+
+  await publish('-x\n\n--body')
+  expect(w.ran.find(argv => argv.includes('create'))).toEqual(['gh', 'issue', 'create', '-R', 'acme/app', '--title=-x', '--body=--body'])
+  expect(w.created).toEqual([{ title: '-x', body: '--body' }])
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+
+  w.create = 'no-url'
+  await publish('Sem URL')
+  expect(w.toasts.some(one => one.includes('issue criada (o gh não disse o número)'))).toBe(true)
+
+  w.create = { timeout: 'made' }
+  await publish('Feita\n\nb')
+  expect(w.ran.find(argv => argv.includes('--author'))).toEqual(['gh', 'issue', 'list', '-R', 'acme/app', '--author', '@me', '--state', 'open', '--search', 'Feita in:title', '--limit', '10', '--json', 'number,title,createdAt'])
+  expect(w.toasts.some(one => one.includes('issue #15 criada'))).toBe(true)
+
+  // A plain refusal is not searched for.
+  w.create = { fails: 'HTTP 403: Resource not accessible' }
+  await publish('Recusada')
+  expect(ghRuns(w, '--author')).toBe(1)
+  await ui.unmount()
+})
+
+test('Guardar sem publicar', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV\n\nPrecisamos do relatório em CSV.', kind: 'submit' })
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  expect(await labelOf(ui)).toContain('publicar issue "Exportar em CSV" em acme/app? a de novo')
+  await ui.unmount()
+})
+
+test('Desistir da issue', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV\n\ncorpo', kind: 'submit' })
+  await ui.press({ key: 'key-down' })
+  expect(await labelOf(ui)).not.toContain('publicar')
+  await ui.press({ key: 'key-issue-new' })
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  expect((await draftField(ui))?.props.value).toBe('Exportar em CSV\n\ncorpo')
+  await ui.unmount()
+})
+
+test('Issue criada', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE, { number: 7, title: 'Sete', updatedAt: '2026-12-01T00:00:00Z' }]
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'Sete', kind: 'submit' })
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:7'])
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV\n\nPrecisamos do relatório em CSV.', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+
+  expect(w.created).toEqual([{ title: 'Exportar em CSV', body: 'Precisamos do relatório em CSV.' }])
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:13', 'issue:12', 'issue:7'])
+  expect((await ui.find({ key: 'issue:13' }))?.text).toContain('❯')
+  expect(await draftField(ui)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the nova issue button opens the field; the label cuts the title at 40 and names who is mentioned', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+
+  expect((await ui.find({ key: 'inew' }))?.text).toContain('nova issue')
+  await ui.press({ key: 'inew' })
+  expect((await draftField(ui))?.props.value).toBe('')
+  // With the field on show, its head is the button: the label is not told twice.
+  expect(await ui.find({ key: 'inew' })).toBeUndefined()
+  await ui.input({ key: 'issue-draft', text: `${'t'.repeat(50)}\n\nolhem @maria e @joao-s (mail x@y.com)`, kind: 'submit' })
+  expect(await labelOf(ui)).toContain(`"${'t'.repeat(40)}…" em acme/app? a de novo · menciona @maria, @joao-s`)
+  await ui.unmount()
+})
+
+test('Título vazio', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: '\n   \n', kind: 'submit' })
+  expect(w.toasts.some(one => one.includes('falta o título'))).toBe(true)
+  expect(await labelOf(ui)).not.toContain('publicar')
+  await ui.press({ key: 'key-issue-new' })
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})
+
+test('Título longo demais', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'x'.repeat(300), kind: 'submit' })
+  expect(w.toasts.some(one => one.includes('o título passa de 256 caracteres'))).toBe(true)
+  expect(await labelOf(ui)).not.toContain('publicar')
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: `título\n\n${'b'.repeat(65537)}`, kind: 'submit' })
+  expect(w.toasts.some(one => one.includes('o corpo passa de 65536 caracteres'))).toBe(true)
+  expect(await labelOf(ui)).not.toContain('publicar')
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: `${'x'.repeat(256)}\n\n${'b'.repeat(65536)}`, kind: 'submit' })
+  expect(await labelOf(ui)).toContain('publicar')
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})
+
+test('a durante a criação', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+  const { held, release } = gate()
+  w.createGate = held
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV', kind: 'submit' })
+  const creating = ui.press({ key: 'key-issue-new' })
+  await Promise.resolve()
+  await ui.press({ key: 'key-issue-new' })
+  await ui.press({ key: 'idraft' })
+  release()
+  await creating
+  expect(ghRuns(w, 'issue create')).toBe(1)
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('Sem permissão', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.create = { fails: 'HTTP 403: Resource not accessible' }
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV\n\ncorpo', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('HTTP 403: Resource not accessible'))).toBe(true)
+  expect(await labelOf(ui)).not.toContain('publicar')
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe('Exportar em CSV\n\ncorpo')
+  await ui.unmount()
+})
+
+test('Issues desativadas', async ($, on) => {
+  const w = world(on)
+  w.gh = 'disabled'
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('o repositório acme/app não usa issues'))).toBe(true)
+  expect(await draftField(ui)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('Tempo esgotado com issue criada', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.create = { timeout: 'made' }
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+  expect(await draftField(ui)).toBeUndefined()
+  // A new a opens a fresh field: nothing is made twice.
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe('')
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a timeout with no issue found fails and keeps the text', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.create = { timeout: 'none' }
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar em CSV', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('gh:') && one.includes('timed out'))).toBe(true)
+  expect(w.toasts.some(one => one.includes('criada'))).toBe(false)
+  expect((await draftField(ui))?.props.value).toBe('Exportar em CSV')
+  await ui.unmount()
+})
+
+test('a na ajuda', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+
+  await ui.press({ key: 'key-help' })
+  expect(await textOf(ui)).toContain('nova issue')
+  await ui.unmount()
+})
+
+// From a change: Changes and Detalhe.
+
+const EXPORT_INTENT = [
+  '---',
+  'change: add-export',
+  'issues: [12]',
+  '---',
+  '',
+  '# Intent: Exportar relatório',
+  '',
+  '## Objetivo',
+  '',
+  'Exportar o relatório em CSV.',
+  '',
+].join('\n')
+
+test('Campo preenchido', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  const ui = await start($, w)
+
+  expect(await labelOf(ui)).toContain('nova issue da change')
+  await ui.press({ key: 'key-issue-new' })
+  const value = String((await draftField(ui))?.props.value)
+  expect(value.split('\n')[0]).toBe('Exportar relatório')
+  expect(value).toContain('Exportar o relatório em CSV.')
+  expect(value).toContain('Change do OpenSpec: `add-export`')
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})
+
+test('Change sem INTENT.md', async ($, on) => {
+  const w = world(on)
+  w.files.delete(`${LOGIN}/INTENT.md`)
+  const ui = await start($, w)
+  await ui.press({ key: 'change:fix-login' })
+
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe('fix-login')
+  await ui.input({ key: 'issue-draft', text: 'fix-login', kind: 'submit' })
+  expect(await labelOf(ui)).toContain('publicar issue "fix-login" em acme/app e ligar a fix-login? a de novo')
+  await ui.unmount()
+})
+
+test('Sem change selecionada', async ($, on) => {
+  const w = world(on)
+  w.answer = line => (line === 'openspec list --json' ? [JSON.stringify({ changes: [], root: { path: ROOT } }), 0] : undefined)
+  const ui = await start($, w)
+
+  expect(await keysOf(ui, 'key-issue-new')).toEqual([])
+  await ui.unmount()
+})
+
+test('Sem gh na change', async ($, on) => {
+  const w = world(on)
+  w.gh = 'missing'
+  const ui = await start($, w)
+  await ui.press({ key: 'sub-detail' })
+
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('`gh` não encontrado'))).toBe(true)
+  expect(await draftField(ui)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('Substituir rascunho', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Rascunho solto', kind: 'submit' })
+
+  await ui.press({ key: 'sub-changes' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(await labelOf(ui)).toContain('substituir rascunho? a de novo')
+  expect(await draftField(ui)).toBeUndefined()
+  await ui.press({ key: 'key-issue-new' })
+  expect(String((await draftField(ui))?.props.value).split('\n')[0]).toBe('Exportar relatório')
+  await ui.unmount()
+})
+
+test('the same change reopens its draft as it is; emptied, it fills again from INTENT.md', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  const ui = await start($, w)
+
+  await ui.press({ key: 'key-issue-new' })
+  const first = String((await draftField(ui))?.props.value)
+  await ui.input({ key: 'issue-draft', text: first, kind: 'submit' })
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT.replace('Exportar relatório', 'Exportar planilha'))
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe(first)
+
+  await ui.input({ key: 'issue-draft', text: '', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(String((await draftField(ui))?.props.value).split('\n')[0]).toBe('Exportar planilha')
+  await ui.unmount()
+})
+
+const publishFromExport = async (ui: Mounted) => {
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Exportar relatório\n\ncorpo', kind: 'submit' })
+}
+
+test('Lista inline', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  const ui = await start($, w)
+
+  await publishFromExport(ui)
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.writes.get(`${EXPORT}/INTENT.md`)).toBe(EXPORT_INTENT.replace('issues: [12]', 'issues: [12, 13]'))
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+  expect(await textOf(ui)).toContain('#12 #13')
+  expect(await textOf(ui)).not.toContain('acrescente 13')
+  await ui.unmount()
+})
+
+test('Seleção trocada durante a criação', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  const ui = await start($, w)
+  const { held, release } = gate()
+  w.createGate = held
+
+  await publishFromExport(ui)
+  const creating = ui.press({ key: 'key-issue-new' })
+  await Promise.resolve()
+  await ui.press({ key: 'change:fix-login' })
+  release()
+  await creating
+  expect(w.writes.get(`${EXPORT}/INTENT.md`)).toContain('issues: [12, 13]')
+  expect(w.writes.has(`${LOGIN}/INTENT.md`)).toBe(false)
+  const text = await textOf(ui)
+  expect(text).toContain('fix-login')
+  expect(text).not.toContain('add-export\n')
+  await ui.unmount()
+})
+
+test('Forma não reconhecida', async ($, on) => {
+  const w = world(on)
+  const odd = EXPORT_INTENT.replace('issues: [12]', 'issues: 12 # ver depois')
+  w.files.set(`${EXPORT}/INTENT.md`, odd)
+  const ui = await start($, w)
+
+  await publishFromExport(ui)
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.writes.has(`${EXPORT}/INTENT.md`)).toBe(false)
+  expect(await textOf(ui)).toContain('#13 criada: acrescente 13 em issues do INTENT.md')
+  await ui.unmount()
+})
+
+test('Falha ao gravar', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  w.isWriteFailing = true
+  const ui = await start($, w)
+
+  await publishFromExport(ui)
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+  expect(await textOf(ui)).toContain('#13 criada: acrescente 13 em issues do INTENT.md')
+  await ui.unmount()
+})
+
+test('INTENT.md em edição', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  const ui = await start($, w)
+  const { held, release } = gate()
+  w.createGate = held
+
+  await publishFromExport(ui)
+  const creating = ui.press({ key: 'key-issue-new' })
+  await Promise.resolve()
+  await ui.press({ key: 'sub-docs' })
+  await ui.press({ key: 'doc:INTENT.md' })
+  await ui.press({ key: 'key-insert' })
+  release()
+  await creating
+  expect(w.writes.has(`${EXPORT}/INTENT.md`)).toBe(false)
+  await ui.press({ key: 'edit-cancel' })
+  await ui.press({ key: 'sub-changes' })
+  expect(await textOf(ui)).toContain('#13 criada: acrescente 13 em issues do INTENT.md')
+  await ui.unmount()
+})
+
+test('a change issue gh gives no number for: made, with the line to check issues by hand', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${EXPORT}/INTENT.md`, EXPORT_INTENT)
+  w.create = 'no-url'
+  const ui = await start($, w)
+
+  await publishFromExport(ui)
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.some(one => one.includes('issue criada (o gh não disse o número)'))).toBe(true)
+  expect(w.writes.has(`${EXPORT}/INTENT.md`)).toBe(false)
+  expect(await textOf(ui)).toContain('issue criada sem número: confira issues do INTENT.md')
+  await ui.unmount()
 })

@@ -7,6 +7,7 @@ import type { EngineInterface, RenderChildren } from 'claude-code'
 import type { Activity, Doc, IssuesState, SpecChange, SpecProject } from '../../types'
 import { confirmed } from '../confirm.js'
 import { ICON } from '../icons.js'
+import type { DraftScope } from '../issues/draft.js'
 import { issuesTab } from '../issues/pane.js'
 import { focusField } from '../mode.js'
 import type { PaneCtx } from '../pane/context.js'
@@ -256,6 +257,9 @@ export function changeKeys(ctx: PaneCtx, view: SpecView): void {
   }
   tabKey('create', 'n', 'nova change', view.newChange)
 }
+
+/** What a new issue from the selected change needs (Changes and Detalhe). */
+export const draftScopeOf = (view: SpecView): DraftScope => ({ issues: view.issues, spec: view.spec, change: view.current })
 
 /** `s` while the selected change has files edited from the pane. */
 export function reconcileKey(ctx: PaneCtx, view: SpecView): void {

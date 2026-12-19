@@ -4,7 +4,8 @@
 // comments) in the editor, n a change from it (into the prompt, never sent),
 // o browser, c comment (field, then c again publishes), x close (an issue of
 // archived changes, twice), f filter; l presses the row, which goes to the
-// linked active change. The same actions stand as buttons under that issue.
+// linked active change; a a new issue (draft.tsx). The same actions stand as
+// buttons under that issue.
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { Issue, IssuesState, SpecProject } from '../../types'
@@ -18,7 +19,8 @@ import { filterOf } from '../pane/filter.js'
 import { firstLine } from '../paths.js'
 import { patch } from '../repo.js'
 import { TONE, modeDir } from '../ui-kit.js'
-import { closeIssue, commentIssue, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
+import { closeIssue, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
+import { REPO, draftActions, draftBoxOf, draftKey } from './draft.js'
 import { canClose, linkOf, refreshIssues, setCloseError } from './state.js'
 import type { IssueLink } from './state.js'
 
@@ -81,16 +83,18 @@ function failureOf(ctx: PaneCtx, state: IssuesState): RenderChildren {
     </Box>
   )
 
+  const title = failureTitleOf(state)
+
   return state.failure === 'no-gh'
-    ? said('`gh` não encontrado', 'instale o GitHub CLI (https://cli.github.com) e tecle r')
+    ? said(title, 'instale o GitHub CLI (https://cli.github.com) e tecle r')
     : state.failure === 'no-login'
-      ? said('gh sem login', 'rode `gh auth login` e tecle r')
+      ? said(title, 'rode `gh auth login` e tecle r')
       : state.failure === 'no-repo'
-        ? said('só repositórios do `github.com` são suportados', state.error === '' ? 'esta pasta não tem remoto no GitHub' : `remoto: ${state.error}`)
+        ? said(title, state.error === '' ? 'esta pasta não tem remoto no GitHub' : `remoto: ${state.error}`)
         : state.failure === 'disabled'
-          ? said(`o repositório ${state.repo} não usa issues`, 'ative as issues nas configurações do repositório', TONE.warn)
+          ? said(title, 'ative as issues nas configurações do repositório', TONE.warn)
           : state.failure === 'failed'
-            ? said(state.error, 'r tentar de novo')
+            ? said(title, 'r tentar de novo')
             : undefined
 }
 
@@ -270,6 +274,8 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
   if (isListUsable && state.issues.length > 0) {
     tabKey('filter', 'f', 'filtro', filter.openFilter)
   }
+  draftKey($, ctx, { issues: state, spec })
+  const draft = draftActions($, ctx, { issues: state, spec })
 
   return (
     <Box flexDirection="column">
@@ -319,6 +325,14 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
           mostrando 100 de mais de 100 · o abrir no navegador
         </Text>
       )}
+      {state.repo !== '' && (state.failure === '' || state.failure === 'failed') && chosen.issueDraftFor !== REPO && (
+        <Button key="inew" plain onPress={draft.press}>
+          <Text color={chosen.armed.endsWith(`:${REPO}`) ? TONE.warn : TONE.ok}>
+            {ICON.plus} {draft.label}
+          </Text>
+        </Button>
+      )}
+      {draftBoxOf($, ctx, { issues: state, spec }, 'repo')}
       {chosen.issueCommentFor > 0 && (
         <Box key="comment-box" flexDirection="column" marginTop={1}>
           <Text color={TONE.dim}>comentário em #{chosen.issueCommentFor}</Text>

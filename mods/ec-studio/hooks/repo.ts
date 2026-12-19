@@ -35,6 +35,9 @@ export const EMPTY_VIEW: View = {
   reconcile: {},
   issueComment: '',
   issueCommentFor: 0,
+  issueDraft: '',
+  issueDraftFor: '',
+  issueTodo: { change: '', number: 0 },
   dir: '',
   previewPath: '',
   diffPath: '',
@@ -85,7 +88,7 @@ export const EMPTY_REPO: Repo = {
 
 // Change a tag when its value's fields change: a reload keeps what was stored.
 const view = atom({ plugin: 'ec-studio', key: 'view' } as const, EMPTY_VIEW, {
-  shape: 'view-10',
+  shape: 'view-11',
 })
 const repo = atom({ plugin: 'ec-studio', key: 'repo' } as const, EMPTY_REPO, {
   shape: 'repo-7',

@@ -66,7 +66,7 @@ A aba acompanha as changes do OpenSpec do projeto e relê o estado a cada 8 segu
   - um cadeado quando depende de change não concluída;
   - as issues vinculadas.
 
-  `f` filtra pelo nome. `n` abre o campo da nova change, cujo texto vai para a skill `openspec-propose`.
+  `f` filtra pelo nome. `n` abre o campo da nova change, cujo texto vai para a skill `openspec-propose`. `a` abre a issue nova da change (veja as ações abaixo).
 - **Detalhe**: a change escolhida, com:
   - o objetivo do INTENT.md e as dependências;
   - as issues vinculadas, com aviso para valores de `issues` que não são números de issue;
@@ -90,6 +90,7 @@ As ações sobre a change escolhida, em Changes e Detalhe:
 - `y` roda `openspec validate` e mostra a primeira falha.
 - `z` pede, em dois toques, a skill `openspec-archive-change`.
 - `b` troca para o branch `feat/<change>`, criando-o a partir do atual quando não existe. Se o git recusar a troca por mudanças locais, o painel avisa e fica onde está.
+- `a` abre o campo de uma issue nova da change, já preenchido pelo INTENT.md: o título do intent na primeira linha e, no corpo, o objetivo, o problema, os critérios de sucesso e o nome da change. Sem INTENT.md, só o nome da change. Publica como a issue nova da sub-aba Issues (Enter guarda, o `a` seguinte publica), com o rótulo `… e ligar a <change>? a de novo`. Criada a issue, o número entra no campo `issues` do INTENT.md dessa change, mantendo a forma da lista e o resto do arquivo. Se não der para gravar (o INTENT.md em edição em Docs, um `issues` numa forma que o painel não reconhece, ou o `gh` sem dizer o número), a change mostra uma linha fixa, `#13 criada: acrescente 13 em issues do INTENT.md`, até o número aparecer.
 
 Os pedidos ao Claude vão como pedido seu. O vínculo com as issues vem do campo `issues` do frontmatter do INTENT.md, em lista inline (`issues: [12, 15]`) ou em lista YAML. Sem OpenSpec na pasta, a aba diz o que falta:
 - o CLI ausente, com o comando de instalação;
@@ -136,6 +137,7 @@ Na sub-aba Changes cada change mostra os números das suas issues. O Detalhe lis
 - `x` fecha, em dois toques, uma issue cujas changes estão todas arquivadas. O fechamento comenta na issue o nome da change: "Resolvida pela change OpenSpec `<change>` (arquivada)". Uma issue atualizada depois do arquivamento não oferece `x`. Uma que outra pessoa já fechou é pulada, e uma que falhou continua na lista com o erro.
 - `f` filtra por título ou número.
 - `l` vai à change ativa vinculada, no Detalhe.
+- `a` abre o campo de uma issue nova, também pelo botão `nova issue` no fim da lista. A primeira linha é o título, e o resto é o corpo. Enter guarda e não publica: o rótulo vira `publicar issue "<título>" em <repo>? a de novo`, com o título cortado em 40 caracteres e, se o texto menciona pessoas, `· menciona @a`. Só o `a` seguinte publica, com `gh issue create`. Título vazio, título acima de 256 caracteres ou corpo acima de 65 536 não armam. Outra tecla desiste sem perder o texto, e o texto fica guardado quando a criação falha. Publicada, a lista é relida e o cursor vai para a issue nova. Se o `gh` estourar o tempo sem dizer se criou, o painel procura uma issue sua com o mesmo título criada nos últimos 10 minutos antes de dar falha, para um segundo `a` não duplicá-la. Com um rascunho de outra origem (uma change), `a` pede dois toques (`substituir rascunho? a de novo`). Nos estados sem `gh`, sem login, fora do GitHub ou com issues desativadas, o campo não abre.
 
 **Aviso.** Quando uma change com issues abertas é arquivada durante a sessão, inclusive pelo chat com a aba escondida, a faixa acima do prompt mostra uma vez `#12 pronta para fechar · Issues`. O clique leva à sub-aba Issues, e nada é fechado sozinho.
 
@@ -307,6 +309,7 @@ Para renomear o branch atual, use a ação `renomear` na linha dele (`l` ou cliq
 | `f` | filtro |
 | `e` | Helix |
 | `i` | edita |
+| `a` | issue nova da change (dois toques para publicar) |
 
 Na sub-aba Issues:
 
@@ -319,6 +322,7 @@ Na sub-aba Issues:
 | `x` | fecha a issue (dois toques) |
 | `f` | filtro |
 | `l` | abre a change vinculada |
+| `a` | issue nova (dois toques para publicar) |
 
 ### Projeto
 

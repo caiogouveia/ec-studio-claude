@@ -33,7 +33,7 @@ const closedAtom = atom({ plugin: 'ec-studio', key: 'closed' } as const, false, 
 
 // ── Mode (NORMAL / CODE / INSERT) ───────────────────────────────────────────
 // The fields whose ring means INSERT: keys go to the field, not the map.
-export const FIELDS = new Set(['message', 'tree-new', 'filter', 'branch-new', 'branch-rename', 'branch-upstream', 'clone-target', 'tag-name', 'comment', 'new-change', 'edit-file', 'manual-field'])
+export const FIELDS = new Set(['message', 'tree-new', 'filter', 'branch-new', 'branch-rename', 'branch-upstream', 'clone-target', 'tag-name', 'comment', 'new-change', 'edit-file', 'manual-field', 'issue-draft'])
 // The field this pane last put the ring on; '' when the ring is on a button.
 // A plugin's own `$.ui.focus` raises no `ui.focus` hook to hear, so it is kept here.
 let insertField = ''
