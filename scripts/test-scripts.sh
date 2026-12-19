@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Testa install-keybindings.sh e update.sh --migrate num HOME temporário,
-# com um `claude` falso no PATH (o estado dele fica em arquivos).
+# com um `claude` falso no PATH (o estado dele fica em arquivos), e roda os
+# testes do manual.py da skill manual-tecnico. O scripts/release.sh roda este
+# antes de subir a versão.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -70,5 +72,16 @@ before=$(sha1sum "$kb")
 if run env FAKE_FAIL=install "$root/scripts/update.sh" --migrate > "$work/out" 2>&1; then no "saiu com erro"; else ok "saiu com erro"; fi
 check "antigos continuam instalados" 'grep -qx ec-ide@ec-ide "$work/state/plugins" && grep -qx ec-spec@ec-spec "$work/state/plugins"'
 check "keybindings.json intacto, sem .bak" '[ "$before" = "$(sha1sum "$kb")" ] && [ "$(baks)" = 0 ]'
+
+echo "manual.py (skill manual-tecnico)"
+manual_tests=$root/mods/ec-studio/skills/manual-tecnico/tests
+if ! command -v python3 > /dev/null; then
+  no "python3 ausente: os testes do manual não rodaram"
+elif python3 -m unittest discover -s "$manual_tests" -t "$manual_tests" > "$work/out" 2>&1; then
+  ok "$(grep -E '^Ran [0-9]+ tests' "$work/out")"
+else
+  cat "$work/out"
+  no "testes do manual.py"
+fi
 
 [ "$fails" -eq 0 ] && echo "✔ scripts ok" || { echo "✘ $fails falha(s)"; exit 1; }

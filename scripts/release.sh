@@ -5,8 +5,8 @@
 #
 #   scripts/release.sh [patch|minor|major] [-m "mensagem do commit"]
 #
-# Só no branch main. Se a validação, os testes ou a documentação falharem, o
-# script para antes de tocar no plugin.json.
+# Só no branch main. Se a validação, os testes (do mod e dos scripts) ou a
+# documentação falharem, o script para antes de tocar no plugin.json.
 set -euo pipefail
 
 MARKETPLACE=ec-studio
@@ -47,6 +47,8 @@ echo "› testando $MOD"
 claude plugin test "$dir"
 echo "› conferindo a documentação"
 node scripts/check-docs.mts
+echo "› testando os scripts do plugin"
+scripts/test-scripts.sh
 
 old=$(jq -r .version "$manifest")
 IFS=. read -r major minor patch <<< "$old"
