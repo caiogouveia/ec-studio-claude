@@ -23,7 +23,7 @@ import { closeIssue, commentIssue, failureTitleOf, issueAsk, issueBody, openInBr
 import { REPO, draftActions, draftBoxOf, draftKey } from './draft.js'
 import { problemsButtonOf, problemsTab } from './problems.js'
 import type { ManualData } from './problems.js'
-import { canClose, linkOf, refreshIssues, setCloseError } from './state.js'
+import { canClose, dropFromNotice, linkOf, refreshIssues, setCloseError } from './state.js'
 import type { IssueLink } from './state.js'
 
 type Engine = EngineInterface
@@ -195,6 +195,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
       return
     }
     await setCloseError($, issue.number, '')
+    await dropFromNotice($, number => number === issue.number)
     $.ui.toast(`${ICON.check} #${issue.number} ${closed.kind === 'skipped' ? 'já estava fechada' : 'fechada'}`)
     await refreshIssues($)
   }

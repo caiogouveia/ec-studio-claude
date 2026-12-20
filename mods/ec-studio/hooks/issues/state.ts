@@ -43,6 +43,15 @@ export async function clearNotice($: Engine): Promise<void> {
   await update($, notice, () => [])
 }
 
+/** Takes issues out of the notice: closed by the panel, or no longer open on GitHub. */
+export async function dropFromNotice($: Engine, gone: (number: number) => boolean): Promise<void> {
+  const shown = await read($, notice)
+
+  if (shown.some(gone)) {
+    await update($, notice, now => now.filter(number => !gone(number)))
+  }
+}
+
 /** Keeps (or drops, with '') the first line of a failed close of the issue. */
 export async function setCloseError($: Engine, number: number, error: string): Promise<void> {
   await update($, issues, now => {
@@ -134,6 +143,9 @@ async function readOnce($: Engine, isCheckAsked: boolean): Promise<void> {
     // A close that failed on an issue now gone needs no line any more.
     closeErrors: Object.fromEntries(Object.entries(now.closeErrors).filter(([number]) => listedNumbers.has(Number(number)))),
   }))
+  // The notice keeps only issues still open: the whole list read leaves out the
+  // closed ones; past 100, only those known to be closed go.
+  await dropFromNotice($, number => (listed.hasMore ? linked[String(number)]?.state === 'closed' : !listedNumbers.has(number)))
 }
 
 /** Reads the issues; a read under way is waited on, never doubled. `r` asks gh again whether it is there. */

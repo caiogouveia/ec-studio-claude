@@ -912,6 +912,49 @@ test('a change archived during the session: its open issue is told once above th
   await ui.unmount()
 })
 
+const archiveExport = async (ui: Mounted, w: World) => {
+  // Claude archives add-export from the chat: it leaves the list and lands in archive/.
+  w.dirs.set(`${CHANGES}/archive`, [{ name: '2026-12-01-old-thing', kind: 'dir' }, { name: '2026-12-18-add-export', kind: 'dir' }])
+  w.files.set(`${CHANGES}/archive/2026-12-18-add-export/INTENT.md`, w.files.get(`${EXPORT}/INTENT.md`) ?? '')
+  w.answer = line => (line === 'openspec list --json' ? [JSON.stringify({ changes: [{ name: 'fix-login', completedTasks: 0, totalTasks: 3, lastModified: '', status: '' }], root: { path: ROOT } }), 0] : undefined)
+  await ui.press({ key: 'refresh' })
+}
+const bandOf = ($: Engine) => $.ui.mount({ plugin: 'ec-studio', component: 'AbovePrompt', requestId: 'band', surface: 'terminal', props: { hasSurvey: false } } as never)
+
+test('the notice: an issue closed with x leaves it', async ($, on) => {
+  const w = world(on)
+  w.issues = [{ number: 12, title: 'Exportar', updatedAt: '2026-12-05T00:00:00Z' }]
+  const ui = await issuesOf($, w)
+  await archiveExport(ui, w)
+  const band = await bandOf($)
+  expect((await band.find({ key: 'issues-notice' }))?.text).toContain('#12 pronta para fechar')
+
+  await ui.press({ key: 'key-down' })
+  expect((await ui.find({ key: 'issue:12' }))?.text).toContain('❯')
+  await ui.press({ key: 'key-close' })
+  await ui.press({ key: 'key-close' })
+  expect(ghRuns(w, 'issue close')).toBe(1)
+  expect(await band.find({ key: 'issues-notice' })).toBeUndefined()
+  await band.unmount()
+  await ui.unmount()
+})
+
+test('the notice: an issue closed outside the panel leaves it at the next read', async ($, on) => {
+  const w = world(on)
+  w.issues = [{ number: 12, title: 'Exportar', updatedAt: '2026-12-05T00:00:00Z' }]
+  const ui = await issuesOf($, w)
+  await archiveExport(ui, w)
+  const band = await bandOf($)
+  expect((await band.find({ key: 'issues-notice' }))?.text).toContain('#12 pronta para fechar')
+
+  // Closed on GitHub: the list of open issues no longer has it.
+  w.issues = []
+  await ui.press({ key: 'refresh' })
+  expect(await band.find({ key: 'issues-notice' })).toBeUndefined()
+  await band.unmount()
+  await ui.unmount()
+})
+
 test('x: still cited by an active change, no offer; one somebody else closed is skipped', async ($, on) => {
   const w = world(on)
   w.files.set(`${CHANGES}/archive/2026-12-01-old-thing/INTENT.md`, intentOf('Antiga.', 'issues: [12, 7]'))

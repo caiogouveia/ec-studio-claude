@@ -146,7 +146,7 @@ Na sub-aba Changes cada change mostra os números das suas issues. O Detalhe lis
 
 `a` abre o rascunho da issue do problema: o texto como título, a urgência, o módulo, o caminho da página e o problema e a evidência em blocos de texto, onde menções e `#números` não avisam ninguém. O rascunho é editável, e publicar pede dois toques como numa issue comum. A issue sai com o rótulo `manual-tecnico`, criado no repositório se faltar, e com uma marca invisível no fim do corpo (`<!-- ec-studio:manual-problema 03:… -->`) que liga o problema à issue. A identidade de um problema vem do módulo e do texto, não da evidência: o mesmo texto em dois módulos são dois problemas, e mudar só a linha citada não perde a ligação. Num problema que já tem issue, `a` pede antes `já tem #<n>: nova issue? a de novo`. Sem conseguir conferir as issues já criadas (lendo, falha do `gh` ou mais de 500 issues com o rótulo), `a` não abre o rascunho, para não duplicar.
 
-**Aviso.** Quando uma change com issues abertas é arquivada durante a sessão, inclusive pelo chat com a aba escondida, a faixa acima do prompt mostra uma vez `#12 pronta para fechar · Issues`. O clique leva à sub-aba Issues, e nada é fechado sozinho.
+**Aviso.** Quando uma change com issues abertas é arquivada durante a sessão, inclusive pelo chat com a aba escondida, a faixa acima do prompt mostra uma vez `#12 pronta para fechar · Issues`. O clique leva à sub-aba Issues, e nada é fechado sozinho. A issue sai do aviso quando é fechada pelo `x` ou quando a lista, relida, mostra que ela já não está aberta.
 
 ## Aba Projeto
 
