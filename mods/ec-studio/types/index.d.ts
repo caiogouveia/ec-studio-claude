@@ -1,10 +1,13 @@
-export type Tab = 'files' | 'diff' | 'git' | 'spec' | 'project'
+export type Tab = 'files' | 'diff' | 'git' | 'spec' | 'project' | 'tests'
 
 /** The Specs tab's sub-tabs, in order. */
 export type SubTab = 'changes' | 'detail' | 'docs' | 'deps' | 'issues'
 
 /** The Projeto tab's sub-tabs, in order. */
 export type ProjectSubTab = 'summary' | 'manual'
+
+/** The Testes tab's sub-tabs, in order: Execução, Cobertura, Lentos, Specs. */
+export type TestsSubTab = 'run' | 'coverage' | 'slow' | 'specs'
 
 /** One changed path, as `git status` tells it: `x` the index, `y` the tree. */
 export type Change = {
@@ -65,6 +68,12 @@ export type View = {
   subtab: SubTab
   /** The Projeto tab's sub-tab, kept apart from the Specs one. */
   projectSubtab: ProjectSubTab
+  /** The Testes tab's sub-tab (change testing-tab). */
+  testsSubtab: TestsSubTab
+  /** The test file open in the Execução sub-tab (its tests listed); '' for none. */
+  testsFile: string
+  /** The spec or change open in the Specs sub-tab (its scenarios with no test listed), as `spec:<name>` or `change:<name>`; '' for none. */
+  testsSpec: string
   /** The Manual sub-tab's field that shows: a new module's name or a change for a benchmark. */
   manualField: '' | 'module' | 'bench'
   /** What the Manual field says is wrong with the text sent (`change não encontrada`); '' for nothing. */
@@ -362,6 +371,89 @@ export type ManualIssuesState = {
   progress: string
 }
 
+// ── The Testes tab (change testing-tab) ─────────────────────────────────────
+
+/** One test as `qualidade.py` normalizes it. */
+export type TestCase = {
+  arquivo: string
+  nome: string
+  /** What the filter of `x` uses (the node id in pytest). */
+  id: string
+  estado: 'passou' | 'falhou' | 'pulado'
+  ms: number | null
+  mensagem: string
+}
+
+/** The coverage of one code file. */
+export type CoverageFile = { arquivo: string; pct: number; sem_cobertura: [number, number][] | null }
+
+/** One run of the suite, as `qualidade/execucoes/<carimbo>.json` keeps it. */
+export type TestRun = {
+  carimbo: string
+  runner: string
+  tipo: 'todos' | 'arquivo' | 'falhados' | 'cobertura'
+  comando: string[]
+  duracao_ms: number
+  saida: number
+  tempo_esgotado: boolean
+  saida_inicio: string
+  sem_resultado: boolean
+  aviso: string | null
+  testes: TestCase[]
+  cobertura: { total: number | null; dica: string | null; arquivos: CoverageFile[] } | null
+  contagem?: { passou: number; falhou: number; pulado: number }
+}
+
+/** What `qualidade.py painel --json` prints. */
+export type TestsPanel = {
+  raiz: string
+  config: Record<string, unknown> | null
+  /** Why the config could not be used (`qualidade/config.json inválido: …`); null when it could or there is none. */
+  config_erro: string | null
+  /** The SHA-256 of the config read; null with none. */
+  hash: string | null
+  /** With no config: the runner the detection finds, or null for none. */
+  detectado: string | null
+  /** A run under way in this project, from the lock on disk (any session). */
+  rodando: { argv: string[]; desde: number | null } | null
+  execucoes: number
+  ultima: TestRun | null
+  cobertura: {
+    carimbo: string
+    total: number | null
+    dica: string | null
+    arquivos: CoverageFile[]
+    diferenca_pp: number | null
+    comparavel: boolean | null
+    saida_inicio: string
+  } | null
+  /** null: no run of every test yet. */
+  lentos: { arquivo: string; nome: string; ms: number }[] | null
+  instaveis: { arquivo: string; nome: string; passou: number; falhou: number }[]
+  specs: {
+    existe: boolean
+    completa: boolean
+    linhas: { tipo: 'spec' | 'change'; nome: string; arquivo: string; total: number; com_teste: number | null; sem_teste: string[] }[]
+  }
+}
+
+/** The `tests` atom: the last read of `qualidade/`, and what the tab is doing. */
+export type TestsState = {
+  isRead: boolean
+  isLoading: boolean
+  panel: TestsPanel | null
+  /** Why `qualidade/` could not be read (python3 missing, the script failed); '' when it was. */
+  error: string
+  /** A run this session started and waits for: the short command (`rodando pest…`); '' when idle. */
+  running: string
+  /** What the last key said (`nenhum teste falhou na última execução`); '' for nothing. */
+  notice: string
+  /** While a key of the tab is armed: `rodar <argv>? t de novo confirma`. */
+  confirm: string
+  /** When the panel was read (ms); 0 for never. */
+  at: number
+}
+
 /** The `manual` atom: the last read, kept through a read that ran out of time. */
 export type ManualState = {
   isRead: boolean
@@ -400,6 +492,6 @@ export type Overview = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
+    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; tests: Shaped<TestsState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
   }
 }

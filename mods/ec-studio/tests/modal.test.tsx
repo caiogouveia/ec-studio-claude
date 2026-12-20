@@ -23,8 +23,9 @@ test('NORMAL: header rule without folder or branch, numbered tabs, entry chords'
   expect(tabs?.text).toContain('3 Git')
   expect(tabs?.text).toContain('4 Spc')
   expect(tabs?.text).toContain('5 Prj')
+  expect(tabs?.text).toContain('6 Tst')
   expect(tabs?.text).not.toContain(':')
-  expect((await ui.find({ key: 'key-enter' }))?.text).toBe('ctrl+x 0 entrar · ctrl+x 1-5 abas')
+  expect((await ui.find({ key: 'key-enter' }))?.text).toBe('ctrl+x 0 entrar · ctrl+x 1-6 abas')
 
   for (const one of await ui.findAll({ type: 'Text' })) {
     const { color, backgroundColor } = one.props as { color?: string; backgroundColor?: string }
@@ -87,13 +88,13 @@ test('each tab draws (and arms) only its keys', async ($, on) => {
   expect(await marked(ui)).toEqual(['rm:/repo-feat'])
   expect(await legend(ui)).toEqual(expect.arrayContaining(['tree-new', 'remove']))
 
-  // 6–9 are no Button's hotkey (5 is the Projeto tab); the old chords (alt+c, …) are no Button's action.
+  // 7–9 are no Button's hotkey (6 is the Testes tab); the old chords (alt+c, …) are no Button's action.
   const buttons = await ui.findAll({ type: 'Button' })
   // Only a trap (a no-op that keeps the key in the pane) holds them.
   const hotkeys = buttons
     .filter(one => !(one.key ?? '').startsWith('trap-'))
     .map(one => (one.props as { hotkey?: string }).hotkey)
-  for (const key of ['6', '7', '8', '9', 'x']) {
+  for (const key of ['7', '8', '9', 'x']) {
     expect(hotkeys).not.toContain(key)
     expect(buttons.some(one => one.key === `trap-${key}`)).toBe(true)
   }
@@ -106,6 +107,7 @@ test('each tab draws (and arms) only its keys', async ($, on) => {
     'app:toggleReplTab',
     'diff:previousSource',
     'settings:periodDay',
+    'settings:sortByTokens',
   ])
   await ui.unmount()
 })

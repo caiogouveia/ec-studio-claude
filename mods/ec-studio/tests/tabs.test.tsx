@@ -4,7 +4,8 @@ import type { TestBody } from 'claude-code/testing'
 import { COMMON_KEYS, ENTER_ACTION, TAB_KEYS, TABS, WORKBENCH_ACTION } from '../hooks/tabs.js'
 
 // The tab table: what the help says about the tabs and which engine action
-// each chord borrows (design D4: the seven actions ec-ide and ec-spec borrowed).
+// each chord borrows (design D4: the actions ec-ide and ec-spec borrowed; the
+// Testes tab took ctrl+x 6 and the Workbench moved to ctrl+x 7, change testing-tab).
 
 type On = Parameters<TestBody>[1]
 type Engine = Parameters<TestBody>[0]
@@ -82,12 +83,12 @@ test('the help names the tabs and the chords from the prompt word for word', asy
   const ui = await $.ui.mount(pane)
   await ui.press({ key: 'key-help' })
 
-  expect(await rowOf(ui, '1-5')).toBe(helpRow('1-5', 'Arquivos · Diffs · Git · Specs · Projeto'))
+  expect(await rowOf(ui, '1-6')).toBe(helpRow('1-6', 'Arquivos · Diffs · Git · Specs · Projeto · Testes'))
   expect(await rowOf(ui, 'ctrl+x 0')).toBe(helpRow('ctrl+x 0', 'entra no CODE'))
-  expect(await rowOf(ui, 'ctrl+x 1-5')).toBe(
-    helpRow('ctrl+x 1-5', 'Arquivos · Diffs · Git · Specs · Projeto (a aba à mostra entra no CODE)'),
+  expect(await rowOf(ui, 'ctrl+x 1-6')).toBe(
+    helpRow('ctrl+x 1-6', 'Arquivos · Diffs · Git · Specs · Projeto · Testes (a aba à mostra entra no CODE)'),
   )
-  expect(await rowOf(ui, 'ctrl+x 6')).toBe(helpRow('ctrl+x 6', 'abre ou fecha o Workbench'))
+  expect(await rowOf(ui, 'ctrl+x 7')).toBe(helpRow('ctrl+x 7', 'abre ou fecha o Workbench'))
   await ui.unmount()
 })
 
@@ -103,6 +104,7 @@ test('open, the row above the prompt keeps every chord alive, in tab order', asy
     'app:cycleDiffBase',
     'app:toggleReplTab',
     'settings:periodDay',
+    'settings:sortByTokens',
     'settings:periodWeek',
   ])
   await ui.unmount()

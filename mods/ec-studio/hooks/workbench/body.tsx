@@ -1,12 +1,12 @@
 // workbench/body.tsx: the Workbench's two columns, drawn by the tabs' own
 // parts: the left one is the tab as a list (nothing open), the right one the
 // item the cursor opened (a file's preview, a diff, a change's detail, a
-// document, an issue, a module of the manual). Below 100 columns they stack.
+// document, an issue, a module of the manual, a test). Below 100 columns they stack.
 // Git and the Projeto Resumo have one column. Both sides register on the same context, so j/k, the legend
 // and the help cover the two.
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
-import type { ManualState, View } from '../../types'
+import type { ManualState, TestsState, View } from '../../types'
 import { issueDetailOf, numberOf as issueNumberOf } from '../issues/pane.js'
 import type { PaneCtx } from '../pane/context.js'
 import { diffTab } from '../pane/diff.js'
@@ -14,6 +14,7 @@ import { filesTab } from '../pane/files.js'
 import { gitTab } from '../pane/git.js'
 import { manualDetailOf, manualTab } from '../project/manual-tab.js'
 import { specTab } from '../spec/tab.js'
+import { testsDetailOf, testsTab } from '../tests/tab.js'
 import type { SpecData } from '../spec/tab.js'
 
 type Engine = EngineInterface
@@ -26,7 +27,7 @@ export const listColumns = (width: number): number => Math.min(48, Math.floor(wi
 
 type Sides = { list: RenderChildren; detail?: RenderChildren }
 
-function sidesOf($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, listWidth: number, detailWidth: number): Sides {
+function sidesOf($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, tests: TestsState, listWidth: number, detailWidth: number): Sides {
   const { chosen, empty } = ctx
   const side = (change: Partial<View>, width: number): PaneCtx => ({ ...ctx, chosen: { ...chosen, ...change }, width })
   const hint = empty('Mova o cursor para um item: ele abre aqui.')
@@ -84,17 +85,27 @@ function sidesOf($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, l
     }
   }
 
+  if (chosen.tab === 'tests') {
+    // The cursor's row whole on the right: a failure, a file's tests, a file's coverage, a spec's scenarios.
+    const isOnRow = /^(test|file|cov|slow|flaky|spec):/.test(chosen.cursor)
+
+    return {
+      list: testsTab($, side({}, listWidth), tests, false),
+      detail: isOnRow ? testsDetailOf(side({}, detailWidth), tests, chosen.cursor) : hint,
+    }
+  }
+
   // Git has no item to open beside its sections: one column.
   return { list: gitTab($, ctx) }
 }
 
 /** The body of the Workbench, `width` columns wide (Projeto is drawn by the caller, as in the dock). */
-export function workbenchBody($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, width: number): RenderChildren {
+export function workbenchBody($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, tests: TestsState, width: number): RenderChildren {
   const { Box } = ctx.ui
   const isStacked = width < WB_STACK_COLUMNS
   const listWidth = isStacked ? width : listColumns(width)
   const detailWidth = isStacked ? width : Math.max(20, width - listWidth - 2)
-  const { list, detail } = sidesOf($, ctx, data, manual, listWidth, detailWidth)
+  const { list, detail } = sidesOf($, ctx, data, manual, tests, listWidth, detailWidth)
 
   if (detail === undefined) {
     return list

@@ -1,13 +1,15 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, RenderElement, RenderInput } from 'claude-code'
 
-import type { ModeName, Overview } from '../types'
+import type { ModeName, Overview, Tab } from '../types'
 import { NEON_THEME, currentGeneration, loadTheme, lookOf } from './omarchy-theme.js'
 import { OVERVIEW_MS, readOverview, summary } from './project/collect.js'
 import { drawProjectTab } from './project/tab.js'
 import { manualTab } from './project/manual-tab.js'
 import { ensureManual, isManualShown, readManual, refreshManual, tickManual } from './project/manual.js'
 import { readVersion } from './version.js'
+import { testsTab } from './tests/tab.js'
+import { readTests, refreshTests, startTests, tickTests } from './tests/state.js'
 import { makeCtx } from './pane/context.js'
 import { commonKeys } from './pane/cursor.js'
 import { filesTab } from './pane/files.js'
@@ -95,7 +97,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'ec-studio',
-      description: 'Abre ou fecha o painel do ec-studio (arquivos, diffs, git, specs, projeto)',
+      description: 'Abre ou fecha o painel do ec-studio (arquivos, diffs, git, specs, projeto, testes)',
     })
     await $.command.register({
       name: 'ec-workbench',
@@ -115,6 +117,8 @@ export const register: Register = on => {
     // A batch of issues cut by a reload leaves its line in $.state: gone, so i
     // can take the batch up again (change manual-problems-bulk-pacing, D6).
     await setManualProgress($, '')
+    // A run of the Testes tab cut by a reload: the lock on disk tells whether it still runs (D6).
+    await startTests($)
     // A new session (or a reload) starts in NORMAL; out of it, the file is
     // renewed so a pane that died stops counting after a minute.
     await startMode($)
@@ -143,6 +147,8 @@ export const register: Register = on => {
     $.clock.every(OVERVIEW_MS, () => void refreshOverview($))
     // The Manual sub-tab left on show by the last session reads once (not on the overview's clock).
     void tickManual($)
+    // So does the Testes tab: the latest run shows with nothing run.
+    void tickTests($)
 
     return next(e)
   })
@@ -217,6 +223,8 @@ export const register: Register = on => {
     await refreshOverview($)
     // What the agent changed in the manual, following the skill: only with the sub-tab on show.
     void tickManual($)
+    // Tests the agent ran through the skill qualidade: only with the tab on show.
+    void tickTests($)
 
     return done
   })
@@ -295,7 +303,7 @@ export const register: Register = on => {
             <Text> </Text>
           </Button>
           {TABS.map(({ tab, action }) => (
-            <Button key={`tab-hidden-${tab}`} plain action={action} onPress={() => showTab($, tab)}>
+            <Button key={`tab-hidden-${tab}`} plain action={action} onPress={() => showTabFrom($, tab)}>
               <Text> </Text>
             </Button>
           ))}
@@ -359,6 +367,16 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => drawStudio($, e, false))
 }
 
+/** A chord from the prompt: shows the tab; the Testes tab reads qualidade/ as it opens. */
+async function showTabFrom($: Engine, tab: Tab): Promise<void> {
+  const before = (await readView($)).tab
+
+  await showTab($, tab)
+  if (tab === 'tests' && before !== 'tests') {
+    void refreshTests($)
+  }
+}
+
 async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolean): Promise<RenderElement> {
   {
     const { Box, Text, Button, Input, Code, Markdown, Progress } = $.ui.resolve(e)
@@ -366,6 +384,7 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
     const state = await readRepo($)
     const info = await read($, overview)
     const manual = await readManual($)
+    const testsState = await readTests($)
     const version = await readVersion($)
     const width = Math.max(20, e.props.bodyColumns)
 
@@ -393,6 +412,7 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
           chosen.tab === 'spec' && chosen.subtab === 'issues' ? refreshIssues($, true) : undefined,
           chosen.tab === 'spec' && chosen.subtab === 'issues' && chosen.issuesView === 'manual' ? refreshProblems($) : undefined,
           isManualShown($).then(isShown => (isShown ? refreshManual($) : undefined)),
+          chosen.tab === 'tests' ? refreshTests($) : undefined,
         ]),
     })
     const { tabKeys, empty, showHelp } = ctx
@@ -418,7 +438,7 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
     try {
       tabBody =
         isWorkbench && !(chosen.tab === 'project' && chosen.projectSubtab !== 'manual')
-          ? workbenchBody($, ctx, specData, manual, width)
+          ? workbenchBody($, ctx, specData, manual, testsState, width)
           : chosen.tab === 'files'
           ? filesTab($, ctx)
           : chosen.tab === 'diff'
@@ -429,7 +449,9 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
                 ? chosen.projectSubtab === 'manual'
                   ? manualTab($, ctx, manual, true)
                   : drawProjectTab({ Box, Text, empty }, info, width)
-                : gitTab($, ctx)
+                : chosen.tab === 'tests'
+                  ? testsTab($, ctx, testsState, true)
+                  : gitTab($, ctx)
     } catch (error) {
       ctx.tabKeys.length = 0
       ctx.acts.length = 0

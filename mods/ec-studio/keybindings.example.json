@@ -11,7 +11,8 @@
         "ctrl+x 3": "app:cycleDiffBase",
         "ctrl+x 4": "app:toggleReplTab",
         "ctrl+x 5": "settings:periodDay",
-        "ctrl+x 6": "settings:periodWeek"
+        "ctrl+x 6": "settings:sortByTokens",
+        "ctrl+x 7": "settings:periodWeek"
       }
     }
   ]

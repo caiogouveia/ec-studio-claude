@@ -6,7 +6,7 @@ import { leaveProblems } from '../issues/problems.js'
 import { activePane, currentInsertField, focusOn } from '../mode.js'
 import { basename, dirname, join } from '../paths.js'
 import { CLOSED_MENUS, menuOwner, patch, refresh } from '../repo.js'
-import { stepProjectSubtab, stepSubtab } from '../tabs.js'
+import { stepProjectSubtab, stepSubtab, stepTestsSubtab } from '../tabs.js'
 import { closeWorkbench, follow, toggleWorkbench } from '../workbench/workbench.js'
 import type { PaneCtx, Press } from './context.js'
 
@@ -69,7 +69,8 @@ export const hasBack = (ctx: PaneCtx): boolean =>
   (ctx.chosen.tab === 'diff' && ctx.chosen.diffPath !== '') ||
   (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'docs' && ctx.chosen.specFile !== '' && !ctx.chosen.editing) ||
   (ctx.chosen.tab === 'git' && (ctx.chosen.mergeMenu !== '' || ctx.chosen.rowMenu !== '')) ||
-  (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'issues' && ctx.chosen.issuesView === 'manual')
+  (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'issues' && ctx.chosen.issuesView === 'manual') ||
+  (ctx.chosen.tab === 'tests' && (ctx.chosen.testsFile !== '' || ctx.chosen.testsSpec !== ''))
 
 /** Up a folder, or out of a diff, with the cursor on what was left. */
 export async function back($: Engine, ctx: PaneCtx): Promise<void> {
@@ -87,6 +88,12 @@ export async function back($: Engine, ctx: PaneCtx): Promise<void> {
     return
   } else if (chosen.tab === 'spec' && chosen.subtab === 'issues' && chosen.issuesView === 'manual') {
     await leaveProblems($, chosen)
+
+    return
+  } else if (chosen.tab === 'tests' && (chosen.testsFile !== '' || chosen.testsSpec !== '')) {
+    // Out of a file's tests or a spec's scenarios, the cursor is on the row they hang from.
+    const owner = chosen.testsFile !== '' ? `file:${chosen.testsFile}` : chosen.testsSpec
+    await patch($, { testsFile: '', testsSpec: '', armed: '', cursor: owner })
 
     return
   } else if (chosen.tab === 'git' && (chosen.mergeMenu !== '' || chosen.rowMenu !== '')) {
@@ -123,12 +130,14 @@ export type KeyDef = { id: string; hotkey: string; label: string; press: Press }
 /** The keys every tab shares, each only while it acts. */
 export function commonKeys($: Engine, ctx: PaneCtx): KeyDef[] {
   const count = ctx.acts.length
-  // [ and ] go round the sub-tabs of the tab on show: Specs and Projeto have them.
-  const hasSubtabs = ctx.chosen.tab === 'spec' || ctx.chosen.tab === 'project'
+  // [ and ] go round the sub-tabs of the tab on show: Specs, Projeto and Testes have them.
+  const hasSubtabs = ctx.chosen.tab === 'spec' || ctx.chosen.tab === 'project' || ctx.chosen.tab === 'tests'
   const stepAny = (by: number) =>
     ctx.chosen.tab === 'project'
       ? ctx.setProjectSubtab(stepProjectSubtab(ctx.chosen.projectSubtab, by))
-      : ctx.setSubtab(stepSubtab(ctx.chosen.subtab, by))
+      : ctx.chosen.tab === 'tests'
+        ? ctx.setTestsSubtab(stepTestsSubtab(ctx.chosen.testsSubtab, by))
+        : ctx.setSubtab(stepSubtab(ctx.chosen.subtab, by))
   const all: (KeyDef & { when: boolean })[] = [
     { id: 'down', hotkey: 'j', label: 'desce', when: count > 0, press: () => move($, ctx, 1) },
     { id: 'up', hotkey: 'k', label: 'sobe', when: count > 0, press: () => move($, ctx, -1) },

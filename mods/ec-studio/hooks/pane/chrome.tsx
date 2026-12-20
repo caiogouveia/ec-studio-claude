@@ -7,7 +7,7 @@ import { ICON } from '../icons.js'
 import { TITLE, closePane } from '../mode.js'
 import { beforeKey } from '../confirm.js'
 import { patch } from '../repo.js'
-import { ENTER_ACTION, ENTER_CHORD, PROJECT_SUBTABS, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
+import { ENTER_ACTION, ENTER_CHORD, PROJECT_SUBTABS, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, TESTS_SUBTABS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
 import { TONE, chip, rule, tabLabel } from '../ui-kit.js'
 import type { Seg } from '../ui-kit.js'
 import type { PaneCtx } from './context.js'
@@ -105,6 +105,21 @@ export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChil
           ))}
         </Box>
       )}
+      {chosen.tab === 'tests' && (
+        <Box key="subtabs" flexDirection="row" columnGap={2} height={1} overflow="hidden">
+          {TESTS_SUBTABS.map(({ subtab, label }) => (
+            <Button key={`tsub-${subtab}`} plain onPress={() => ctx.setTestsSubtab(subtab)}>
+              {chosen.testsSubtab === subtab ? (
+                <Text color={TONE.onBrand} backgroundColor={TONE.brand} bold>
+                  {` ${label} `}
+                </Text>
+              ) : (
+                <Text color={TONE.dim}>{label}</Text>
+              )}
+            </Button>
+          ))}
+        </Box>
+      )}
       {chosen.busy !== '' && (
         <Text color={TONE.warn}>
           {ICON.spin} {chosen.busy}
@@ -143,7 +158,7 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
       {helpLine('h', 'volta um nível (pasta acima, sai do diff)', 'h-h')}
       {helpLine('g', 'alterna entre a primeira e a última linha', 'h-g')}
       {helpLine(TAB_DIGITS, labelsOf(TABS), 'h-tabs')}
-      {helpLine('[ / ]', `sub-aba das abas Specs (${SUBTABS.map(one => one.label).join(' · ')}) e Projeto (${PROJECT_SUBTABS.map(one => one.label).join(' · ')})`, 'h-subtabs')}
+      {helpLine('[ / ]', `sub-aba das abas Specs (${SUBTABS.map(one => one.label).join(' · ')}), Projeto (${PROJECT_SUBTABS.map(one => one.label).join(' · ')}) e Testes (${TESTS_SUBTABS.map(one => one.label).join(' · ')})`, 'h-subtabs')}
       {helpLine('.', 'abre ou fecha o Workbench', 'h-dot')}
       {helpLine('r', 'atualiza', 'h-r')}
       {helpLine('0', 'abre e fecha esta ajuda', 'h-0')}
@@ -192,8 +207,8 @@ export function drawLegend($: Engine, ctx: PaneCtx, legendEntries: readonly KeyD
         {words}
       </Text>
     )
-  // The keys the pane itself arms in CODE: header (r, 1–4), legend, help (0).
-  const armedKeys = new Set(['r', '0', '1', '2', '3', '4', '5', ...legendEntries.map(one => one.hotkey)])
+  // The keys the pane itself arms in CODE: header (r, a digit per tab), legend, help (0).
+  const armedKeys = new Set(['r', '0', ...TABS.map((_, index) => String(index + 1)), ...legendEntries.map(one => one.hotkey)])
   return (
     <Box flexDirection="column">
       <Text color={TONE.dim} wrap="clip">

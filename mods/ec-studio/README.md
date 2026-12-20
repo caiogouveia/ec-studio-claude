@@ -2,19 +2,19 @@
 
 [![Vídeo de lançamento](../../media/lancamento/poster.png)](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0)
 
-Painel lateral do Claude Code com cinco abas (Arquivos, Diffs, Git, Specs e Projeto), teclado modal no estilo vim e um Workbench em tela cheia. Junta num mod só o que eram o `ec-ide` e o `ec-spec`, e liga as changes do OpenSpec às issues abertas do projeto no GitHub. O plugin se chama `ec-studio` (`ec-studio@ec-studio`).
+Painel lateral do Claude Code com seis abas (Arquivos, Diffs, Git, Specs, Projeto e Testes), teclado modal no estilo vim e um Workbench em tela cheia. Junta num mod só o que eram o `ec-ide` e o `ec-spec`, e liga as changes do OpenSpec às issues abertas do projeto no GitHub. O plugin se chama `ec-studio` (`ec-studio@ec-studio`).
 
 ## Painel
 
-A primeira linha é a régua `── ec-studio v<versão> ───`. Ela mostra a etiqueta `CODE` (ou `INSERT`) quando o painel tem o teclado, e na ponta ficam o botão de atualizar (`↻`) e o de recolher (`[-]`). Embaixo vêm as abas numeradas: `1 Arq  2 Dif  3 Git  4 Spc  5 Prj` na doca de 46 colunas, e `Arquivos`, `Diffs`, `Git`, `Specs` e `Projeto` a partir de 60 colunas. Na aba Specs, uma segunda linha mostra as sub-abas `Changes  Detalhe  Docs  Deps  Issues`, e na aba Projeto as sub-abas `Resumo  Manual`, com a ativa destacada.
+A primeira linha é a régua `── ec-studio v<versão> ───`. Ela mostra a etiqueta `CODE` (ou `INSERT`) quando o painel tem o teclado, e na ponta ficam o botão de atualizar (`↻`) e o de recolher (`[-]`). Embaixo vêm as abas numeradas: `1 Arq  2 Dif  3 Git  4 Spc  5 Prj  6 Tst` na doca de 46 colunas, e `Arquivos`, `Diffs`, `Git`, `Specs`, `Projeto` e `Testes` a partir de 60 colunas. Na aba Specs, uma segunda linha mostra as sub-abas `Changes  Detalhe  Docs  Deps  Issues`, na aba Projeto as sub-abas `Resumo  Manual`, e na aba Testes as sub-abas `Execução  Cobertura  Lentos  Specs`, com a ativa destacada.
 
 - `/ec-studio` abre ou fecha o painel. Ele também abre sozinho quando o terminal tem 144 colunas ou mais.
 - `[-]`, ou `-` no CODE, recolhe o painel. A doca fecha, a conversa fica com a largura toda e uma linha `── ec-studio [+] ctrl+x 0 abre` aparece acima do prompt. Um clique nela, ou `ctrl+x 0`, traz o painel de volta na mesma aba e com o mesmo cursor. Recolhido, ele continua assim depois de um reload da sessão.
-- `/ec-workbench` (ou `/ec-wb`), `.` no CODE ou `ctrl+x 6` abrem o Workbench, o mesmo painel na janela toda, em duas colunas.
+- `/ec-workbench` (ou `/ec-wb`), `.` no CODE ou `ctrl+x 7` abrem o Workbench, o mesmo painel na janela toda, em duas colunas.
 - `/ec-projeto` imprime no chat o resumo da aba Projeto.
 - Quando uma aba falha, só ela mostra o erro: o cabeçalho, as outras abas e o rodapé continuam funcionando.
 
-Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do Helix, o `herdr`. A aba Specs usa o `openspec`, a sub-aba Issues usa o `gh`, e a sub-aba Manual usa o `python3` (3.9 ou mais novo) e o `xdg-open`.
+Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do Helix, o `herdr`. A aba Specs usa o `openspec`, a sub-aba Issues usa o `gh`, a sub-aba Manual usa o `python3` (3.9 ou mais novo) e o `xdg-open`, e a aba Testes usa o `python3` e o runner de testes do projeto.
 
 ## Aba Arquivos
 
@@ -215,14 +215,50 @@ O painel mesmo roda duas ações: `i`, em dois toques, regenera o `index.html` (
 
 Sem `manual_tecnico/`, a sub-aba diz `Este projeto não tem Manual Técnico` e oferece `c criar manual`. Sem `python3`, diz que o manual precisa dele. Com o script falhando, mostra a primeira linha do erro. Nenhum desses estados afeta o Resumo.
 
+## Aba Testes
+
+A aba Testes (`6`, ou `ctrl+x 6` do prompt) roda a suíte do projeto aberto e guarda cada execução em `qualidade/`, na raiz do git. Quem chama o runner é o script da skill `ec-studio:qualidade`, que vem com o plugin e também responde perguntas sobre a última execução no chat. A aba precisa do `python3` (3.9 ou mais novo).
+
+**O runner.** Ao abrir a aba num projeto sem `qualidade/config.json`, o painel detecta o runner pela raiz, nesta ordem: `claude plugin test` (há `.claude-plugin/plugin.json`), Pest, PHPUnit, Vitest, Jest, pytest e `go test`. Ele grava o `qualidade/config.json` e um `qualidade/.gitignore` com `tmp/`. Sem nenhum desses marcadores, nada é gravado, e a aba diz `nenhum runner de testes reconhecido: crie qualidade/config.json com o comando`. O config é editável, e o painel não detecta de novo enquanto ele existe:
+
+| Campo | O que é |
+| --- | --- |
+| `runner` | `claude-plugin`, `pest`, `phpunit`, `vitest`, `jest`, `pytest` ou `go` |
+| `formato` | o formato do resultado: `junit`, `jest-json`, `go-json` ou `bun-texto` |
+| `comando` | o argv que roda a suíte, sem shell |
+| `args_resultado` | o argv que faz o runner gravar o resultado em `{res}` |
+| `comando_cobertura` | o argv da suíte com cobertura (sem ele, `c` não roda) |
+| `args_cobertura` | o argv que grava a cobertura em `{cov}` |
+| `formato_cobertura` | `clover`, `json-summary`, `pytest-cov` ou `go-cover` |
+
+O argv é `comando` + `args_resultado`; no `c`, `comando_cobertura` + `args_resultado` + `args_cobertura`. O filtro de `a` ou `x` entra no fim. Um config que não é JSON válido, ou sem `comando` e `formato`, aparece como `qualidade/config.json inválido: <erro>`, e nada roda.
+
+**A aprovação.** Um config que o painel não gravou (veio num clone, por exemplo) ou que mudou desde a última vez pede dois toques: o primeiro mostra `rodar <argv completo>? t de novo confirma`, e o segundo aprova e roda. A aprovação fica neste computador, fora do repositório, pelo hash do arquivo: os 20 hashes mais recentes de cada projeto. Se o config mudar entre o segundo toque e o começo da execução, nada roda, e a aba diz `o config mudou desde a confirmação`.
+
+**As teclas.** `t` roda todos os testes; `a` roda os do arquivo de teste do cursor (nas sub-abas Execução e Lentos); `x` roda só os que falharam na execução mais recente, com os nomes passados ao filtro do runner como texto literal; `c` roda todos com cobertura. `f` filtra a lista, `e` abre no Helix o arquivo do cursor (o de teste, o de código em Cobertura, o `spec.md` em Specs), `y` (ou `@`) põe no prompt o nome, o arquivo e a mensagem inteira da falha do cursor, e `r` relê `qualidade/` sem rodar nada. O `claude plugin test` só roda a suíte inteira: `a` e `x` rodam tudo, com aviso.
+
+Roda uma execução por vez no projeto, contando todas as sessões, com no máximo 10 minutos (o script encerra a suíte aos 585 segundos). Enquanto roda, a aba mostra `rodando <runner>…`, e outra tecla de execução não começa nada. Fechar ou recolher o painel não para a execução, e um toast diz como ela terminou. Passado o limite, o runner e os processos filhos dele são encerrados, a execução fica gravada com os testes lidos até ali, e a aba diz `a execução passou de 10 minutos`.
+
+**As sub-abas.** `[` e `]` trocam entre elas.
+
+- **Execução**: `<p> passaram · <f> falharam · <s> pulados · <duração>` e os arquivos de teste, primeiro os que têm falha. `l` abre os testes do arquivo, e o cursor num teste que falhou mostra a primeira linha da falha. Um comando que sai com erro sem resultado mostra `o comando saiu com <código> sem resultado` e as primeiras linhas da saída.
+- **Cobertura**: a cobertura de linhas (`72,6% das linhas · +1,2 pp`, comparada com a execução com cobertura anterior só quando o runner e o argv são os mesmos; senão, `sem comparação: o comando mudou`) e os arquivos do menos coberto para o mais, com as linhas sem cobertura do arquivo do cursor. Sem a ferramenta de cobertura, a aba diz o que instalar: xdebug ou pcov (Pest e PHPUnit), `@vitest/coverage-v8`, pytest-cov. Com uma causa que ela não reconhece, diz `o comando não gravou a cobertura` e mostra o começo da saída.
+- **Lentos**: os 10 testes mais lentos da última execução de todos (a com cobertura fica de fora) e, embaixo, os instáveis: os que trocaram de resultado pelo menos duas vezes nas 10 execuções completas mais recentes, com quantas vezes passaram e falharam.
+- **Specs**: cada spec principal e cada change ativa do OpenSpec com `<k> de <n> cenários com teste`; `l` lista os sem teste. Um cenário tem teste quando o título de algum teste da última execução completa começa com o nome dele, sem distinguir maiúsculas nem a forma dos acentos. Sem OpenSpec, a sub-aba diz `este projeto não usa OpenSpec`.
+
+**O histórico.** Cada execução vira um arquivo `qualidade/execucoes/<data-hora>.json`, gravado de uma vez. O painel guarda as 30 execuções mais recentes e apaga as mais antigas, mas nunca a última de todos nem a última com cobertura. Ao abrir a aba, e com `r`, ele lê o histórico de lá; depois de reiniciar o Claude Code, a aba mostra a execução mais recente sem rodar nada. `qualidade/execucoes/` e o `config.json` são versionados; `qualidade/tmp/` fica fora do git.
+
+As execuções guardam as mensagens de falha e o começo da saída dos testes, cortados. Num projeto em que os testes imprimem dados sensíveis, revise `qualidade/execucoes/` antes do commit, ou tire a pasta do git: acrescente `execucoes/` ao `qualidade/.gitignore` e rode `git rm -r --cached qualidade/execucoes`.
+
 ## Workbench
 
-O Workbench abre o ec-studio na janela inteira, com duas colunas: a lista da aba atual à esquerda e o item do cursor à direita. Abra por `.` em CODE, por `ctrl+x 6` ou por `/ec-workbench` (`/ec-wb`). O item da direita depende da aba:
+O Workbench abre o ec-studio na janela inteira, com duas colunas: a lista da aba atual à esquerda e o item do cursor à direita. Abra por `.` em CODE, por `ctrl+x 7` ou por `/ec-workbench` (`/ec-wb`). O item da direita depende da aba:
 
 - em Arquivos, o preview numerado do arquivo;
 - em Diffs, o diff;
 - em Specs, o detalhe da change, o documento ou a issue;
-- na sub-aba Manual da aba Projeto, o detalhe do item do cursor, inteiro.
+- na sub-aba Manual da aba Projeto, o detalhe do item do cursor, inteiro;
+- na aba Testes, a mensagem inteira da falha, os testes de um arquivo, a cobertura de um arquivo com as faixas de linhas sem cobertura, ou os cenários sem teste de uma spec.
 
 Mover o cursor (`j`, `k`) troca o item da direita. As abas, o cursor, as teclas e o estado são os mesmos da doca. Git e o Resumo da aba Projeto ficam numa coluna só.
 
@@ -246,15 +282,15 @@ O teclado tem três modos:
 
 O modo aparece na régua, na linha de status (`CODE · ec-studio`, `INSERT · ec-studio`; nada em NORMAL) e no arquivo `$XDG_RUNTIME_DIR/claude-mods/<sessão>/ec-studio.mode`, que outros mods leem.
 
-O rodapé mostra só as teclas que valem ali. Em NORMAL, mostra `ctrl+x 0 entrar · ctrl+x 1-5 abas`. Em CODE, mostra as teclas da aba, depois as comuns, e `0 ajuda` na ponta.
+O rodapé mostra só as teclas que valem ali. Em NORMAL, mostra `ctrl+x 0 entrar · ctrl+x 1-6 abas`. Em CODE, mostra as teclas da aba, depois as comuns, e `0 ajuda` na ponta.
 
 ### Pelo prompt (NORMAL)
 
 | Tecla | Faz |
 | --- | --- |
 | `ctrl+x 0` | abre o painel, se fechado ou recolhido, e entra no CODE |
-| `ctrl+x 1` a `ctrl+x 5` | Arquivos, Diffs, Git, Specs, Projeto. Se a aba está escondida, troca para ela e fica em NORMAL; se já está à mostra, entra no CODE |
-| `ctrl+x 6` | abre ou fecha o Workbench |
+| `ctrl+x 1` a `ctrl+x 6` | Arquivos, Diffs, Git, Specs, Projeto, Testes. Se a aba está escondida, troca para ela e fica em NORMAL; se já está à mostra, entra no CODE |
+| `ctrl+x 7` | abre ou fecha o Workbench |
 
 ### Comuns, no CODE
 
@@ -264,8 +300,8 @@ O rodapé mostra só as teclas que valem ali. Em NORMAL, mostra `ctrl+x 0 entrar
 | `l` | aciona a linha do cursor (`Enter` também: o foco acompanha o cursor) |
 | `h` | volta um nível |
 | `g` | vai à primeira linha; na primeira, vai à última |
-| `1`–`5` | Arquivos, Diffs, Git, Specs, Projeto |
-| `[` / `]` | sub-aba anterior / seguinte das abas Specs e Projeto |
+| `1`–`6` | Arquivos, Diffs, Git, Specs, Projeto, Testes |
+| `[` / `]` | sub-aba anterior / seguinte das abas Specs, Projeto e Testes |
 | `0` | abre e fecha a ajuda, no lugar da aba: as teclas comuns, as da aba que valem onde o cursor está, as que valem noutras linhas (como `d` num branch remoto ou `v` num arquivo) e as do prompt |
 | `-` | recolhe o painel |
 | `r` | atualiza |
@@ -349,10 +385,33 @@ Na sub-aba Manual (o Resumo não tem teclas próprias):
 | `o` | abre no navegador o módulo, o benchmark ou o índice |
 | `r` | lê o manual de novo |
 
+### Testes
+
+| Tecla | Faz |
+| --- | --- |
+| `t` | roda todos os testes |
+| `a` | roda os testes do arquivo do cursor (Execução e Lentos) |
+| `x` | roda só os que falharam na última execução |
+| `c` | roda todos com cobertura |
+| `f` | filtra a lista da sub-aba |
+| `e` | abre no Helix o arquivo do cursor |
+| `y` / `@` | põe no prompt a falha do cursor |
+| `r` | relê `qualidade/` |
+
+Nenhuma delas pede dois toques, salvo a primeira execução de um config que o painel não gravou.
+
 ### Dois toques
 
 As ações destrutivas, ou que escrevem fora da máquina, pedem a mesma tecla duas vezes. O primeiro toque troca o rótulo para `<ação>? <tecla> de novo`. Qualquer outra tecla, ou 5 segundos sem toque, cancela.
 
 ## Atalhos
 
-O `keybindings.example.json` liga os sete acordes `ctrl+x 0` a `ctrl+x 6`. Cada um usa uma ação do Claude Code que só tem efeito em janelas próprias dele, como o diff nativo. Por isso, com uma dessas janelas aberta, a tecla volta ao papel original. `scripts/check-docs.mts` confere que o exemplo e este README batem com o `hooks/tabs.ts`.
+O `keybindings.example.json` liga os oito acordes `ctrl+x 0` a `ctrl+x 7`. Cada um usa uma ação do Claude Code que só tem efeito em janelas próprias dele, como o diff nativo. Por isso, com uma dessas janelas aberta, a tecla volta ao papel original. `scripts/check-docs.mts` confere que o exemplo e este README batem com o `hooks/tabs.ts`.
+
+Até a 0.7, o Workbench ficava em `ctrl+x 6`. Agora `ctrl+x 6` abre a aba Testes (pela ação `settings:sortByTokens`) e o Workbench passou a `ctrl+x 7` (`settings:periodWeek`). Como o painel segue a ação, não a tecla, um `keybindings.json` antigo continua abrindo o Workbench por `ctrl+x 6` até ser migrado. Para migrar, rode na raiz deste repositório:
+
+```bash
+scripts/install-keybindings.sh --prune
+```
+
+Ele tira os atalhos que eram só do `ec-ide` e do `ec-spec`, troca `ctrl+x 6` pela aba Testes e liga `ctrl+x 7` ao Workbench, guardando um `.bak`. Com `ctrl+x 7` ocupado por outra ação, não mexe em nenhuma das duas teclas e avisa.

@@ -110,13 +110,18 @@ export const classifyRead = (ran: Ran): ManualRead => {
   }
 }
 
-type Called = { kind: 'ran'; ran: Ran } | { kind: 'timeout' } | { kind: 'no-python' } | { kind: 'error'; error: string }
+export type Called = { kind: 'ran'; ran: Ran } | { kind: 'timeout' } | { kind: 'no-python' } | { kind: 'error'; error: string }
 
 // Whether `python3 --version` answered once this session: asked again only after a failure.
 let hasPython = false
 
 /** One call to the script, told apart: it ran, it ran out of time, python3 is missing, or it could not start. */
 async function callScript($: Engine, root: string, args: string[], timeoutMs: number): Promise<Called> {
+  return callPython($, scriptOf($), root, args, timeoutMs)
+}
+
+/** One call to a Python script of the plugin's skills (`python3 <script> ... --raiz <root>`), told apart as callScript does. */
+export async function callPython($: Engine, script: string, root: string, args: string[], timeoutMs: number): Promise<Called> {
   if (!hasPython) {
     try {
       const version = await $.process.run(['python3', '--version'], { cwd: root, timeoutMs: 10_000 })
@@ -130,7 +135,7 @@ async function callScript($: Engine, root: string, args: string[], timeoutMs: nu
     }
   }
   try {
-    const { exitCode, stdout, stderr } = await $.process.run(scriptArgv(scriptOf($), root, ...args), { cwd: root, timeoutMs })
+    const { exitCode, stdout, stderr } = await $.process.run(scriptArgv(script, root, ...args), { cwd: root, timeoutMs })
 
     return { kind: 'ran', ran: { exitCode, stdout, stderr } }
   } catch (error) {

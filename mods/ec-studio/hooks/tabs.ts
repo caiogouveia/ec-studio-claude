@@ -5,9 +5,11 @@
 //
 // A mod has no key of its own from the prompt: each chord borrows an engine
 // action that only acts in a window of Claude Code's own, and the person binds
-// it to a ctrl+x chord in ~/.claude/keybindings.json. The seven actions are the
-// ones ec-ide and ec-spec already borrowed (design D4).
-import type { ProjectSubTab, SubTab, Tab } from '../types'
+// it to a ctrl+x chord in ~/.claude/keybindings.json. The eight actions are the
+// ones ec-ide and ec-spec already borrowed (design D4); the Testes tab took
+// ec-spec's settings:sortByTokens and ctrl+x 6, the Workbench moved to
+// ctrl+x 7 (change testing-tab, D7).
+import type { ProjectSubTab, SubTab, Tab, TestsSubTab } from '../types'
 
 export type TabDef = {
   readonly tab: Tab
@@ -25,6 +27,7 @@ export const TABS: readonly TabDef[] = [
   { tab: 'git', short: 'Git', label: 'Git', action: 'app:cycleDiffBase', chord: 'ctrl+x 3' },
   { tab: 'spec', short: 'Spc', label: 'Specs', action: 'app:toggleReplTab', chord: 'ctrl+x 4' },
   { tab: 'project', short: 'Prj', label: 'Projeto', action: 'settings:periodDay', chord: 'ctrl+x 5' },
+  { tab: 'tests', short: 'Tst', label: 'Testes', action: 'settings:sortByTokens', chord: 'ctrl+x 6' },
 ]
 
 /** The Specs tab's sub-tabs, in order: [ and ] go round them. */
@@ -58,6 +61,22 @@ export const stepProjectSubtab = (from: ProjectSubTab, step: number): ProjectSub
   return PROJECT_SUBTABS[next]?.subtab ?? 'summary'
 }
 
+/** The Testes tab's sub-tabs, in order: [ and ] go round them there. */
+export const TESTS_SUBTABS: readonly { readonly subtab: TestsSubTab; readonly label: string }[] = [
+  { subtab: 'run', label: 'Execução' },
+  { subtab: 'coverage', label: 'Cobertura' },
+  { subtab: 'slow', label: 'Lentos' },
+  { subtab: 'specs', label: 'Specs' },
+]
+
+/** The Testes sub-tab `step` places from `from`, going round. */
+export const stepTestsSubtab = (from: TestsSubTab, step: number): TestsSubTab => {
+  const at = TESTS_SUBTABS.findIndex(one => one.subtab === from)
+  const next = (at + step + TESTS_SUBTABS.length) % TESTS_SUBTABS.length
+
+  return TESTS_SUBTABS[next]?.subtab ?? 'run'
+}
+
 /** From this width on, the tab row shows the long labels. */
 export const WIDE_COLUMNS = 60
 
@@ -67,11 +86,11 @@ export const ENTER_CHORD = 'ctrl+x 0'
 
 // From the prompt, this chord opens or closes the Workbench.
 export const WORKBENCH_ACTION = 'settings:periodWeek'
-export const WORKBENCH_CHORD = 'ctrl+x 6'
+export const WORKBENCH_CHORD = 'ctrl+x 7'
 
-/** `1-5`: the digits that pick a tab in CODE. */
+/** `1-6`: the digits that pick a tab in CODE. */
 export const TAB_DIGITS = `1-${TABS.length}`
-/** `ctrl+x 1-5`: the run of chords from the prompt. */
+/** `ctrl+x 1-6`: the run of chords from the prompt. */
 export const RUN_CHORDS = `ctrl+x 1-${TABS.length}`
 export const labelsOf = (defs: readonly TabDef[]): string => defs.map(def => def.label).join(' · ')
 
@@ -89,8 +108,8 @@ export const COMMON_KEYS: readonly KeyDef[] = [
   { key: 'h', words: 'volta um nível' },
   { key: 'g', words: 'primeira ou última linha' },
   ...TABS.map((def, index) => ({ key: String(index + 1), words: def.label })),
-  { key: '[', words: 'sub-aba anterior (Specs e Projeto)' },
-  { key: ']', words: 'próxima sub-aba (Specs e Projeto)' },
+  { key: '[', words: 'sub-aba anterior (Specs, Projeto e Testes)' },
+  { key: ']', words: 'próxima sub-aba (Specs, Projeto e Testes)' },
   { key: '0', words: 'ajuda' },
   { key: '-', words: 'recolhe' },
   { key: 'r', words: 'atualiza' },
@@ -166,6 +185,16 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'c', words: 'criar o manual (sem manual; cada módulo criado ~15 min e ~250 mil tokens)' },
     { key: 'i', words: 'regenerar o índice (dois toques)' },
     { key: 'o', words: 'abrir no navegador (módulo, benchmark ou índice)' },
+  ],
+  tests: [
+    { key: 't', words: 'roda todos os testes' },
+    { key: 'a', words: 'roda os testes do arquivo do cursor (Execução e Lentos)' },
+    { key: 'x', words: 'roda só os que falharam na última execução' },
+    { key: 'c', words: 'roda todos com cobertura' },
+    { key: 'f', words: 'filtro' },
+    { key: 'e', words: 'Helix no arquivo do cursor' },
+    { key: 'y', words: 'envia ao agente a falha do cursor' },
+    { key: '@', words: 'envia ao agente' },
   ],
 }
 
