@@ -482,7 +482,19 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
           height={footerRows}
           flexDirection="column"
         >
-          {legend}
+          {/* The engine only redraws the cells a Text writes: the tab scrolling
+              beneath would show through the gaps between the keys and after the
+              last one. A layer of spaces fills both rows; the legend lies over it. */}
+          <Box key="footer-clear" width={width} height={footerRows} flexDirection="column">
+            {Array.from({ length: footerRows }, (_, row) => (
+              <Text key={`footer-clear-${row}`} wrap="clip">
+                {' '.repeat(width)}
+              </Text>
+            ))}
+          </Box>
+          <Box position="absolute" top={0} left={0} width={width} height={footerRows} flexDirection="column">
+            {legend}
+          </Box>
         </Box>
       </Box>
     )

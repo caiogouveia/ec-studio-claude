@@ -177,3 +177,55 @@ test('the pane browses, stages, and opens Helix in a zoomed herdr pane', async (
     await clock.advance(1500)
   }
 })
+
+// Spec studio-pane-layout, "Rodapé de teclas": docked, the legend sits over the tab
+// that scrolls beneath it, and the engine only redraws the cells a Text writes. A
+// layer of spaces, as wide as the pane, goes under the legend so that no row of the
+// tab shows through the gaps between the keys or after the last one.
+test('the footer covers its two rows over a tab taller than the window', async ($, on) => {
+  const commits = Array.from({ length: 40 }, (_, i) => `${String(i).padStart(7, '0')}\t${i} dias atrás\tcommit ${i}`).join('\n')
+  on('command.register', () => ({ value: { command: 'ec-sidebar' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('theme.set', () => ({ value: { isDrawn: false, reason: 'no-surface' } as never }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: '/repo' }))
+  on('env.get', () => ({ value: 'w1:p1' }))
+  mock.clock(on, { now: 1_800_000_000_000 })
+  on('fs.read', () => ({ value: '{"name":"ec-studio","version":"9.8.7"}' as never }))
+  on('fs.exists', () => ({ value: false as never }))
+  on('fs.list', () => ({ value: [] as never }))
+  on('process.run', (_, e) => {
+    const line = [...(e as { argv: readonly string[] }).argv].join(' ')
+    const stdout = line.includes('rev-parse')
+      ? '/repo\n'
+      : line.includes('for-each-ref')
+        ? 'refs/heads/main\tmain\n'
+        : line.includes('status')
+          ? STATUS
+          : line.includes(' log')
+            ? commits
+            : ''
+
+    return { value: { exitCode: 0, stdout, stderr: '' } as never }
+  })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+
+  for (const columns of [46, 47, 80]) {
+    const props = { ...PANE.props, bodyColumns: columns, scroll: { offset: 10, bodyRows: 12 } }
+    const first = await $.ui.mount({ ...PANE, props, surface: 'terminal' })
+    await first.press({ key: 'refresh' })
+    await first.unmount()
+    const ui = await $.ui.mount({ ...PANE, props, surface: 'terminal' })
+    await ui.press({ key: 'tab-git' })
+
+    // The layer: two rows of spaces (the footer's rule and keys), as wide as the
+    // pane. The test tree joins a Box's rows, and leaves its Texts without keys.
+    expect((await ui.find({ key: 'footer-clear' }))?.text).toBe(' '.repeat(columns * 2))
+    // Drawn first, under the legend: the keys still come after it, and stay armed.
+    const boxes = (await ui.findAll({ type: 'Box' })).map(one => one.key)
+    expect(boxes.indexOf('footer-clear')).toBeLessThan(boxes.indexOf('keys'))
+    expect((await ui.find({ key: 'key-help' }))?.props.hotkey).toBe('0')
+    expect((await ui.find({ key: 'key-down' }))?.props.hotkey).toBe('j')
+    await ui.unmount()
+  }
+})
