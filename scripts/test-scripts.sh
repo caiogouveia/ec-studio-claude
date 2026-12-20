@@ -144,4 +144,28 @@ else
   no "testes do qualidade.py"
 fi
 
+echo "descarte de arquivo novo com o git de verdade (change discard-intent-to-add)"
+# Os mesmos comandos que o x da aba Git roda (hooks/git.ts, discardChange).
+g=$work/ita
+rm -rf "$g" && mkdir -p "$g"
+ita() { git -C "$g" "$@"; }
+ita init -q && ita -c user.name=t -c user.email=t@t commit -q --allow-empty -m i
+printf 'em stage\n' > "$g/s.txt" && ita add s.txt
+staged_before=$(ita diff --cached)
+printf 'conteudo\n' > "$g/zerado.txt" && ita add -N zerado.txt
+ita restore --worktree -- zerado.txt
+check "o defeito: restore num ' A' deixa 0 byte" '[ "$(wc -c < "$g/zerado.txt")" = 0 ]'
+ita rm -q -f -- zerado.txt
+printf 'conteudo\n' > "$g/novo.txt" && ita add -N novo.txt
+check "arquivo marcado com git add -N aparece como ' A'" '[ "$(ita status --porcelain=v1 -- novo.txt)" = " A novo.txt" ]'
+ita rm -q -f -- novo.txt
+check "arquivo marcado com git add -N: rm -f o apaga e tira do índice" '[ ! -e "$g/novo.txt" ] && [ -z "$(ita status --porcelain=v1 -- novo.txt)" ]'
+check "o stage de outro arquivo não muda" '[ "$(ita diff --cached)" = "$staged_before" ]'
+ita -c user.name=t -c user.email=t@t commit -q -m s
+printf 'antigo\n' > "$g/antigo.txt" && ita add antigo.txt && ita -c user.name=t -c user.email=t@t commit -q -m a
+mv "$g/antigo.txt" "$g/movido.txt" && ita add -N movido.txt
+check "renomeação marcada com git add -N aparece como ' R'" 'ita status --porcelain=v1 | grep -qx " R antigo.txt -> movido.txt"'
+ita rm -q -f -- movido.txt
+check "renomeação marcada com git add -N: o novo apagado, o antigo como ' D'" '[ ! -e "$g/movido.txt" ] && [ "$(ita status --porcelain=v1)" = " D antigo.txt" ]'
+
 [ "$fails" -eq 0 ] && echo "✔ scripts ok" || { echo "✘ $fails falha(s)"; exit 1; }

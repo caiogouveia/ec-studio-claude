@@ -74,8 +74,9 @@ export const parseStatus = (
       const y = part[1] ?? ' '
       parsed.changes.push({ path: part.slice(3), x, y, added: 0, removed: 0 })
 
-      // A rename or copy is followed by the path it came from.
-      if (x === 'R' || x === 'C') {
+      // A rename or copy is followed by the path it came from, in the index's
+      // column or the tree's (a `git add -N` read as a rename: ` R`).
+      if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
         index++
       }
     }
@@ -404,9 +405,24 @@ export const stashPop = (git: Git, ref?: string): Promise<Ran> => git(ref === un
 export const stashApply = (git: Git, ref: string): Promise<Ran> => git(['stash', 'apply', ref], 60000)
 export const stashDrop = (git: Git, ref: string): Promise<Ran> => git(['stash', 'drop', ref], 60000)
 
-/** Drops the tree's changes of one file, never the index's; an untracked file is deleted. */
+/**
+ * A file new to git: untracked (`??`), or marked with `git add -N` (` A`, or
+ * ` R` when git reads it as a rename), whose entry in the index is empty
+ * (change discard-intent-to-add, D2).
+ */
+export const isNewFile = (change: Pick<Change, 'x' | 'y'>): boolean => change.x === '?' || (change.x === ' ' && (change.y === 'A' || change.y === 'R'))
+
+/**
+ * Drops the tree's changes of one file, never what another file has in the
+ * index. A new file is deleted: `clean` when untracked, `rm -f` when marked
+ * with `git add -N`, whose empty entry `restore` would copy over it (issue #3).
+ */
 export const discardChange = (git: Git, change: Change): Promise<Ran> =>
-  change.x === '?' ? git(['clean', '-f', '--', change.path], 30000) : git(['restore', '--worktree', '--', change.path], 30000)
+  change.x === '?'
+    ? git(['clean', '-f', '--', change.path], 30000)
+    : isNewFile(change)
+      ? git(['rm', '-f', '--', change.path], 30000)
+      : git(['restore', '--worktree', '--', change.path], 30000)
 
 /** `git log --format=%h\t%ar\t%s`, one commit a line. */
 export const parseCommits = (stdout: string): CommitEntry[] =>

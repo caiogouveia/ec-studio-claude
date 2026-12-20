@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { isNewFile } from '../hooks/git.js'
 import { MODE_FILE, RUNTIME, STATUS_LINE, gitTabOf, legend, marked, pane, start, world } from './world.js'
 import type { Engine, Found, Mounted, On, World } from './world.js'
 // The pane's look and its modal keyboard (change unify-mods-ui-modal-keys).
@@ -929,6 +930,115 @@ test('discard: x twice restores the tree only, and deletes an untracked file', a
   await ui.press({ key: 'key-discard' })
   await ui.press({ key: 'key-discard' })
   expect(w.ran).toContainEqual(['git', 'clean', '-f', '--', 'solto.txt'])
+  await ui.unmount()
+})
+
+// ── discard-intent-to-add (issue #3) ────────────────────────────────────────
+
+/** The cursor on the tree row of this file, by j from the top. */
+const cursorOnTree = async (ui: Awaited<ReturnType<typeof gitTabOf>>, path: string) => {
+  for (let step = 0; step < 12 && !(await marked(ui)).includes(`tree:${path}`); step++) await ui.press({ key: 'key-down' })
+  expect(await marked(ui)).toEqual([`tree:${path}`])
+}
+const footerOf = async (ui: Awaited<ReturnType<typeof gitTabOf>>) => (await ui.find({ key: 'key-discard' }))?.text ?? ''
+
+test('isNewFile: untracked and git add -N (also read as a rename) are new; staged, conflicts and edits are not', () => {
+  for (const xy of ['??', ' A', ' R']) expect(isNewFile({ x: xy.charAt(0), y: xy.charAt(1) })).toBe(true)
+  for (const xy of ['A ', 'AM', 'AA', 'UU', ' M', 'M ', ' D', 'R ']) expect(isNewFile({ x: xy.charAt(0), y: xy.charAt(1) })).toBe(false)
+})
+
+test('Descarte confirmado', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', ' M a.ts', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'a.ts')
+  expect(await footerOf(ui)).toContain('descartar')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.ran).toContainEqual(['git', 'restore', '--worktree', '--', 'a.ts'])
+  expect(w.toasts.some(one => one.includes('a.ts voltou ao índice'))).toBe(true)
+  await ui.unmount()
+})
+
+test('Arquivo marcado com git add -N', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', ' A novo.txt', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'novo.txt')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.ran).toContainEqual(['git', 'rm', '-f', '--', 'novo.txt'])
+  expect(w.ran.some(argv => argv[1] === 'restore')).toBe(false)
+  expect(w.toasts.some(one => one.includes('novo.txt apagado'))).toBe(true)
+  await ui.unmount()
+})
+
+for (const [label, status] of [[' A', ' A novo.txt'], ['??', '?? novo.txt']] as const) {
+  test(`Confirmação de um arquivo novo: ${label}`, async ($, on) => {
+    const w = world(on)
+    w.status = ['## main', status, ''].join('\0')
+    const ui = await gitTabOf($, w)
+    await cursorOnTree(ui, 'novo.txt')
+    expect(await footerOf(ui)).toContain('apagar')
+    await ui.press({ key: 'key-discard' })
+    expect((await ui.find({ key: 'tree:novo.txt' }))?.text).toContain('apagar? x de novo')
+    expect(await footerOf(ui)).toContain('apagar? x de novo')
+    expect(w.ran.some(argv => argv[1] === 'rm' || argv[1] === 'clean' || argv[1] === 'restore')).toBe(false)
+    await ui.unmount()
+  })
+}
+
+test('Não rastreado apagado', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', '?? solto.txt', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'solto.txt')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.ran).toContainEqual(['git', 'clean', '-f', '--', 'solto.txt'])
+  expect(w.toasts.some(one => one.includes('solto.txt apagado'))).toBe(true)
+  await ui.unmount()
+})
+
+test('Renomeação marcada com git add -N', async ($, on) => {
+  const w = world(on)
+  // -z: ` R novo` is followed by the path it came from, never a row of its own.
+  w.status = ['## main', ' R novo.txt', 'antigo.txt', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  expect(await ui.find({ key: 'tree:novo.txt' })).toBeDefined()
+  expect(await ui.find({ key: 'tree:antigo.txt' })).toBeUndefined()
+  expect(await ui.find({ key: 'tree:igo.txt' })).toBeUndefined()
+  await cursorOnTree(ui, 'novo.txt')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.ran).toContainEqual(['git', 'rm', '-f', '--', 'novo.txt'])
+  await ui.unmount()
+})
+
+test('Falha ao apagar', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', ' A novo.txt', ''].join('\0')
+  w.answer = line => (line.startsWith('git rm -f') ? ["fatal: Unable to create '.git/index.lock': File exists.", 1] : undefined)
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'novo.txt')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.toasts.some(one => one.includes('index.lock'))).toBe(true)
+  expect(w.toasts.some(one => one.includes('apagado'))).toBe(false)
+  expect(await ui.find({ key: 'tree:novo.txt' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('Arquivo adicionado e depois modificado', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', 'AM b.ts', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'b.ts')
+  expect(await footerOf(ui)).toContain('descartar')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.ran).toContainEqual(['git', 'restore', '--worktree', '--', 'b.ts'])
+  expect(w.ran.some(argv => argv[1] === 'rm' || argv.includes('--staged'))).toBe(false)
   await ui.unmount()
 })
 

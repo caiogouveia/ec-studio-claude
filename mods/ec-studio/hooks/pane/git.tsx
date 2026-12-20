@@ -6,7 +6,7 @@ import type { EngineInterface, RenderChildren } from 'claude-code'
 import type { Change } from '../../types'
 import * as ops from '../git.js'
 import { conflictAsk, reviewAsk, toPrompt } from '../agent.js'
-import { generateMergeMessage, generateMessage, gitIn, isConflict, isStaged, isUnstaged } from '../git.js'
+import { generateMergeMessage, generateMessage, gitIn, isConflict, isNewFile, isStaged, isUnstaged } from '../git.js'
 import { openHelix } from '../helix.js'
 import { ICON } from '../icons.js'
 import { focusField } from '../mode.js'
@@ -189,13 +189,15 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
     }
     await busy($, 'descartando…', async () => {
       if (!fail($, 'descartar', await ops.discardChange(gitIn($, state.root), change))) {
-        $.ui.toast(`${ICON.trash} ${change.path} ${change.x === '?' ? 'apagado' : 'voltou ao índice'}`)
+        $.ui.toast(`${ICON.trash} ${change.path} ${isNewFile(change) ? 'apagado' : 'voltou ao índice'}`)
       }
     })
   }
   const discardable = unstaged.find(change => chosen.cursor === `tree:${change.path}`)
   if (discardable !== undefined) {
-    tabKey('discard', 'x', chosen.armed === `discard:${discardable.path}` ? 'descartar? x de novo' : 'descartar', discard(discardable))
+    // A new file is deleted, and the words say so (change discard-intent-to-add).
+    const verb = isNewFile(discardable) ? 'apagar' : 'descartar'
+    tabKey('discard', 'x', chosen.armed === `discard:${discardable.path}` ? `${verb}? x de novo` : verb, discard(discardable))
   }
 
   // e and y/@ on the file under the cursor: a change asks for its review, a conflict for its resolution.
@@ -269,7 +271,7 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
         {isIndex ? change.x : statusMark(change)}{' '}
       </Text>
       <Text color={TONE.fg}>{change.path}</Text>
-      {!isIndex && chosen.armed === `discard:${change.path}` && <Text color={TONE.warn} bold> · descartar? x de novo</Text>}
+      {!isIndex && chosen.armed === `discard:${change.path}` && <Text color={TONE.warn} bold>{` · ${isNewFile(change) ? 'apagar' : 'descartar'}? x de novo`}</Text>}
     </Button>
     {fileMenuOf($, ctx, `${isIndex ? 'staged' : 'tree'}:${change.path}`, change)}
     </Box>
