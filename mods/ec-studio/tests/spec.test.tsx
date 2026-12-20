@@ -1879,7 +1879,7 @@ test('Issue criada com o rótulo: the label made once, the mark at the end of th
   expect(w.ran.find(argv => argv[1] === 'label' && argv[2] === 'create')).toEqual(['gh', 'label', 'create', 'manual-tecnico', '-R', 'acme/app', '--color', '5319E7', '--description', 'Problema do manual técnico'])
   expect(w.created.at(-1)?.body.endsWith(`\n\n${markOf(rowOf(CRIT_A).id)}`)).toBe(true)
   expect(w.created.at(-1)?.title).toBe(CRIT_A)
-  expect(w.createdLabels.at(-1)).toEqual(['manual-tecnico'])
+  expect(w.createdLabels.at(-1)).toEqual(['manual-tecnico', 'Crítica'])
   expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
   expect(await draftField(ui)).toBeUndefined()
   expect(await textOf(ui)).toContain('#13 aberta')
@@ -1889,7 +1889,8 @@ test('Issue criada com o rótulo: the label made once, the mark at the end of th
   await ui.press({ key: 'key-down' })
   await publishProblem(ui)
   expect(ghRuns(w, 'label list')).toBe(lists)
-  expect(ghRuns(w, 'label create')).toBe(1)
+  // manual-tecnico and Crítica, each once: the second critical needs no new one.
+  expect(ghRuns(w, 'label create')).toBe(2)
   expect(w.created).toHaveLength(2)
   await ui.unmount()
 })
@@ -1897,7 +1898,7 @@ test('Issue criada com o rótulo: the label made once, the mark at the end of th
 test('Rótulo com outra caixa: no new label', async ($, on) => {
   const w = world(on)
   w.issues = [...ONE_ISSUE]
-  w.labels = ['Manual-Tecnico']
+  w.labels = ['Manual-Tecnico', 'crítica']
   const ui = await problemsUi($, w)
   await openProblems(ui)
   await publishProblem(ui)
@@ -1955,7 +1956,8 @@ test('Outra pessoa criou a issue antes; a failed issue asks for the label again 
   w.create = undefined
   await ui.input({ key: 'issue-draft', text: problemDraft(ROWS[1] as ManualProblemRow), kind: 'submit' })
   await ui.press({ key: 'key-issue-new' })
-  expect(ghRuns(w, 'label list')).toBe(lists + 1)
+  // Both labels of the problem are asked for again.
+  expect(ghRuns(w, 'label list')).toBe(lists + 2)
   expect(w.created).toHaveLength(1)
   await ui.unmount()
 })
@@ -2112,7 +2114,7 @@ test('i with a filter: the count armed, then one issue per visible problem with 
   expect(w.created).toHaveLength(1)
   expect(w.created[0]?.title).toBe(CRIT_B)
   expect(w.created[0]?.body.endsWith(`\n\n${markOf(rowOf(CRIT_B).id)}`)).toBe(true)
-  expect(w.createdLabels).toEqual([['manual-tecnico']])
+  expect(w.createdLabels).toEqual([['manual-tecnico', 'Crítica']])
   expect(w.toasts.at(-1)).toContain('1 issue criada')
   expect(await textOf(ui)).toContain('#13')
   // Nothing left without an issue in the filter: no button, no key.
@@ -2129,7 +2131,16 @@ test('i without a filter: every problem with no issue, the label made once', asy
   await ui.press({ key: 'iproblems-bulk' })
   await ui.press({ key: 'iproblems-bulk' })
   expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
-  expect(ghRuns(w, 'label create')).toBe(1)
+  // Each issue carries manual-tecnico and its urgency; each label is made once.
+  expect(w.createdLabels).toEqual(ROWS.map(row => ['manual-tecnico', row.urgencia]))
+  expect(ghRuns(w, 'label create')).toBe(5)
+  expect(w.ran.filter(argv => argv[1] === 'label' && argv[2] === 'create').map(argv => [argv[3], argv[7]])).toEqual([
+    ['manual-tecnico', '5319E7'],
+    ['Crítica', 'B60205'],
+    ['Alta', 'D93F0B'],
+    ['Média', 'FBCA04'],
+    ['Baixa', 'C5DEF5'],
+  ])
   expect(w.toasts.at(-1)).toContain('8 issues criadas')
   await ui.unmount()
 })

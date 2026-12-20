@@ -142,7 +142,7 @@ export async function createVisible($: Engine, ctx: PaneCtx, count: number): Pro
         $.ui.toast(`${ICON.warn} parou em ${index + 1} de ${total}: o corpo passa de ${MAX_ISSUE_BODY_CHARS - MARK_ROOM} caracteres`)
         break
       }
-      const done = await createProblemIssue($, cwd, state.repo, row.id, title, body)
+      const done = await createProblemIssue($, cwd, state.repo, row.id, row.urgencia, title, body)
 
       if (done.kind === 'failed') {
         $.ui.toast(`${ICON.warn} parou em ${index + 1} de ${total}: gh: ${done.error}`)

@@ -10,6 +10,27 @@ export const URGENCIES = ['Crítica', 'Alta', 'Média', 'Baixa'] as const
 /** The label the issues of manual problems carry. */
 export const MANUAL_LABEL = 'manual-tecnico'
 
+/** A label the issues of the manual's problems carry: its name, colour and description. */
+export type LabelDef = { readonly name: string; readonly color: string; readonly description: string }
+
+/** The label of every issue made from the manual. */
+export const MANUAL_LABEL_DEF: LabelDef = { name: MANUAL_LABEL, color: '5319E7', description: 'Problema do manual técnico' }
+
+/** The label of each urgency, beside manual-tecnico: the manual's own words, red to grey. */
+export const URGENCY_LABELS: Readonly<Record<(typeof URGENCIES)[number], LabelDef>> = {
+  Crítica: { name: 'Crítica', color: 'B60205', description: 'Urgência crítica (manual técnico)' },
+  Alta: { name: 'Alta', color: 'D93F0B', description: 'Urgência alta (manual técnico)' },
+  Média: { name: 'Média', color: 'FBCA04', description: 'Urgência média (manual técnico)' },
+  Baixa: { name: 'Baixa', color: 'C5DEF5', description: 'Urgência baixa (manual técnico)' },
+}
+
+/** The labels of a problem's issue: manual-tecnico and its urgency's, when the urgency is a known one. */
+export const labelsOf = (urgencia: string): LabelDef[] => {
+  const urgency = URGENCY_LABELS[urgencia as (typeof URGENCIES)[number]]
+
+  return urgency === undefined ? [MANUAL_LABEL_DEF] : [MANUAL_LABEL_DEF, urgency]
+}
+
 /** One problem of the manual, with what the list and the draft need of its module. */
 export type ManualProblemRow = {
   /** `<module>:<12 hex>` (design D3). */

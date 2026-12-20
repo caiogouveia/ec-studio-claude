@@ -5,7 +5,8 @@ import type { EngineInterface } from 'claude-code'
 import type { Issue, IssuesFailure, IssuesState, LinkedIssue } from '../../types'
 import { run } from '../git.js'
 import { firstLine } from '../paths.js'
-import { MANUAL_LABEL, linksOf } from './manual-problems.js'
+import { MANUAL_LABEL, MANUAL_LABEL_DEF, linksOf } from './manual-problems.js'
+import type { LabelDef } from './manual-problems.js'
 
 type Engine = EngineInterface
 type Ran = { exitCode: number; stdout: string; stderr: string }
@@ -352,24 +353,26 @@ export async function listManualIssues($: Engine, cwd: string, repo: string): Pr
 }
 
 /** Whether the repository has the label, whatever its case; undefined when gh could not say. */
-async function hasLabel($: Engine, cwd: string, repo: string): Promise<boolean | undefined> {
-  const ran = await run($, ['gh', 'label', 'list', '-R', repo, '--search', MANUAL_LABEL, '--json', 'name', '--limit', '100'], cwd, 30000)
+const sameLabel = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
+
+async function hasLabel($: Engine, cwd: string, repo: string, name: string): Promise<boolean | undefined> {
+  const ran = await run($, ['gh', 'label', 'list', '-R', repo, '--search', name, '--json', 'name', '--limit', '100'], cwd, 30000)
   const listed = ran.exitCode === 0 ? parseJson(ran.stdout) : undefined
 
-  return Array.isArray(listed) ? (listed as { name?: string }[]).some(one => (one.name ?? '').toLowerCase() === MANUAL_LABEL) : undefined
+  return Array.isArray(listed) ? (listed as { name?: string }[]).some(one => sameLabel(one.name ?? '', name)) : undefined
 }
 
 /**
  * The label is there, made if missing and never changed if it exists (no
  * --force): '' when it is, else the first line of what failed (design D6).
  */
-export async function ensureLabel($: Engine, cwd: string, repo: string): Promise<string> {
-  if ((await hasLabel($, cwd, repo)) === true) {
+export async function ensureLabel($: Engine, cwd: string, repo: string, label: LabelDef = MANUAL_LABEL_DEF): Promise<string> {
+  if ((await hasLabel($, cwd, repo, label.name)) === true) {
     return ''
   }
-  const made = await run($, ['gh', 'label', 'create', MANUAL_LABEL, '-R', repo, '--color', '5319E7', '--description', 'Problema do manual técnico'], cwd, 30000)
+  const made = await run($, ['gh', 'label', 'create', label.name, '-R', repo, '--color', label.color, '--description', label.description], cwd, 30000)
 
-  if (made.exitCode === 0 || (await hasLabel($, cwd, repo)) === true) {
+  if (made.exitCode === 0 || (await hasLabel($, cwd, repo, label.name)) === true) {
     return ''
   }
 

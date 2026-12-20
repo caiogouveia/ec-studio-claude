@@ -16,7 +16,7 @@ import { addIssue, issueFromIntent } from '../spec/parse.js'
 import { refreshSpec } from '../spec/state.js'
 import { TONE } from '../ui-kit.js'
 import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, ensureLabel, failureTitleOf, mentionsOf, splitIssueText } from './gh.js'
-import { MANUAL_LABEL, MARK_ROOM, markOf, problemDraft } from './manual-problems.js'
+import { MARK_ROOM, labelsOf, markOf, problemDraft } from './manual-problems.js'
 import type { ManualProblemRow } from './manual-problems.js'
 import { ensureIssues, linkManualIssue, readIssues, readManualIssues, refreshIssues, refreshManualIssues } from './state.js'
 
@@ -47,7 +47,7 @@ export const linksBlockOf = (links: { isLoading: boolean; isRead: boolean; error
         ? 'mais de 500 issues com o rótulo manual-tecnico: não dá para conferir duplicadas aqui'
         : ''
 
-// The repositories whose label this session has seen (design D6, step 2).
+// The labels this session has seen, by repository and name (design D6, step 2).
 const labelled = new Set<string>()
 
 /**
@@ -60,22 +60,31 @@ export async function createProblemIssue(
   cwd: string,
   repo: string,
   id: string,
+  urgencia: string,
   title: string,
   body: string,
 ): Promise<{ kind: 'made'; number: number } | { kind: 'failed'; error: string }> {
-  if (!labelled.has(repo)) {
-    const failed = await ensureLabel($, cwd, repo)
+  const labels = labelsOf(urgencia)
 
-    if (failed !== '') {
-      return { kind: 'failed', error: failed }
+  for (const label of labels) {
+    const seen = `${repo}\n${label.name}`
+
+    if (!labelled.has(seen)) {
+      const failed = await ensureLabel($, cwd, repo, label)
+
+      if (failed !== '') {
+        return { kind: 'failed', error: failed }
+      }
+      labelled.add(seen)
     }
-    labelled.add(repo)
   }
-  const made = await createIssue($, cwd, repo, title, `${body}\n\n${markOf(id)}`, [MANUAL_LABEL])
+  const made = await createIssue($, cwd, repo, title, `${body}\n\n${markOf(id)}`, labels.map(label => label.name))
 
   if (made.kind === 'failed') {
-    // The label may have gone meanwhile: the next try asks again.
-    labelled.delete(repo)
+    // A label may have gone meanwhile: the next try asks again.
+    for (const label of labels) {
+      labelled.delete(`${repo}\n${label.name}`)
+    }
 
     return { kind: 'failed', error: made.error }
   }
@@ -223,7 +232,9 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
       return
     }
     if (isManualOrigin(origin)) {
-      await publishProblem(origin.slice(MANUAL_ORIGIN.length), title, body)
+      const id = origin.slice(MANUAL_ORIGIN.length)
+
+      await publishProblem(id, scope.problem?.row.id === id ? scope.problem.row.urgencia : '', title, body)
 
       return
     }
@@ -264,7 +275,7 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
 
   // An issue of a manual's problem (design D6): the links read again, the
   // label made if missing, the mark at the end of the body.
-  const publishProblem = async (id: string, title: string, body: string) => {
+  const publishProblem = async (id: string, urgencia: string, title: string, body: string) => {
     try {
       await refreshManualIssues($)
       const links = await readManualIssues($)
@@ -279,7 +290,7 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
       }
       const state = await readIssues($)
       const cwd = scope.spec.root || ctx.state.root || (await $.session.cwd())
-      const made = await createProblemIssue($, cwd, state.repo, id, title, body)
+      const made = await createProblemIssue($, cwd, state.repo, id, urgencia, title, body)
 
       if (made.kind === 'failed') {
         await patch($, { armed: '' })
