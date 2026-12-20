@@ -68,6 +68,17 @@ export const classifyRepoView = (ran: Ran, remoteUrl: string): RepoView => {
 type Listed = { number?: number; title?: string; labels?: { name?: string }[]; updatedAt?: string; url?: string }
 
 /**
+ * The list's order (design D2): by urgency, the most recently updated first
+ * within one, the higher number on a tie. The pane applies it too, so a list
+ * an earlier version stored reads in this order as well.
+ */
+export const inUrgencyOrder = (issues: readonly Issue[]): Issue[] =>
+  issues
+    .map(issue => ({ issue, urgency: urgencyOf(issue.labels) }))
+    .sort((a, b) => a.urgency - b.urgency || b.issue.updatedAt.localeCompare(a.issue.updatedAt) || b.issue.number - a.issue.number)
+    .map(one => one.issue)
+
+/**
  * `gh issue list --json …`: the first MAX_ISSUES as gh gives them (the newest
  * made), and whether there were more; then by urgency, the most recently
  * updated first within one, the higher number on a tie (design D1, D2).
@@ -87,13 +98,8 @@ export const parseIssueList = (stdout: string): { issues: Issue[]; hasMore: bool
       url: one.url ?? '',
     }))
     .filter(one => one.number > 0)
-  const kept = issues
-    .slice(0, MAX_ISSUES)
-    .map(issue => ({ issue, urgency: urgencyOf(issue.labels) }))
-    .sort((a, b) => a.urgency - b.urgency || b.issue.updatedAt.localeCompare(a.issue.updatedAt) || b.issue.number - a.issue.number)
-    .map(one => one.issue)
 
-  return { issues: kept, hasMore: issues.length > MAX_ISSUES }
+  return { issues: inUrgencyOrder(issues.slice(0, MAX_ISSUES)), hasMore: issues.length > MAX_ISSUES }
 }
 
 /** `gh --version`: false when gh is not there (the shell's 127, or no process at all). */

@@ -4,6 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 import { forgetLabels, publishLabel } from '../hooks/issues/draft.js'
 import { classifyRepoView, createIssue, isAmbiguous, isLimitText, issueAsk, issueMarkdown, mentionsOf, parseIssueList, splitIssueText } from '../hooks/issues/gh.js'
 import { BULK_GAP_MS, LIMIT_RETRIES, LIMIT_WAIT_MS } from '../hooks/issues/problems.js'
+import { EMPTY_ISSUES } from '../hooks/issues/state.js'
 import { MARK_ROOM, NO_URGENCY, fnv64, urgencyOf, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
 import type { ManualProblemRow } from '../hooks/issues/manual-problems.js'
 import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
@@ -898,6 +899,17 @@ test('Workbench na sub-aba Issues', async ($, on) => {
   expect(list.indexOf('Baixa · 1')).toBeLessThan(list.indexOf('#4'))
   expect((await wb.find({ key: 'wb-detail' }))?.text).toContain('#6')
   await wb.unmount()
+})
+
+test('a list stored out of order (an earlier version, kept across a reload) draws in urgency order', async ($, on) => {
+  const w = world(on)
+  // Stored under the shape of now, in the old order (by date); gh cannot read it again.
+  const stored = { ...EMPTY_ISSUES, isRead: true, repo: 'acme/app', repoUrl: 'https://github.com/acme/app', issues: [labelled(9, '2026-12-09T00:00:00Z', 'Média'), labelled(8, '2026-12-08T00:00:00Z', 'Baixa'), labelled(7, '2026-12-07T00:00:00Z', 'Média'), labelled(2, '2026-12-01T00:00:00Z', 'Crítica')].map(one => ({ ...one, labels: one.labels.map(label => label.name), url: '' })) }
+  on('state.get', (_, e, next) => ((e as { key?: string }).key === 'issues' ? ({ value: { value: { shape: 'issues-2', value: stored }, version: 1 } } as never) : (next(e) as never)))
+  w.gh = 'offline'
+  const ui = await issuesOf($, w)
+  expect(await groupsAndIssues(ui)).toEqual(['Crítica · 1', '#2', 'Média · 2', '#9', '#7', 'Baixa · 1', '#8'])
+  await ui.unmount()
 })
 
 test('Issue que não veio do manual', async ($, on) => {

@@ -30,7 +30,7 @@ export const EMPTY_ISSUES: IssuesState = {
   closeErrors: {},
 }
 
-const issues = atom({ plugin: 'ec-studio', key: 'issues' } as const, EMPTY_ISSUES, { shape: 'issues-1' })
+const issues = atom({ plugin: 'ec-studio', key: 'issues' } as const, EMPTY_ISSUES, { shape: 'issues-2' })
 const notice = atom({ plugin: 'ec-studio', key: 'notice' } as const, [] as number[], { shape: 'notice-1' })
 
 export function readIssues($: Engine): Promise<IssuesState> {

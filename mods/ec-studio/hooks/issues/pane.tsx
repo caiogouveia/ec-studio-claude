@@ -19,7 +19,7 @@ import { filterOf } from '../pane/filter.js'
 import { firstLine } from '../paths.js'
 import { patch } from '../repo.js'
 import { TONE, modeDir } from '../ui-kit.js'
-import { MAX_ISSUES, closeIssue, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
+import { MAX_ISSUES, closeIssue, inUrgencyOrder, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
 import { NO_URGENCY, URGENCIES, urgencyOf } from './manual-problems.js'
 import { REPO, draftActions, draftBoxOf, draftKey } from './draft.js'
 import { SEV_COLOR, problemsButtonOf, problemsTab } from './problems.js'
@@ -117,8 +117,9 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
 
     return lower === '' || issue.title.toLowerCase().includes(lower) || String(issue.number) === lower
   }
-  const visible = state.issues.filter(issue => holds(issue, needle))
-  const filter = filterOf($, ctx, typed => state.issues.filter(issue => holds(issue, typed)).map(issue => `issue:${issue.number}`), 'filtrar por título ou número')
+  const ordered = inUrgencyOrder(state.issues)
+  const visible = ordered.filter(issue => holds(issue, needle))
+  const filter = filterOf($, ctx, typed => ordered.filter(issue => holds(issue, typed)).map(issue => `issue:${issue.number}`), 'filtrar por título ou número')
   const current = visible.find(issue => issue.number === numberOf(chosen.cursor))
   // The urgency groups of what shows (design D3): a title before the first
   // issue of each, none at all when nothing shown has an urgency.
