@@ -21,3 +21,26 @@
 - Anexo `ec-studio-lancamento.mp4`, 11.523.248 bytes (o mesmo tamanho do `media/out/lancamento/final.mp4`).
 - A tag continua em `ccee8638a8a222dbe0df3742c66f485e8053bc4a` no remoto (`git ls-remote`).
 - Vídeo e pôster aprovados pelo usuário (5.2), com o pôster sem a legenda, a pedido dele.
+
+## README e push (5.4) · 2026-12-19
+
+- `node scripts/check-docs.mts`: "docs match tabs.ts (7 chords, 37 keys)". `claude plugin validate mods/ec-studio`: passou (só avisos informativos).
+- Commit `8ed4226` ("feat(ec-studio): vídeo de lançamento e pôster no README"), push para `origin/main` com a confirmação do usuário.
+- `gh api repos/eusener/ec-studio-claude/contents/media/lancamento/poster.png?ref=main`: achou o arquivo, 185.714 bytes.
+- Conferência no navegador pelo usuário: o pôster aparece no README do mod e abre a release (confirmado em 2026-12-19).
+
+## Repositório de demonstração apagado (5.5) · 2026-12-19
+
+- `gh auth status`: o token tem o escopo `delete_repo`.
+- `gh repo delete eusener/ec-studio-demo --yes`, com a confirmação do usuário. Antes, ele existia e era privado.
+- Depois, `gh repo view eusener/ec-studio-demo`: "Could not resolve to a Repository". O repositório não existe mais.
+- README da raiz com o pôster e o link do MP4: commit `36720a2`, enviado ao `main`.
+
+## Reprodutibilidade (5.6) · 2026-12-19
+
+Clone limpo do commit `8ed4226` numa pasta temporária, depois `npm ci`, `npm run trilha`, `npm run final` e `npm run contato`, todos sem erro. Resultado comparado com o original:
+
+- `beats.json` gerado: igual, byte a byte, ao commitado. `music.wav` também é igual, byte a byte.
+- `final.mp4`: 45,0 s, 1920 × 1080, `yuv420p`, 60 fps, uma faixa de áudio (iguais ao original); −14,1 LUFS e pico verdadeiro de −1,1 dBTP.
+- Folha de contato (`contact.png`): idêntica, byte a byte, à do original.
+- O clone ficou sem arquivos alterados depois da reprodução (`git status` vazio).
