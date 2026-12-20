@@ -2150,6 +2150,8 @@ test('i stops at the first failure and keeps what it made', async ($, on) => {
   await ui.press({ key: 'key-bulk' })
   await ui.press({ key: 'key-bulk' })
   expect(w.created).toHaveLength(2)
+  // The third failed, and the five after it were never tried.
+  expect(ghRuns(w, 'issue create')).toBe(3)
   expect(w.toasts.at(-1)).toContain('parou em 3 de 8: gh: HTTP 403: rate limit')
   expect(await textOf(ui)).toContain('#13')
   expect(await textOf(ui)).toContain('#14')
@@ -2172,5 +2174,188 @@ test('i: another key between the two presses disarms; with the links unread it m
   expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
   expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
   expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})
+
+const gitRows = async (ui: Mounted) => {
+  // Two visible problems with no issue: the two criticals.
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'git.ts', kind: 'submit' })
+}
+const held = () => {
+  let release = () => undefined as void
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+
+  return { gate, release: () => release() }
+}
+
+test('i in the help of the problems list', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-help' })
+  expect(await textOf(ui)).toContain('cria as issues dos problemas visíveis sem issue (dois toques)')
+  await ui.unmount()
+})
+
+test('i hidden while the links are read', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  const { gate, release } = held()
+  w.manualGate = gate
+  const opening = openProblems(ui)
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
+  expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
+  release()
+  await opening
+  w.manualGate = undefined
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('i hidden past 500 labelled issues', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualIssues = Array.from({ length: 501 }, (_, index) => ({ number: index + 1, state: 'OPEN', body: '' }))
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
+  expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('i during a batch starts no other', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await gitRows(ui)
+  const { gate, release } = held()
+  w.createGate = gate
+  await ui.press({ key: 'key-bulk' })
+  const making = ui.press({ key: 'key-bulk' })
+  // Mid-batch the key is gone; a press of it does nothing.
+  expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
+  await ui.press({ key: 'key-bulk' }).catch(() => undefined)
+  release()
+  await making
+  w.createGate = undefined
+  expect(w.created).toHaveLength(2)
+  await ui.unmount()
+})
+
+test('i: a second press after 5 s only arms again', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await w.clock.advance(6000)
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).not.toContain('? i de novo')
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created).toHaveLength(0)
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('? i de novo')
+  await ui.unmount()
+})
+
+test('i: a new count arms again instead of making', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualIssues = [{ number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar 7 issues em acme/app? i de novo')
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'Crítica', kind: 'submit' })
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created).toHaveLength(0)
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar 1 issue em acme/app? i de novo')
+  await ui.unmount()
+})
+
+test('i: a problem linked between the presses is left out', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await gitRows(ui)
+  await ui.press({ key: 'key-bulk' })
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar 2 issues')
+  // Somebody else makes the issue of the first critical meanwhile.
+  w.manualIssues = [{ number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created.map(one => one.title)).toEqual([CRIT_B])
+  await ui.unmount()
+})
+
+test('i: the read before making fails, nothing is made', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await gitRows(ui)
+  await ui.press({ key: 'key-bulk' })
+  w.manualListFails = 'HTTP 502'
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created).toHaveLength(0)
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  expect(w.toasts.at(-1)).toContain('não consegui conferir as issues já criadas: r tenta de novo')
+  await ui.unmount()
+})
+
+test('i shows its progress', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await gitRows(ui)
+  const { gate, release } = held()
+  w.createGate = gate
+  await ui.press({ key: 'key-bulk' })
+  const making = ui.press({ key: 'key-bulk' })
+  expect(await textOf(ui)).toContain('criando 1 de 2…')
+  release()
+  await making
+  w.createGate = undefined
+  expect(await textOf(ui)).not.toContain('criando')
+  expect(w.created).toHaveLength(2)
+  await ui.unmount()
+})
+
+test('i stops when the label cannot be made', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labelFails = 'HTTP 403: Resource not accessible'
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created).toHaveLength(0)
+  expect(w.toasts.at(-1)).toContain('parou em 1 de 8: gh: HTTP 403: Resource not accessible')
+  await ui.unmount()
+})
+
+test('i stops at a body past the limit', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualPanel = manualPanelOf([
+    manualModule('01', 'Núcleo', '01-nucleo.html', {
+      Alta: [
+        { txt: 'Curto', evid: 'a.ts:1' },
+        { txt: 'x'.repeat(70_000), evid: 'b.ts:2' },
+      ],
+    }),
+  ])
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created.map(one => one.title)).toEqual(['Curto'])
+  expect(w.toasts.at(-1)).toContain(`parou em 2 de 2: o corpo passa de ${65536 - MARK_ROOM} caracteres`)
   await ui.unmount()
 })
