@@ -1,5 +1,9 @@
 # ec-studio
 
+[![Vídeo de lançamento do ec-studio](media/lancamento/poster.png)](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0)
+
+Vídeo de lançamento (45 s): [assistir ou baixar o MP4](https://github.com/eusener/ec-studio-claude/releases/download/ec-studio-v0.5.0/ec-studio-lancamento.mp4), anexado à [release 0.5.0](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0).
+
 Um mod do Claude Code, em `mods/ec-studio/`: painel lateral com arquivos, diffs, git e worktrees, OpenSpec ligado às issues do GitHub, e projeto, com Workbench em tela cheia. Substitui o `ec-ide` e o `ec-spec`. O que ele faz está em [mods/ec-studio/README.md](mods/ec-studio/README.md).
 
 ## Credencial git
