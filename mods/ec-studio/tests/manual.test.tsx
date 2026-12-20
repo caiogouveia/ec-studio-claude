@@ -436,7 +436,8 @@ test('i during a read runs after it, never beside it', async ($, on) => {
 test('o: the module page by its absolute path; the index off a row; a bad or escaping file is refused', async ($, on) => {
   const w = manualWorld(on)
   const ui = await manualOf($, w)
-  const opened = () => w.ran.filter(argv => argv[0] === 'xdg-open')
+  // xdg-open goes detached through sh: the file is the last argument.
+  const opened = () => w.ran.filter(argv => argv.some(one => one.includes('xdg-open'))).map(argv => ['xdg-open', argv.at(-1)])
 
   await ui.press({ key: 'key-manual-open' })
   expect(opened().at(-1)).toEqual(['xdg-open', '/repo/manual_tecnico/index.html'])

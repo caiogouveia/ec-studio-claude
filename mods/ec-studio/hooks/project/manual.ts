@@ -249,6 +249,15 @@ export function rebuildIndex($: Engine): Promise<void> {
 }
 
 /**
+ * xdg-open only returns when the browser it had to start is closed, so it runs in a session of its own with no
+ * pipes held. What fails within 3 s still gives its exit code; after that the browser is taken as open.
+ */
+const OPEN_DETACHED =
+  'setsid xdg-open "$1" </dev/null >/dev/null 2>&1 & p=$!; i=0; ' +
+  'while [ $i -lt 30 ] && kill -0 $p 2>/dev/null; do sleep 0.1; i=$((i+1)); done; ' +
+  'kill -0 $p 2>/dev/null || wait $p'
+
+/**
  * `o`: opens a page of the manual in the browser, by its absolute path. Only
  * a plain `.html` name under `modulos/` or `docs/`, or `index.html`, whose real
  * path (links followed) stays inside `manual_tecnico/`.
@@ -277,7 +286,7 @@ export async function openPage($: Engine, raiz: string, where: 'modulos' | 'docs
     return
   }
   try {
-    const ran = await $.process.run(['xdg-open', real], { timeoutMs: 20_000 })
+    const ran = await $.process.run(['sh', '-c', OPEN_DETACHED, 'sh', real], { timeoutMs: 20_000 })
 
     if (ran.exitCode !== 0) {
       $.ui.toast(`${ICON.warn} xdg-open: ${firstLine(ran.stderr || ran.stdout) || `saiu com ${ran.exitCode}`}`)
