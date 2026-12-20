@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual Técnico · ec-studio-claude</title>
+<link rel="stylesheet" href="assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+
+    var botoes = document.querySelectorAll('[data-filtro]');
+    botoes.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var alvo = b.getAttribute('data-filtro');
+        botoes.forEach(function (x) { x.classList.toggle('ativo', x === b); });
+        document.querySelectorAll('#tabela-problemas tbody tr').forEach(function (tr) {
+          tr.style.display = (alvo === 'todos' || tr.getAttribute('data-sev') === alvo) ? '' : 'none';
+        });
+      });
+    });
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>ec-studio-claude</small></div>
+  <nav><a href="#modulos">Módulos</a><a href="#benchmarks">Benchmarks</a><a href="#consolidado">Consolidado</a><a href="#problemas">Problemas</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Navegação</h4>
+    <ol>
+      <li><a href="#apresentacao">Apresentação</a></li>
+      <li><a href="#modulos">Módulos</a></li>
+      <li><a href="#benchmarks">Benchmarks</a></li>
+      <li><a href="#consolidado">Consolidado</a>
+        <ul>
+          <li><a href="#por-modulo">Por módulo</a></li>
+          <li><a href="#corrigidos">Corrigidos</a></li>
+          <li><a href="#problemas">Todos os problemas</a></li>
+        </ul>
+      </li>
+    </ol>
+    <h4>Páginas de módulo</h4>
+    <ol><li>01 · Núcleo do painel, teclado e tema (pendente)</li><li>02 · Arquivos e Diffs (pendente)</li><li>03 · Git: status, commit e sincronização (pendente)</li><li>04 · Branches, merge e worktrees (pendente)</li><li>05 · Aba Specs (OpenSpec) (pendente)</li><li>06 · Issues do GitHub (pendente)</li><li>07 · Aba Projeto e sub-aba Manual (pendente)</li><li>08 · Skill manual-tecnico (pendente)</li><li>09 · Skills de planejamento e agente goldfish (pendente)</li><li>10 · Distribuição, release e scripts (pendente)</li><li>11 · Vídeo de lançamento (pendente)</li></ol>
+    <h4>Benchmarks</h4>
+    <ol></ol>
+  </aside>
+
+  <main>
+    <h1>Manual Técnico Funcional</h1>
+    <p class="lead">Descritivo funcional de cada módulo de ec-studio-claude: o que faz, como funciona, exemplos práticos, fluxos e por que foi construído assim. Fecha com uma análise crítica e um consolidado de acertos, erros e problemas classificados por urgência.</p>
+    <p class="meta">Análise estática do código (nenhum módulo analisado ainda). Índice gerado em 19/12/2026 no branch <code>main</code>, app <code>f635265</code>. Nenhum comando foi executado contra o banco.</p>
+
+    <div class="stats">
+      <div class="stat"><b>11</b><span>módulos documentados</span></div>
+      <div class="stat"><b>0</b><span>problemas apontados</span></div>
+      <div class="stat"><b style="color:var(--bad)">0</b><span>críticos</span></div>
+      <div class="stat"><b>0</b><span>alta urgência</span></div>
+      <div class="stat"><b>0</b><span>média urgência</span></div>
+      <div class="stat"><b>0</b><span>baixa urgência</span></div>
+      <div class="stat"><b>0</b><span>benchmarks registrados</span></div>
+    </div>
+
+    <h2 id="apresentacao">Apresentação</h2>
+    <p>O código de ec-studio-claude tem 53 arquivos TS/TSX do mod, 13 arquivos de teste e 14 specs.</p>
+    <div class="callout">
+      <strong>Como ler este manual</strong>
+      Cada página de módulo segue a mesma estrutura em 8 seções: visão geral, componentes, fluxos com diagramas, regras de negócio, exemplos práticos, por que está implementado assim, análise crítica e resumo com tabela de problemas. As evidências seguem o formato <code>arquivo:linha</code>. Quando uma conclusão é inferência, e não fato verificado, a página diz isso.
+    </div>
+    <div class="callout warn">
+      <strong>Limites da análise</strong>
+      A análise é estática: lê o código e não executa a aplicação. Linhas citadas podem ter mudado desde a análise de cada módulo. Antes de corrigir, confirme cada item no código atual.
+    </div>
+
+    <h2 id="modulos">Módulos</h2>
+    <div class="grid">
+      <div class="card module-card">
+        <span class="num">Módulo 01 · ainda não analisado</span>
+        <span class="title">Núcleo do painel, teclado e tema</span>
+        <p>Ainda não analisado: atualizar 01 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 02 · ainda não analisado</span>
+        <span class="title">Arquivos e Diffs</span>
+        <p>Ainda não analisado: atualizar 02 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 03 · ainda não analisado</span>
+        <span class="title">Git: status, commit e sincronização</span>
+        <p>Ainda não analisado: atualizar 03 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 04 · ainda não analisado</span>
+        <span class="title">Branches, merge e worktrees</span>
+        <p>Ainda não analisado: atualizar 04 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 05 · ainda não analisado</span>
+        <span class="title">Aba Specs (OpenSpec)</span>
+        <p>Ainda não analisado: atualizar 05 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 06 · ainda não analisado</span>
+        <span class="title">Issues do GitHub</span>
+        <p>Ainda não analisado: atualizar 06 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 07 · ainda não analisado</span>
+        <span class="title">Aba Projeto e sub-aba Manual</span>
+        <p>Ainda não analisado: atualizar 07 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 08 · ainda não analisado</span>
+        <span class="title">Skill manual-tecnico</span>
+        <p>Ainda não analisado: atualizar 08 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 09 · ainda não analisado</span>
+        <span class="title">Skills de planejamento e agente goldfish</span>
+        <p>Ainda não analisado: atualizar 09 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 10 · ainda não analisado</span>
+        <span class="title">Distribuição, release e scripts</span>
+        <p>Ainda não analisado: atualizar 10 gera a página.</p>
+      </div>
+      <div class="card module-card">
+        <span class="num">Módulo 11 · ainda não analisado</span>
+        <span class="title">Vídeo de lançamento</span>
+        <p>Ainda não analisado: atualizar 11 gera a página.</p>
+      </div>
+    </div>
+
+    <h2 id="benchmarks">Benchmarks</h2>
+    <p>Documentos de mudança com medição <strong>antes e depois</strong>: o problema, o que mudou no código, o método da medição, os números de base e finais e o que ficou pendente. Cada documento vive em <code>docs/</code>; a lista é montada a partir dos metadados <code>manual:*</code> de cada página.</p>
+    <p class="meta">Nenhum benchmark registrado em <code>docs/</code>.</p>
+
+    <h2 id="consolidado">Consolidado: análise geral</h2>
+    <p class="meta">O consolidado é escrito depois da primeira análise dos módulos.</p>
+
+
+    <h3 id="por-modulo">Acertos e erros por módulo</h3>
+    
+
+    <h3 id="corrigidos">Corrigidos desde a análise anterior</h3>
+    <p class="meta">Nenhum problema marcado como corrigido nas atualizações registradas.</p>
+
+    <h3 id="problemas">Todos os problemas (0)</h3>
+    <p class="meta">Ordenados por urgência e módulo. O número do módulo leva à seção de resumo da página correspondente, onde estão o impacto e a correção sugerida.</p>
+    <div class="filtros">
+      <button type="button" class="ativo" data-filtro="todos">Todos</button>
+      <button type="button" data-filtro="critica">Crítica (0)</button>
+      <button type="button" data-filtro="alta">Alta (0)</button>
+      <button type="button" data-filtro="media">Média (0)</button>
+      <button type="button" data-filtro="baixa">Baixa (0)</button>
+    </div>
+    <div class="table-wrap"><table id="tabela-problemas">
+      <thead><tr><th>#</th><th>Urgência</th><th>Mód.</th><th>Problema</th><th>Evidência</th></tr></thead>
+      <tbody>
+
+      </tbody>
+    </table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · ec-studio-claude · índice gerado em 19/12/2026 · <code>manual.py indice</code></div>
+</body>
+</html>

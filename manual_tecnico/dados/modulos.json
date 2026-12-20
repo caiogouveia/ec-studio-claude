@@ -1,0 +1,159 @@
+{
+  "versao": 1,
+  "descricao": "Manifesto do Manual Técnico. Cada módulo declara o escopo de código que cobre (globs fnmatch relativos à raiz de cada repositório) e o commit em que foi analisado pela última vez. Mantido pela skill manual-tecnico.",
+  "repositorios": {
+    "app": "."
+  },
+  "modulos": [
+    {
+      "num": "01",
+      "arquivo": "01-nucleo-painel.html",
+      "titulo": "Núcleo do painel, teclado e tema",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/register.tsx",
+          "mods/ec-studio/hooks/tabs.ts",
+          "mods/ec-studio/hooks/mode.ts",
+          "mods/ec-studio/hooks/ui-kit.ts",
+          "mods/ec-studio/hooks/icons.ts",
+          "mods/ec-studio/hooks/badges.ts",
+          "mods/ec-studio/hooks/confirm.ts",
+          "mods/ec-studio/hooks/version.ts",
+          "mods/ec-studio/hooks/paths.ts",
+          "mods/ec-studio/hooks/legacy.ts",
+          "mods/ec-studio/hooks/make-colors.*",
+          "mods/ec-studio/hooks/omarchy-theme.ts",
+          "mods/ec-studio/hooks/pane/chrome.tsx",
+          "mods/ec-studio/hooks/pane/context.tsx",
+          "mods/ec-studio/hooks/pane/cursor.ts",
+          "mods/ec-studio/hooks/pane/filter.tsx",
+          "mods/ec-studio/hooks/workbench/*",
+          "mods/ec-studio/types/*"
+        ]
+      }
+    },
+    {
+      "num": "02",
+      "arquivo": "02-arquivos-diffs.html",
+      "titulo": "Arquivos e Diffs",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/pane/files.tsx",
+          "mods/ec-studio/hooks/pane/diff.tsx",
+          "mods/ec-studio/hooks/preview.ts",
+          "mods/ec-studio/hooks/helix.ts"
+        ]
+      }
+    },
+    {
+      "num": "03",
+      "arquivo": "03-git.html",
+      "titulo": "Git: status, commit e sincronização",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/git.ts",
+          "mods/ec-studio/hooks/repo.ts",
+          "mods/ec-studio/hooks/agent.ts",
+          "mods/ec-studio/hooks/pane/git.tsx",
+          "mods/ec-studio/hooks/pane/history.tsx",
+          "mods/ec-studio/hooks/pane/stash.tsx",
+          "mods/ec-studio/hooks/pane/tags.tsx"
+        ]
+      }
+    },
+    {
+      "num": "04",
+      "arquivo": "04-branches-worktrees.html",
+      "titulo": "Branches, merge e worktrees",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/pane/branches.tsx",
+          "mods/ec-studio/hooks/pane/conflicts.tsx",
+          "mods/ec-studio/hooks/pane/cleanup.tsx",
+          "mods/ec-studio/hooks/pane/clone.tsx",
+          "mods/ec-studio/hooks/pane/trees.tsx"
+        ]
+      }
+    },
+    {
+      "num": "05",
+      "arquivo": "05-specs.html",
+      "titulo": "Aba Specs (OpenSpec)",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/spec/*"
+        ],
+        "excluir": [
+          "mods/ec-studio/hooks/spec/skill-ext.ts"
+        ]
+      }
+    },
+    {
+      "num": "06",
+      "arquivo": "06-issues.html",
+      "titulo": "Issues do GitHub",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/issues/*"
+        ]
+      }
+    },
+    {
+      "num": "07",
+      "arquivo": "07-projeto-manual.html",
+      "titulo": "Aba Projeto e sub-aba Manual",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/hooks/project/*"
+        ]
+      }
+    },
+    {
+      "num": "08",
+      "arquivo": "08-skill-manual-tecnico.html",
+      "titulo": "Skill manual-tecnico",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/skills/manual-tecnico/*"
+        ]
+      }
+    },
+    {
+      "num": "09",
+      "arquivo": "09-skills-planejamento.html",
+      "titulo": "Skills de planejamento e agente goldfish",
+      "escopo": {
+        "app": [
+          "mods/ec-studio/skills/intent/*",
+          "mods/ec-studio/skills/review/*",
+          "mods/ec-studio/agents/*",
+          "mods/ec-studio/hooks/spec/skill-ext.ts"
+        ]
+      }
+    },
+    {
+      "num": "10",
+      "arquivo": "10-distribuicao.html",
+      "titulo": "Distribuição, release e scripts",
+      "escopo": {
+        "app": [
+          "scripts/*",
+          ".claude-plugin/*",
+          "mods/ec-studio/.claude-plugin/*",
+          "mods/ec-studio/hooks/hooks.json",
+          "mods/ec-studio/keybindings.example.json"
+        ]
+      }
+    },
+    {
+      "num": "11",
+      "arquivo": "11-video-lancamento.html",
+      "titulo": "Vídeo de lançamento",
+      "escopo": {
+        "app": [
+          "media/*"
+        ]
+      }
+    }
+  ]
+}

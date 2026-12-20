@@ -1,0 +1,41 @@
+{
+  "repositorios": {
+    "app": "."
+  },
+  "raizes_dominio": [
+    "mods/ec-studio/hooks/",
+    "mods/ec-studio/skills/",
+    "mods/ec-studio/agents/",
+    "scripts/",
+    "media/"
+  ],
+  "stack": "TypeScript/TSX (mod do Claude Code: hooks, painel e Workbench), Python 3.9+ (manual.py), Bash e Node (scripts de release e render do vídeo com Playwright), OpenSpec e gh",
+  "proibidos": [
+    "scripts/release.sh",
+    "scripts/update.sh",
+    "scripts/install-keybindings.sh",
+    "git push",
+    "gh issue create",
+    "gh issue close",
+    "gh repo delete",
+    "gh release create",
+    "claude plugin install",
+    "claude plugin uninstall",
+    "npm run capturar"
+  ],
+  "metricas": [
+    {
+      "glob": "mods/ec-studio/hooks/**/*.ts*",
+      "rotulo": "arquivos TS/TSX do mod"
+    },
+    {
+      "glob": "mods/ec-studio/tests/*.ts*",
+      "rotulo": "arquivos de teste"
+    },
+    {
+      "glob": "openspec/specs/*/spec.md",
+      "rotulo": "specs"
+    }
+  ],
+  "limiar": 3
+}
