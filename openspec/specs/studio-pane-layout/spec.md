@@ -21,11 +21,15 @@ O cabeçalho SHALL ocupar uma linha: `──`, `ec-studio` em `claude`, a versã
 - **THEN** a régua mostra `── ec-studio v<versão> ─── CODE ↻ [-]`
 
 ### Requirement: Linha das abas
-Abaixo da régua, a linha das abas SHALL mostrar `1 Arq  2 Dif  3 Git  4 Spc  5 Prj`. Com largura de 60 colunas ou mais, mostra os rótulos longos (`Arquivos`, `Diffs`, `Git`, `Specs`, `Projeto`). A aba ativa usa `inverseText` sobre `claude`. Na aba Specs, uma segunda linha mostra as sub-abas `Changes  Detalhe  Docs  Deps  Issues`, com a ativa destacada.
+Abaixo da régua, a linha das abas SHALL mostrar `1 Arq  2 Dif  3 Git  4 Spc  5 Prj  6 Tst`. Com largura de 60 colunas ou mais, mostra os rótulos longos (`Arquivos`, `Diffs`, `Git`, `Specs`, `Projeto`, `Testes`). A aba ativa usa `inverseText` sobre `claude`. Na aba Specs, uma segunda linha mostra as sub-abas `Changes  Detalhe  Docs  Deps  Issues`, e na aba Testes, `Execução  Cobertura  Lentos  Specs`, com a ativa destacada.
 
 #### Scenario: Doca estreita
 - **WHEN** o painel está na doca com 46 colunas
-- **THEN** a linha das abas mostra `1 Arq  2 Dif  3 Git  4 Spc  5 Prj`
+- **THEN** a linha das abas mostra `1 Arq  2 Dif  3 Git  4 Spc  5 Prj  6 Tst`
+
+#### Scenario: Sub-abas da aba Testes
+- **WHEN** a aba Testes está à mostra na sub-aba Cobertura
+- **THEN** a segunda linha mostra `Execução  Cobertura  Lentos  Specs`, com `Cobertura` destacada
 
 ### Requirement: Rodapé de teclas
 O rodapé SHALL ser uma régua `subtle` mais uma linha de teclas, presa ao fim do painel. Em NORMAL, mostra o atalho de entrar no CODE e os das abas. Em CODE, mostra só as teclas da aba e da sub-aba atuais, depois as comuns, e `0 ajuda` na ponta. As duas linhas do rodapé MUST mostrar só o rodapé em toda a largura do painel: quando a aba é mais alta que a janela e rola por baixo dele, nenhuma célula dessas linhas mostra texto da aba.
