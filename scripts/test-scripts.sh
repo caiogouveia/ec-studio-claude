@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Testa install-keybindings.sh e update.sh --migrate num HOME temporário,
 # com um `claude` falso no PATH (o estado dele fica em arquivos), e roda os
-# testes do manual.py da skill manual-tecnico. O scripts/release.sh roda este
-# antes de subir a versão.
+# testes do manual.py da skill manual-tecnico e do qualidade.py da skill
+# qualidade. O scripts/release.sh roda este antes de subir a versão.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -54,17 +54,17 @@ run "$root/scripts/update.sh" --migrate > "$work/out" 2>&1
 check "ec-studio instalado, antigos fora" '[ "$(cat "$work/state/plugins")" = "ec-studio@ec-studio" ]'
 check "só o marketplace ec-studio" '[ "$(cat "$work/state/markets")" = "ec-studio" ]'
 check "instalou antes de desinstalar" '[ "$(grep -n "plugin install" "$work/state/calls" | cut -d: -f1)" -lt "$(grep -n "plugin uninstall" "$work/state/calls" | head -1 | cut -d: -f1)" ]'
-check "atalhos 0 a 6 do ec-studio" '[ "$(jq -c "[.bindings[0].bindings | keys[] | select(test(\"ctrl\\\\+x [0-6]\"))] | length" "$kb")" = 7 ]'
-check "ctrl+x 7 e 8 podados" '[ "$(jq -r ".bindings[0].bindings[\"ctrl+x 7\"] // \"-\"" "$kb")$(jq -r ".bindings[0].bindings[\"ctrl+x 8\"] // \"-\"" "$kb")" = "--" ]'
+check "atalhos 0 a 7 do ec-studio" '[ "$(jq -c "[.bindings[0].bindings | keys[] | select(test(\"ctrl\\\\+x [0-7]\"))] | length" "$kb")" = 8 ]'
+check "ctrl+x 7 do ec-spec trocado pelo Workbench, 8 podado" '[ "$(jq -r ".bindings[0].bindings[\"ctrl+x 7\"] // \"-\"" "$kb")$(jq -r ".bindings[0].bindings[\"ctrl+x 8\"] // \"-\"" "$kb")" = "settings:periodWeek-" ]'
 check "ctrl+x 9 personalizado mantido, com aviso" '[ "$(jq -r ".bindings[0].bindings[\"ctrl+x 9\"]" "$kb")" = chat:stash ] && grep -q "ctrl+x 9 faz chat:stash" "$work/out"'
-check "dois .bak distintos" '[ "$(baks)" = 2 ]'
+check "um .bak" '[ "$(baks)" = 1 ]'
 
 echo "segunda execução"
 before=$(sha1sum "$kb")
 : > "$work/state/calls"
 run "$root/scripts/update.sh" --migrate > "$work/out" 2>&1
 check "nada instalado nem desinstalado" '! grep -qE "install|uninstall|add|remove" "$work/state/calls"'
-check "keybindings.json igual, sem .bak novo" '[ "$before" = "$(sha1sum "$kb")" ] && [ "$(baks)" = 2 ]'
+check "keybindings.json igual, sem .bak novo" '[ "$before" = "$(sha1sum "$kb")" ] && [ "$(baks)" = 1 ]'
 
 echo "falha na instalação"
 fresh
@@ -72,6 +72,55 @@ before=$(sha1sum "$kb")
 if run env FAKE_FAIL=install "$root/scripts/update.sh" --migrate > "$work/out" 2>&1; then no "saiu com erro"; else ok "saiu com erro"; fi
 check "antigos continuam instalados" 'grep -qx ec-ide@ec-ide "$work/state/plugins" && grep -qx ec-spec@ec-spec "$work/state/plugins"'
 check "keybindings.json intacto, sem .bak" '[ "$before" = "$(sha1sum "$kb")" ] && [ "$(baks)" = 0 ]'
+
+# ── install-keybindings.sh: os cenários de "Instalação dos atalhos" ──
+# A base tem os atalhos 0 a 5 do ec-studio; cada caso acrescenta o 6 e o 7.
+kbfile() {
+  rm -rf "$work/home"
+  mkdir -p "$work/home/.claude"
+  jq -c --argjson add "$1" '.bindings[0].bindings |= (with_entries(select(.key | test("ctrl\\+x [0-5]"))) + $add)' \
+    "$root/mods/ec-studio/keybindings.example.json" > "$kb"
+}
+keys67() { jq -r '.bindings[0].bindings | "\(.["ctrl+x 6"] // "-") \(.["ctrl+x 7"] // "-")"' "$kb"; }
+install() { run "$root/scripts/install-keybindings.sh" "$@" > "$work/out" 2>&1; }
+
+echo "tecla ocupada"
+kbfile '{"ctrl+x 6":"chat:stash"}'
+install
+check "ctrl+x 6 mantido, com aviso" '[ "$(keys67)" = "chat:stash settings:periodWeek" ] && grep -q "ctrl+x 6 já faz chat:stash; mantido" "$work/out"'
+
+echo "atalho antigo do Workbench"
+kbfile '{"ctrl+x 6":"settings:periodWeek"}'
+install
+check "6 na aba Testes, 7 no Workbench, com .bak" '[ "$(keys67)" = "settings:sortByTokens settings:periodWeek" ] && [ "$(baks)" = 1 ]'
+check "diz o que mudou" 'grep -q "ctrl+x 6 agora abre a aba Testes; o Workbench passou para ctrl+x 7" "$work/out"'
+
+echo "segunda execução"
+before=$(sha1sum "$kb")
+install
+check "nada muda, sem .bak novo" '[ "$before" = "$(sha1sum "$kb")" ] && [ "$(baks)" = 1 ] && grep -q "nada mudou" "$work/out"'
+
+echo "ctrl+x 7 do ec-spec"
+kbfile '{"ctrl+x 6":"settings:periodWeek","ctrl+x 7":"settings:sortByTokens"}'
+before=$(sha1sum "$kb")
+install
+check "6 e 7 intactos, sem .bak" '[ "$(keys67)" = "settings:periodWeek settings:sortByTokens" ] && [ "$before" = "$(sha1sum "$kb")" ] && [ "$(baks)" = 0 ]'
+check "avisa e sugere --prune, uma vez" '[ "$(grep -c "ctrl+x 7" "$work/out")" = 1 ] && grep -q "rode com --prune" "$work/out"'
+
+echo "ctrl+x 7 do ec-spec com --prune"
+install --prune --yes
+check "ec-spec fora, 6 na aba Testes, 7 no Workbench" '[ "$(keys67)" = "settings:sortByTokens settings:periodWeek" ] && [ "$(baks)" = 1 ]'
+
+echo "ctrl+x 7 ocupado por outra coisa"
+kbfile '{"ctrl+x 6":"settings:periodWeek","ctrl+x 7":"chat:stash"}'
+install --prune --yes
+check "6 e 7 intactos" '[ "$(keys67)" = "settings:periodWeek chat:stash" ] && [ "$(baks)" = 0 ]'
+check "a mensagem da spec" 'grep -q "ctrl+x 7 está ocupado: o Workbench continua em ctrl+x 6 e a aba Testes fica sem atalho do prompt; libere ctrl+x 7 e rode de novo" "$work/out"'
+
+echo "ec-spec depois da migração"
+kbfile '{"ctrl+x 6":"settings:sortByTokens","ctrl+x 7":"settings:sortByTokens"}'
+install
+check "7 intacto, avisa e sugere --prune" '[ "$(keys67)" = "settings:sortByTokens settings:sortByTokens" ] && grep -q "ctrl+x 7 já faz settings:sortByTokens; mantido.*--prune" "$work/out" && [ "$(baks)" = 0 ]'
 
 echo "manual.py (skill manual-tecnico)"
 manual_tests=$root/mods/ec-studio/skills/manual-tecnico/tests
@@ -82,6 +131,17 @@ elif python3 -m unittest discover -s "$manual_tests" -t "$manual_tests" > "$work
 else
   cat "$work/out"
   no "testes do manual.py"
+fi
+
+echo "qualidade.py (skill qualidade)"
+qualidade_tests=$root/mods/ec-studio/skills/qualidade/tests
+if ! command -v python3 > /dev/null; then
+  no "python3 ausente: os testes do qualidade.py não rodaram"
+elif python3 -m unittest discover -s "$qualidade_tests" -t "$qualidade_tests" > "$work/out" 2>&1; then
+  ok "$(grep -E '^Ran [0-9]+ tests' "$work/out")"
+else
+  cat "$work/out"
+  no "testes do qualidade.py"
 fi
 
 [ "$fails" -eq 0 ] && echo "✔ scripts ok" || { echo "✘ $fails falha(s)"; exit 1; }

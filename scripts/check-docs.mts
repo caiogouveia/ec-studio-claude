@@ -51,7 +51,8 @@ const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   'Aba Specs': [...TAB_KEYS.spec.map(one => `\`${one.key}\``), 'Changes', 'Detalhe', 'Docs', 'Deps', 'Issues', '`issues`', 'openspec doctor', 'openspec init', '90 000'],
   'Sub-aba Issues': [...TAB_KEYS.issues.map(one => `\`${one.key}\``), '`gh`', 'gh auth login', '`issues`', 'github.com', '60 segundos', '(arquivada)'],
   'Aba Projeto': ['/ec-projeto', 'project.json', '3 últimos commits', '20 segundos', 'Não consegui ler o projeto.', 'Resumo', 'Manual', ...TAB_KEYS.project.map(one => `\`${one.key}\``), '`r`', 'ec-studio:manual-tecnico', '`python3`', 'manual_tecnico/', 'DESATUALIZADO', '30 segundos', 'arquivo inválido no manifesto'],
-  'Workbench': ['`.`', '`q`', '`esc`', 'ctrl+x 6', '/ec-workbench', '100 colunas', 'sem tela cheia aqui'],
+  'Workbench': ['`.`', '`q`', '`esc`', 'ctrl+x 7', '/ec-workbench', '100 colunas', 'sem tela cheia aqui'],
+  'Aba Testes': [...TAB_KEYS.tests.map(one => `\`${one.key}\``), '`r`', 'Execução', 'Cobertura', 'Lentos', 'Specs', 'qualidade/', 'qualidade/config.json', '30 execuções', '10 minutos', 'xdebug', 'pytest-cov', 'ec-studio:qualidade', '`python3`', 'ctrl+x 6'],
   'Aba Git': [...TAB_KEYS.git.filter(one => !['e', 'y', '@'].includes(one.key)).map(one => `\`${one.key}\``), 'Stash', 'Branches', 'Merge e rebase', 'Conflitos', 'Worktrees'],
 }
 for (const [title, words] of Object.entries(SECTIONS)) {

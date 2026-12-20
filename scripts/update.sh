@@ -50,8 +50,7 @@ if $migrate; then
       claude plugin marketplace remove "$old"
     fi
   done
-  # 3. Os atalhos: primeiro os do ec-studio, depois a poda.
-  "$root/scripts/install-keybindings.sh"
+  # 3. Os atalhos: a poda, a migração do ctrl+x 6 e a junção, numa gravação.
   "$root/scripts/install-keybindings.sh" --prune --yes
   echo "✔ Migração feita. Troque as referências ec-spec:* por ec-studio:* nos seus prompts e configurações."
   echo "✔ Reinicie o Claude Code (ou rode /reload-plugins) para usar."

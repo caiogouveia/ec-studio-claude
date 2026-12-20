@@ -28,7 +28,9 @@ claude plugin install ec-studio@ec-studio
 
 No prompt de uma sessão, é o mesmo com `/plugin`. Escolha o escopo `user` para valer em todos os projetos.
 
-Os atalhos `ctrl+x 0` a `6` vêm do script, que os junta ao `~/.claude/keybindings.json` sem apagar os que já estão lá. Se uma tecla já faz outra coisa, o script avisa e mantém a sua. Antes de gravar, ele guarda uma cópia `keybindings.json.<data-hora>.bak`.
+Os atalhos `ctrl+x 0` a `7` vêm do script, que os junta ao `~/.claude/keybindings.json` sem apagar os que já estão lá. Se uma tecla já faz outra coisa, o script avisa e mantém a sua. Antes de gravar, ele guarda uma cópia `keybindings.json.<data-hora>.bak`; sem nada a mudar, não grava.
+
+Quem já usava o ec-studio tinha o Workbench em `ctrl+x 6`, que agora é da aba Testes. O script migra: com `ctrl+x 7` livre, liga `ctrl+x 6` à aba Testes e `ctrl+x 7` ao Workbench, e diz o que mudou. Se `ctrl+x 7` ainda for o atalho antigo do ec-spec, rode com `--prune`.
 
 ```
 scripts/install-keybindings.sh
@@ -44,7 +46,7 @@ O script segue esta ordem, conferindo o estado antes de cada passo. Rodar de nov
 
 1. Adiciona o marketplace `eusener/ec-studio-claude` e instala o `ec-studio@ec-studio`. Se falhar, ele para aqui, e os mods antigos e os atalhos ficam como estavam.
 2. Desinstala o `ec-ide@ec-ide` e o `ec-spec@ec-spec` e remove os dois marketplaces.
-3. Junta os atalhos do ec-studio e tira os que eram só dos mods antigos (`ctrl+x 7`, `8` e `9`), com `install-keybindings.sh --prune`. Os que o ec-studio herdou (`ctrl+x 0` a `6`) ficam. Um atalho antigo que você mudou para outra ação também fica, com aviso.
+3. Tira os atalhos que eram só dos mods antigos (o `ctrl+x 7`, `8` e `9` deles), migra o `ctrl+x 6` do Workbench e junta os do ec-studio (`ctrl+x 0` a `7`), numa gravação só, com `install-keybindings.sh --prune --yes`. Um atalho antigo que você mudou para outra ação fica, com aviso.
 
 Depois da migração, troque as referências `ec-spec:*` por `ec-studio:*` nos seus prompts, CLAUDE.md e configurações: as skills agora são `ec-studio:intent` e `ec-studio:review`, e o agente é `ec-studio:goldfish`.
 
