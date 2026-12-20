@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publica uma nova versão do ec-studio: valida, testa, confere a documentação,
-# sobe a versão, commita, cria a tag ec-studio-v<versão>, envia ao GitHub e
-# atualiza a cópia instalada nesta máquina.
+# sobe a versão, commita, cria a tag ec-studio-v<versão>, envia ao origin,
+# atualiza a cópia instalada nesta máquina e cria a página de release no
+# provedor do origin (scripts/forge-release.sh: GitHub, GitLab, Gitea/Forgejo).
 #
 #   scripts/release.sh [patch|minor|major] [-m "mensagem do commit"]
 #
@@ -19,7 +20,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     patch | minor | major) bump=$1 ;;
     -m) message=${2:?"-m pede a mensagem"}; shift ;;
-    -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Argumento desconhecido: $1" >&2; exit 1 ;;
   esac
   shift
@@ -67,13 +68,22 @@ git tag "$MOD-v$new"
 echo "› enviando $MOD $old → $new"
 git push -q origin main "$MOD-v$new"
 
+# A página de release vem por último e nunca derruba o script: a tag já está
+# no remoto, e repetir o release subiria a versão de novo (change git-providers, D7).
+release_page() {
+  echo "› criando a página de release"
+  scripts/forge-release.sh "$MOD-v$new" "$last_tag" || echo "⚠ a página de release falhou; a tag $MOD-v$new está publicada" >&2
+}
+
 if ! claude plugin marketplace list --json | jq -e --arg m "$MARKETPLACE" '.[] | select(.name == $m)' > /dev/null; then
   echo "✔ $MOD $new publicado. O marketplace $MARKETPLACE não está adicionado nesta máquina; para instalar:"
   echo "  claude plugin marketplace add eusener/ec-studio-claude"
   echo "  claude plugin install $MOD@$MARKETPLACE"
+  release_page
   exit 0
 fi
 echo "› atualizando a cópia instalada"
 claude plugin marketplace update "$MARKETPLACE" > /dev/null
 claude plugin update "$MOD@$MARKETPLACE"
 echo "✔ $MOD $new publicado. Reinicie o Claude Code (ou rode /reload-plugins) para usar."
+release_page

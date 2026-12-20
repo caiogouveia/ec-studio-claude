@@ -5,7 +5,7 @@
 // filter, r reads again, m or h back to the issues.
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
-import type { IssuesState, ManualIssuesState, ManualState, SpecProject, View } from '../../types'
+import type { Forge, IssuesState, ManualIssuesState, ManualState, SpecProject, View } from '../../types'
 import { ICON } from '../icons.js'
 import type { PaneCtx } from '../pane/context.js'
 import { filterOf } from '../pane/filter.js'
@@ -14,7 +14,8 @@ import { patch, readView } from '../repo.js'
 import { TONE } from '../ui-kit.js'
 import { confirmed } from '../confirm.js'
 import { createProblemIssue, draftActions, draftBoxOf, draftKey, linksBlockOf } from './draft.js'
-import { MAX_ISSUE_BODY_CHARS, isLimitText, splitIssueText } from './gh.js'
+import { CLI_OF, MAX_ISSUE_BODY_CHARS, NAME_OF, isLimitText, splitIssueText } from '../forge/common.js'
+import { forgeOf } from '../forge/index.js'
 import type { DraftScope } from './draft.js'
 import { MARK_ROOM, manualProblemsAvailable, matchesProblem, problemDraft, problemsOf } from './manual-problems.js'
 import type { ManualProblemRow } from './manual-problems.js'
@@ -98,14 +99,14 @@ export const bulkLabel = (count: number, isFiltered: boolean): string =>
 
 /** Between one problem of a batch and the next (change manual-problems-bulk-pacing, D4). */
 export const BULK_GAP_MS = 2000
-/** The wait after GitHub limits what is made, and how many times a problem is tried again. */
+/** The wait after the provider limits what is made, and how many times a problem is tried again. */
 export const LIMIT_WAIT_MS = 60_000
 export const LIMIT_RETRIES = 3
 
 /** The batch going on: one problem per timer (design D1), so no wait counts in a hook's budget. */
 type Batch = {
   rows: ManualProblemRow[]
-  repo: string
+  forge: Forge
   cwd: string
   /** The problem at hand, from 0. */
   index: number
@@ -119,7 +120,7 @@ type Batch = {
 // One batch at a time; undefined when none.
 let batch: Batch | undefined
 
-const limitedLine = (k: number, n: number, r: number) => `o GitHub limitou a criação: tento ${k} de ${n} de novo em ${LIMIT_WAIT_MS / 1000} s (repetição ${r} de ${LIMIT_RETRIES})`
+const limitedLine = (provider: string, k: number, n: number, r: number) => `o ${provider} limitou a criação: tento ${k} de ${n} de novo em ${LIMIT_WAIT_MS / 1000} s (repetição ${r} de ${LIMIT_RETRIES})`
 
 /**
  * i, twice: the issues of the problems the filter shows that have none, one
@@ -131,7 +132,7 @@ export async function createVisible($: Engine, ctx: PaneCtx, count: number): Pro
   if (batch !== undefined || !(await confirmed($, ctx.chosen, `manual-bulk:${count}`))) {
     return
   }
-  const now: Batch = { rows: [], repo: '', cwd: '', index: 0, made: 0, retries: 0, isReadDue: false }
+  const now: Batch = { rows: [], forge: forgeOf({ repo: '' }), cwd: '', index: 0, made: 0, retries: 0, isReadDue: false }
 
   batch = now
   try {
@@ -155,7 +156,7 @@ export async function createVisible($: Engine, ctx: PaneCtx, count: number): Pro
       return
     }
     now.rows = problemsOf(manual.result.data).filter(row => matchesProblem(row, view.filter) && links.byId[row.id] === undefined)
-    now.repo = state.repo
+    now.forge = forgeOf(state)
     now.cwd = ctx.state.root || (await $.session.cwd())
     if (now.rows.length === 0) {
       await finish($, now)
@@ -222,7 +223,7 @@ async function step($: Engine, of: Batch): Promise<void> {
 
     return
   }
-  const made = await createProblemIssue($, of.cwd, of.repo, row.id, row.urgencia, title, body)
+  const made = await createProblemIssue($, of.cwd, of.forge, row.id, row.urgencia, title, body)
 
   if (batch !== of) {
     // Another batch took over meanwhile: the line is no longer this one's.
@@ -234,7 +235,7 @@ async function step($: Engine, of: Batch): Promise<void> {
     return
   }
   if (!made.isLimited) {
-    $.ui.toast(`${ICON.warn} parou em ${at}: gh: ${made.error}`)
+    $.ui.toast(`${ICON.warn} parou em ${at}: ${CLI_OF[of.forge.kind]}: ${made.error}`)
     await finish($, of)
 
     return
@@ -259,18 +260,18 @@ async function done($: Engine, of: Batch): Promise<void> {
   later($, of, BULK_GAP_MS)
 }
 
-/** GitHub limited the problem at hand: wait and try again, or stop after the last try. */
+/** The provider limited the problem at hand: wait and try again, or stop after the last try. */
 async function limited($: Engine, of: Batch): Promise<void> {
   const total = of.rows.length
 
   if (of.retries >= LIMIT_RETRIES) {
-    $.ui.toast(`${ICON.warn} parou em ${of.index + 1} de ${total}: o GitHub limitou a criação; i de novo em alguns minutos continua de onde parou`)
+    $.ui.toast(`${ICON.warn} parou em ${of.index + 1} de ${total}: o ${NAME_OF[of.forge.kind]} limitou a criação; i de novo em alguns minutos continua de onde parou`)
     await finish($, of)
 
     return
   }
   of.retries++
-  await setManualProgress($, limitedLine(of.index + 1, total, of.retries))
+  await setManualProgress($, limitedLine(NAME_OF[of.forge.kind], of.index + 1, total, of.retries))
   later($, of, LIMIT_WAIT_MS)
 }
 

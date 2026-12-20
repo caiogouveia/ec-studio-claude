@@ -6,7 +6,7 @@ import type { EngineInterface, RenderChildren } from 'claude-code'
 import type { Task } from '../../types'
 import { ICON } from '../icons.js'
 import { draftBoxOf, draftKey, todoLineOf } from '../issues/draft.js'
-import { openInBrowser } from '../issues/gh.js'
+import { forgeOf, openInBrowser } from '../forge/index.js'
 import { patch } from '../repo.js'
 import type { PaneCtx } from '../pane/context.js'
 import { ensureManual } from '../project/manual.js'
@@ -137,7 +137,8 @@ export function detailOf($: Engine, ctx: PaneCtx, view: SpecView): RenderChildre
                 await patch($, { subtab: 'issues', issuesView: 'issues', cursor: `issue:${number}`, armed: '', filter: '', isFiltering: false })
                 void ensureManual($)
               } else if (state === 'closed' && view.issues.repo !== '') {
-                await openInBrowser($, view.spec.root, view.issues.repo, number)
+                // Not waited on: the CLI may wait on the browser it starts.
+                void openInBrowser($, view.spec.root, forgeOf(view.issues), number)
               }
             })}
           >

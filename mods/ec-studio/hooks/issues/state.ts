@@ -1,16 +1,19 @@
-// issues/state.ts: what the Issues sub-tab shows of GitHub (the `issues`
-// atom), when it is read (D5: first open, r, after a write, every 60 s only
+// issues/state.ts: what the Issues sub-tab shows of the repository's
+// provider (the `issues` atom; change git-providers), when it is read (D5: first open, r, after a write, every 60 s only
 // while the sub-tab shows; one read at a time, the old list on show
 // meanwhile), and the notice of issues ready to close (D8). The atoms are
 // read and written only here.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Issue, IssuesState, LinkedIssue, ManualIssuesState, SpecProject } from '../../types'
+import type { ForgeKind, Issue, IssuesState, LinkedIssue, ManualIssuesState, SpecProject } from '../../types'
+import { CLI_OF, MAX_LINKED_READS } from '../forge/common.js'
+import { findForge, forgetLogins, projectOf, setChoice } from '../forge/detect.js'
+import { hasCli } from '../forge/github.js'
+import { forgeOf, listIssues, listManualIssues, viewIssue, viewRepo } from '../forge/index.js'
 import { PANE } from '../mode.js'
 import { readView } from '../repo.js'
 import { readSpec } from '../spec/state.js'
-import { MAX_LINKED_READS, hasGh, listIssues, listManualIssues, viewIssue, viewRepo } from './gh.js'
 
 type Engine = EngineInterface
 
@@ -18,6 +21,11 @@ type Engine = EngineInterface
 export const ISSUES_REFRESH_MS = 60_000
 
 export const EMPTY_ISSUES: IssuesState = {
+  forge: null,
+  remotes: [],
+  goneRemote: '',
+  askHost: '',
+  ask: '',
   isRead: false,
   isLoading: false,
   failure: '',
@@ -30,7 +38,7 @@ export const EMPTY_ISSUES: IssuesState = {
   closeErrors: {},
 }
 
-const issues = atom({ plugin: 'ec-studio', key: 'issues' } as const, EMPTY_ISSUES, { shape: 'issues-2' })
+const issues = atom({ plugin: 'ec-studio', key: 'issues' } as const, EMPTY_ISSUES, { shape: 'issues-3' })
 const notice = atom({ plugin: 'ec-studio', key: 'notice' } as const, [] as number[], { shape: 'notice-1' })
 
 export function readIssues($: Engine): Promise<IssuesState> {
@@ -43,7 +51,7 @@ export async function clearNotice($: Engine): Promise<void> {
   await update($, notice, () => [])
 }
 
-/** Takes issues out of the notice: closed by the panel, or no longer open on GitHub. */
+/** Takes issues out of the notice: closed by the panel, or no longer open at the provider. */
 export async function dropFromNotice($: Engine, gone: (number: number) => boolean): Promise<void> {
   const shown = await read($, notice)
 
@@ -93,32 +101,80 @@ export const canClose = (issue: Pick<Issue, 'updatedAt'>, link: IssueLink): bool
   return latest !== '' && issue.updatedAt.slice(0, 10) <= latest
 }
 
-let isGhChecked = false
+// The CLIs found this session; `r` asks again.
+const cliChecked = new Set<string>()
 let reading: Promise<void> | undefined
 
 async function readOnce($: Engine, isCheckAsked: boolean): Promise<void> {
   const cwd = await $.session.cwd()
 
-  if (isCheckAsked || !isGhChecked) {
-    if (!(await hasGh($, cwd))) {
-      await update($, issues, (now): IssuesState => ({ ...now, isRead: true, isLoading: false, failure: 'no-gh', error: '' }))
-
-      return
-    }
-    isGhChecked = true
+  if (isCheckAsked) {
+    cliChecked.clear()
+    forgetLogins()
   }
-  const repo = await viewRepo($, cwd)
+  const found = await findForge($, cwd)
+  const around = { remotes: found.remotes, goneRemote: found.goneRemote }
 
-  if (repo.failure !== '') {
-    await update($, issues, (now): IssuesState => ({ ...now, ...repo, isRead: true, isLoading: false, issues: repo.failure === 'failed' ? now.issues : [] }))
+  if (found.kind === 'no-repo') {
+    await update($, issues, (now): IssuesState => ({ ...now, ...around, forge: null, isRead: true, isLoading: false, failure: 'no-repo', error: found.error, repo: '', issues: [] }))
 
     return
   }
-  const listed = await listIssues($, cwd, repo.repo)
+  if (found.kind === 'unknown-host') {
+    // Nothing is asked of any provider until the person answers (Tipo de um host desconhecido).
+    await update($, issues, (now): IssuesState => ({
+      ...now,
+      ...around,
+      forge: null,
+      isRead: true,
+      isLoading: false,
+      failure: 'unknown-host',
+      error: found.host,
+      repo: '',
+      issues: [],
+      askHost: found.host,
+      ask: 'type',
+    }))
+
+    return
+  }
+  const forge = found.forge
+  const cli = CLI_OF[forge.kind]
+
+  if (!cliChecked.has(cli)) {
+    if (!(await hasCli($, cwd, cli))) {
+      await update($, issues, (now): IssuesState => ({ ...now, ...around, forge, isRead: true, isLoading: false, failure: 'no-cli', error: '' }))
+
+      return
+    }
+    cliChecked.add(cli)
+  }
+  if (forge.kind === 'gitea' && forge.login === '') {
+    await update($, issues, (now): IssuesState => ({ ...now, ...around, forge, isRead: true, isLoading: false, failure: 'no-login', error: '', repo: '', issues: [] }))
+
+    return
+  }
+  const repo = await viewRepo($, cwd, forge)
+
+  if (repo.failure !== '') {
+    await update($, issues, (now): IssuesState => ({
+      ...now,
+      ...around,
+      ...repo,
+      forge,
+      isRead: true,
+      isLoading: false,
+      issues: repo.failure === 'failed' && now.forge?.host === forge.host ? now.issues : [],
+    }))
+
+    return
+  }
+  const read = { ...forge, repo: repo.repo }
+  const listed = await listIssues($, cwd, read)
 
   if (typeof listed === 'string') {
     // A network or API failure keeps the list there was.
-    await update($, issues, (now): IssuesState => ({ ...now, isRead: true, isLoading: false, failure: 'failed', error: listed, repo: repo.repo, repoUrl: repo.repoUrl }))
+    await update($, issues, (now): IssuesState => ({ ...now, ...around, forge: read, isRead: true, isLoading: false, failure: 'failed', error: listed, repo: repo.repo, repoUrl: repo.repoUrl }))
 
     return
   }
@@ -126,11 +182,13 @@ async function readOnce($: Engine, isCheckAsked: boolean): Promise<void> {
   const outside = linkedNumbers(await readSpec($)).filter(number => !listedNumbers.has(number)).slice(0, MAX_LINKED_READS)
   const linked: Record<string, LinkedIssue> = {}
 
-  for (const one of await Promise.all(outside.map(number => viewIssue($, cwd, repo.repo, number)))) {
+  for (const one of await Promise.all(outside.map(number => viewIssue($, cwd, read, number)))) {
     linked[String(one.number)] = one
   }
   await update($, issues, (now): IssuesState => ({
     ...now,
+    ...around,
+    forge: read,
     isRead: true,
     isLoading: false,
     failure: '',
@@ -148,7 +206,52 @@ async function readOnce($: Engine, isCheckAsked: boolean): Promise<void> {
   await dropFromNotice($, number => (listed.hasMore ? linked[String(number)]?.state === 'closed' : !listedNumbers.has(number)))
 }
 
-/** Reads the issues; a read under way is waited on, never doubled. `r` asks gh again whether it is there. */
+// ── The questions: the host's type (`p`) and the remote (`t`) ───────────────
+
+/** The two kinds a host of its own can be, in the question's order. */
+export const HOST_KINDS: readonly ('gitlab' | 'gitea')[] = ['gitlab', 'gitea']
+
+/** Opens a question: the type of the remote's host (not github.com nor gitlab.com), or the remote. */
+export async function openAsk($: Engine, ask: 'type' | 'remote'): Promise<void> {
+  await update($, issues, (now): IssuesState => {
+    const host = now.askHost || now.forge?.host || ''
+
+    return ask === 'type' && (host === '' || host === 'github.com' || host === 'gitlab.com') ? now : { ...now, ask, askHost: host }
+  })
+}
+
+/** Closes the question, unless it is the one the sub-tab cannot go on without. */
+export async function closeAsk($: Engine): Promise<void> {
+  await update($, issues, (now): IssuesState => (now.ask === '' || now.failure === 'unknown-host' ? now : { ...now, ask: '' }))
+}
+
+/** `l` or a click on a line of the question: keeps the answer for the project and reads again. */
+export async function answerAsk($: Engine, at: number): Promise<void> {
+  const now = await read($, issues)
+  const project = await projectOf($, await $.session.cwd())
+
+  if (now.ask === 'type') {
+    const kind: ForgeKind | undefined = HOST_KINDS[at]
+
+    if (kind === undefined || now.askHost === '') {
+      return
+    }
+    await setChoice($, project, choice => ({ ...choice, hosts: { ...choice.hosts, [now.askHost]: kind as 'gitlab' | 'gitea' } }))
+  } else if (now.ask === 'remote') {
+    const remote = now.remotes[at]
+
+    if (remote === undefined) {
+      return
+    }
+    await setChoice($, project, choice => ({ ...choice, remote }))
+  } else {
+    return
+  }
+  await update($, issues, (state): IssuesState => ({ ...state, ask: '', askHost: '', issues: [], linked: {}, hasMore: false }))
+  await refreshIssues($, true)
+}
+
+/** Reads the issues; a read under way is waited on, never doubled. `r` asks again whether the CLI is there, and its logins. */
 export function refreshIssues($: Engine, isCheckAsked = false): Promise<void> {
   if (reading !== undefined) {
     return reading
@@ -217,20 +320,26 @@ export async function noteArchived($: Engine, spec: SpecProject): Promise<void> 
     return
   }
   const known = await read($, issues)
-  let repo = known.repo
   const cwd = await $.session.cwd()
+  let forge = known.repo === '' ? undefined : forgeOf(known)
 
-  if (repo === '') {
-    const viewed = await viewRepo($, cwd)
+  if (forge === undefined) {
+    const found = await findForge($, cwd)
+
+    if (found.kind !== 'forge') {
+      return
+    }
+    const viewed = await viewRepo($, cwd, found.forge)
 
     if (viewed.failure !== '') {
       return
     }
-    repo = viewed.repo
+    forge = { ...found.forge, repo: viewed.repo }
   }
+  const from = forge
   const states = await Promise.all(
     fresh.slice(0, MAX_LINKED_READS).map(async number =>
-      known.issues.some(issue => issue.number === number) ? number : (await viewIssue($, cwd, repo, number)).state === 'open' ? number : 0,
+      known.issues.some(issue => issue.number === number) ? number : (await viewIssue($, cwd, from, number)).state === 'open' ? number : 0,
     ),
   )
   const open = states.filter(number => number > 0)
@@ -289,7 +398,8 @@ export function refreshManualIssues($: Engine): Promise<void> {
     try {
       await update($, manualIssues, (now): ManualIssuesState => ({ ...now, isLoading: true }))
       const known = await read($, issues)
-      const repo = known.repo
+      // The key of the links: the repository, with the host off GitHub (two hosts can share a name).
+      const repo = known.repo === '' || (known.forge?.kind ?? 'github') === 'github' ? known.repo : `${known.forge?.host}/${known.repo}`
 
       if (repo === '') {
         await update($, manualIssues, (now): ManualIssuesState => ({ ...now, isRead: true, isLoading: false, error: 'as issues ainda não foram lidas: tecle r' }))
@@ -297,7 +407,7 @@ export function refreshManualIssues($: Engine): Promise<void> {
         return
       }
       const cwd = await $.session.cwd()
-      const listed = await listManualIssues($, cwd, repo)
+      const listed = await listManualIssues($, cwd, forgeOf(known))
 
       await update($, manualIssues, (now): ManualIssuesState =>
         'error' in listed

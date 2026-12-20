@@ -1,11 +1,13 @@
 // issues/pane.tsx: the Issues sub-tab of the Specs tab: the open issues of
-// the project's GitHub repository, each with its labels and the changes that
+// the project's repository at its provider (GitHub, GitLab, Gitea or Forgejo,
+// change git-providers), each with its labels and the changes that
 // cite it, and the keys on the issue under the cursor: e reads it (body and
 // comments) in the editor, n a change from it (into the prompt, never sent),
 // o browser, c comment (field, then c again publishes), x close (an issue of
 // archived changes, twice), f filter; l presses the row, which goes to the
 // linked active change; a a new issue (draft.tsx). The same actions stand as
-// buttons under that issue.
+// buttons under that issue. p asks the type of a host of its own again, t
+// chooses the remote of the issues; both questions are rows of the sub-tab.
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { Issue, IssuesState, SpecProject } from '../../types'
@@ -19,12 +21,13 @@ import { filterOf } from '../pane/filter.js'
 import { firstLine } from '../paths.js'
 import { patch } from '../repo.js'
 import { TONE, modeDir } from '../ui-kit.js'
-import { MAX_ISSUES, closeIssue, inUrgencyOrder, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
+import { MAX_ISSUES, NAME_OF, failureHintOf, failureTitleOf, inUrgencyOrder, issueAsk } from '../forge/common.js'
+import { cliOf, closeIssue, commentIssue, forgeOf, issueBody, openInBrowser, providerOf, readIssue } from '../forge/index.js'
 import { NO_URGENCY, URGENCIES, urgencyOf } from './manual-problems.js'
 import { REPO, draftActions, draftBoxOf, draftKey } from './draft.js'
 import { SEV_COLOR, problemsButtonOf, problemsTab } from './problems.js'
 import type { ManualData } from './problems.js'
-import { canClose, dropFromNotice, linkOf, refreshIssues, setCloseError } from './state.js'
+import { HOST_KINDS, answerAsk, canClose, closeAsk, dropFromNotice, linkOf, openAsk, refreshIssues, setCloseError } from './state.js'
 import type { IssueLink } from './state.js'
 
 type Engine = EngineInterface
@@ -88,18 +91,69 @@ function failureOf(ctx: PaneCtx, state: IssuesState): RenderChildren {
   )
 
   const title = failureTitleOf(state)
+  const hint = failureHintOf(state)
+  // A host of its own that fails may have the wrong type (Escolha errada).
+  const isOwnHost = state.forge !== null && state.forge.host !== 'github.com' && state.forge.host !== 'gitlab.com'
 
-  return state.failure === 'no-gh'
-    ? said(title, 'instale o GitHub CLI (https://cli.github.com) e tecle r')
-    : state.failure === 'no-login'
-      ? said(title, 'rode `gh auth login` e tecle r')
-      : state.failure === 'no-repo'
-        ? said(title, state.error === '' ? 'esta pasta não tem remoto no GitHub' : `remoto: ${state.error}`)
-        : state.failure === 'disabled'
-          ? said(title, 'ative as issues nas configurações do repositório', TONE.warn)
-          : state.failure === 'failed'
-            ? said(title, 'r tentar de novo')
-            : undefined
+  return state.failure === 'disabled'
+    ? said(title, 'ative as issues nas configurações do repositório', TONE.warn)
+    : state.failure === 'failed'
+      ? said(`${cliOf(state)}: ${title}`, isOwnHost ? 'r tentar de novo · p trocar o tipo do host' : 'r tentar de novo')
+      : state.failure === 'unknown-host'
+        ? said(title, hint, TONE.warn)
+        : state.failure === ''
+          ? undefined
+          : said(title, hint)
+}
+
+/** The top line: the provider, the repository and, off the public hosts, the host (and tea's login). */
+export const headOf = (state: IssuesState): string => {
+  if (state.forge === null) {
+    return state.repo || 'Issues'
+  }
+  const forge = forgeOf(state)
+  const name = NAME_OF[forge.kind]
+  const host = forge.host === 'github.com' || forge.host === 'gitlab.com' ? '' : ` em ${forge.host}`
+  const login = forge.kind === 'gitea' && forge.login !== '' ? ` · login ${forge.login}` : ''
+
+  return `${name} · ${state.repo || forge.repo || '?'}${host}${login}`
+}
+
+/** The question of the host's type, or of the remote: one row per answer, j/k and l or a click. */
+function askOf($: Engine, ctx: PaneCtx, state: IssuesState): RenderChildren {
+  const { Box, Text, Button } = ctx.ui
+  const { act, sel } = ctx
+
+  if (state.ask === '') {
+    return undefined
+  }
+  const isType = state.ask === 'type'
+  const lines = isType ? HOST_KINDS.map(kind => (kind === 'gitea' ? 'Gitea / Forgejo (tea)' : 'GitLab (glab)')) : state.remotes
+  const now = isType ? HOST_KINDS.indexOf(state.forge?.kind as 'gitlab') : state.remotes.indexOf(state.forge?.remote ?? '')
+
+  return (
+    <Box key="issues-ask" flexDirection="column" marginTop={1}>
+      <Text color={TONE.warn} bold wrap="wrap">
+        {isType ? `Qual é o tipo de ${state.askHost}?` : 'De qual remoto vêm as issues?'}
+      </Text>
+      {lines.map((line, at) => {
+        const key = `iask:${state.ask}:${at}`
+
+        return (
+          <Button key={key} plain onPress={act(key, () => answerAsk($, at))}>
+            {sel(key)}
+            <Text color={at === now ? TONE.ok : TONE.fg}>
+              {line}
+              {at === now ? ' (atual)' : ''}
+            </Text>
+          </Button>
+        )
+      })}
+      <Text color={TONE.dim} wrap="wrap">
+        {isType ? 'l escolhe · a resposta fica guardada neste projeto' : 'l escolhe · a escolha fica guardada neste projeto'}
+      </Text>
+    </Box>
+  )
 }
 
 export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChildren {
@@ -140,12 +194,16 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
   }
   const where = async (): Promise<string> => cwd || (await $.session.cwd())
 
+  // The CLI may wait on the browser it starts (tea's xdg-open while Chrome
+  // opens took over 10 s): the key does not wait for it, a failure is told later.
   const open = async () => {
-    const ran = await openInBrowser($, await where(), state.repo, current?.number)
+    const cwd = await where()
 
-    if (ran.exitCode !== 0) {
-      $.ui.toast(`${ICON.warn} gh: ${firstLine(ran.stderr || ran.stdout) || `saiu com ${ran.exitCode}`}`)
-    }
+    void openInBrowser($, cwd, forgeOf(state), current?.number).then(ran => {
+      if (ran.exitCode !== 0) {
+        $.ui.toast(`${ICON.warn} ${cliOf(state)}: ${firstLine(ran.stderr || ran.stdout) || `saiu com ${ran.exitCode}`}`)
+      }
+    })
   }
   const newChange = async (issue: Issue) => {
     const link = linkOf(spec, issue.number)
@@ -155,9 +213,9 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
       return
     }
     await patch($, { armed: '' })
-    const body = await issueBody($, await where(), state.repo, issue.number)
+    const body = await issueBody($, await where(), forgeOf(state), issue.number)
 
-    if (await toPrompt($, issueAsk(issue, body), 'replace')) {
+    if (await toPrompt($, issueAsk(issue, body, providerOf(state)), 'replace')) {
       $.ui.toast(`${ICON.bolt} pedido da #${issue.number} no prompt: revise e envie`)
     }
   }
@@ -176,7 +234,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
     isPosting = true
 
     try {
-      const ran = await commentIssue($, await where(), state.repo, issue.number, chosen.issueComment)
+      const ran = await commentIssue($, await where(), forgeOf(state), issue.number, chosen.issueComment)
 
       if (ran.exitCode === 0) {
         await patch($, { armed: '', issueComment: '', issueCommentFor: 0 })
@@ -184,7 +242,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
         await refreshIssues($)
       } else {
         await patch($, { armed: '' })
-        $.ui.toast(`${ICON.warn} gh: ${firstLine(ran.stderr || ran.stdout) || `saiu com ${ran.exitCode}`}`)
+        $.ui.toast(`${ICON.warn} ${cliOf(state)}: ${firstLine(ran.stderr || ran.stdout) || `saiu com ${ran.exitCode}`}`)
       }
     } finally {
       isPosting = false
@@ -205,7 +263,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
       return
     }
     const change = [...link.archived].sort((a, b) => a.date.localeCompare(b.date)).pop()?.name ?? ''
-    const closed = await closeIssue($, await where(), state.repo, issue.number, change)
+    const closed = await closeIssue($, await where(), forgeOf(state), issue.number, change)
 
     if (closed.kind === 'failed') {
       await setCloseError($, issue.number, closed.error)
@@ -227,10 +285,10 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
 
     try {
       $.ui.toast(`${ICON.spin} lendo #${issue.number}…`)
-      const got = await readIssue($, await where(), state.repo, issue.number)
+      const got = await readIssue($, await where(), forgeOf(state), issue.number)
 
       if ('error' in got) {
-        $.ui.toast(`${ICON.warn} gh: ${got.error}`)
+        $.ui.toast(`${ICON.warn} ${cliOf(state)}: ${got.error}`)
 
         return
       }
@@ -301,17 +359,36 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
   if (isListUsable && state.issues.length > 0) {
     tabKey('filter', 'f', 'filtro', filter.openFilter)
   }
+  const isOwnHost = (state.forge !== null && state.forge.host !== 'github.com' && state.forge.host !== 'gitlab.com') || state.failure === 'unknown-host'
+
+  if (isOwnHost) {
+    tabKey('kind', 'p', state.ask === 'type' && state.failure !== 'unknown-host' ? 'fechar a pergunta' : 'tipo do host', () => (state.ask === 'type' ? closeAsk($) : openAsk($, 'type')))
+  }
+  if (state.remotes.length > 1) {
+    tabKey('remote', 't', state.ask === 'remote' ? 'fechar a pergunta' : 'remoto das issues', () => (state.ask === 'remote' ? closeAsk($) : openAsk($, 'remote')))
+  }
   draftKey($, ctx, { issues: state, spec })
   const draft = draftActions($, ctx, { issues: state, spec })
 
   return (
     <Box flexDirection="column">
       <Text color={TONE.link} bold wrap="truncate-end">
-        {ICON.issue} {state.repo || 'GitHub'}
+        {ICON.issue} {headOf(state)}
         {state.isLoading ? <Text color={TONE.warn}> {ICON.spin}</Text> : ''}
       </Text>
+      {state.remotes.length > 1 && state.forge !== null && (
+        <Text key="issues-remote" color={TONE.dim} wrap="truncate-end">
+          remoto {state.forge.remote} · t trocar
+        </Text>
+      )}
+      {state.goneRemote !== '' && (
+        <Text key="issues-gone" color={TONE.warn} wrap="wrap">
+          {ICON.warn} o remoto {state.goneRemote} não existe mais: usando {state.forge?.remote ?? 'o origin'}
+        </Text>
+      )}
       {!state.isRead && state.isLoading && empty('lendo as issues…')}
       {failure}
+      {askOf($, ctx, state)}
       {isListUsable && filter.line}
       {state.isRead && state.failure === '' && state.issues.length === 0 && empty(`Nenhuma issue aberta no ${state.repo}.`, 'o', 'abrir no navegador')}
       {isListUsable && state.issues.length > 0 && visible.length === 0 && empty(`nada com «${chosen.filter.trim()}»`)}

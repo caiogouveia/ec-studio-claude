@@ -209,7 +209,18 @@ export type Activity = { change: string; what: string; at: number }
 /** The planning file open in the Docs sub-tab, as last read from disk. */
 export type Doc = { change: string; file: string; text: string; hash: string }
 
-// ── The Issues sub-tab (GitHub, through gh) ─────────────────────────────────
+// ── The Issues sub-tab (the repository's provider, through its CLI) ─────────
+
+/** The provider of the issues (change git-providers): Forgejo counts as Gitea. */
+export type ForgeKind = 'github' | 'gitlab' | 'gitea'
+
+/**
+ * The provider the issues come from and how its CLI is pointed at it: `repo`
+ * is `<owner>/<repo>` (`<group>/<subgroup>/<project>` on GitLab); `login` is
+ * the `tea` login whose host is the remote's ('' elsewhere).
+ */
+/** `scheme`: the web's, as the remote's URL says it (absent in a state stored before it: https). */
+export type Forge = { kind: ForgeKind; host: string; remote: string; repo: string; login: string; scheme?: 'http' | 'https' }
 
 /** An open issue, as `gh issue list` gives it. */
 export type Issue = { number: number; title: string; labels: string[]; updatedAt: string; url: string }
@@ -218,10 +229,20 @@ export type Issue = { number: number; title: string; labels: string[]; updatedAt
 export type LinkedIssue = { number: number; title: string; state: 'open' | 'closed' | 'missing'; url: string }
 
 /** Why the issues could not be read, or '' when they were (spec github-issues). */
-export type IssuesFailure = '' | 'no-gh' | 'no-login' | 'no-repo' | 'disabled' | 'failed'
+export type IssuesFailure = '' | 'no-cli' | 'no-login' | 'no-repo' | 'unknown-host' | 'disabled' | 'failed'
 
-/** What gh said at the last read of the issues. */
+/** What the provider's CLI said at the last read of the issues. */
 export type IssuesState = {
+  /** The provider of the last read; null before one, or with no remote. */
+  forge: Forge | null
+  /** The repository's remotes, for `m`. */
+  remotes: string[]
+  /** The remote chosen earlier that no longer exists ('' for none). */
+  goneRemote: string
+  /** The host whose type is asked (`unknown-host`, or `p`); '' for none. */
+  askHost: string
+  /** What the sub-tab asks now: the host's type, a remote, or nothing. */
+  ask: '' | 'type' | 'remote'
   /** Read at least once this session. */
   isRead: boolean
   /** A read runs now: the list on show is the one before it. */
@@ -229,7 +250,7 @@ export type IssuesState = {
   failure: IssuesFailure
   /** The first line of what failed (`failed`), or the remote's URL (`no-repo`). */
   error: string
-  /** `<owner>/<repo>` as gh resolves it (set-default, else origin). */
+  /** `<owner>/<repo>` as the provider resolves it (on GitHub, set-default, else the remote). */
   repo: string
   repoUrl: string
   /** Open issues, the most recently updated first, 100 at most. */

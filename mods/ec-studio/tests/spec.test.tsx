@@ -8,6 +8,9 @@ import { EMPTY_ISSUES } from '../hooks/issues/state.js'
 import { MARK_ROOM, NO_URGENCY, fnv64, urgencyOf, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
 import type { ManualProblemRow } from '../hooks/issues/manual-problems.js'
 import { withoutLiteral } from './world.js'
+import { FIXTURES, HOSTS_TSV } from './fixtures/forge/fixtures.js'
+import { kindOf, whereOf } from '../hooks/forge/detect.js'
+import type { Run } from './fixtures/forge/fixtures.js'
 import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
 
 // The Specs tab (group 6 of port-ec-studio-claude-code): sub-tabs, the
@@ -48,6 +51,8 @@ type World = {
   branches: string[]
   /** Answers a command line ahead of the defaults: [stdout, exit]. */
   answer?: (line: string) => readonly [string, number] | undefined
+  /** Answers an argv ahead of everything, stdout and stderr apart (change git-providers); throws for a CLI not there. */
+  answerRan?: (argv: readonly string[]) => { exitCode: number; stdout: string; stderr: string } | undefined
   validate: string
   ran: string[][]
   /** The argv as the pane ran them, --literal-pathspecs and all. */
@@ -253,6 +258,8 @@ const world = (on: On): World => {
     const done = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: exitCode === 0 ? '' : stdout } as never })
 
     if (argv[0] === 'openspec' && w.openspec === 'missing') throw new Error('spawn openspec ENOENT')
+    const ran = w.answerRan?.(argv)
+    if (ran !== undefined) return { value: ran as never }
     const own = w.answer?.(line)
     if (own !== undefined) return done(own[0], own[1])
     if (line.includes('manual.py painel --json')) return w.manualPanel === undefined ? done('sem manual_tecnico/', 2) : done(JSON.stringify(w.manualPanel))
@@ -735,7 +742,8 @@ test('issues: gh missing, without login, off GitHub, issues off, offline keeping
   expect(await textOf(ui)).toContain('gh auth login')
   for (const [gh, words] of [
     ['missing', '`gh` não encontrado'],
-    ['gitlab', 'git@gitlab.com:acme/app.git'],
+    // Off GitHub the provider is read by its own CLI (change git-providers): glab here.
+    ['gitlab', 'GitLab · acme/app'],
     ['disabled', 'não usa issues'],
   ] as const) {
     w.gh = gh
@@ -911,9 +919,9 @@ test('Workbench na sub-aba Issues', async ($, on) => {
 
 test('a list stored out of order (an earlier version, kept across a reload) draws in urgency order', async ($, on) => {
   const w = world(on)
-  // Stored under the shape of now, in the old order (by date); gh cannot read it again.
+  // Stored under the shape of now (issues-3), in the old order (by date); gh cannot read it again.
   const stored = { ...EMPTY_ISSUES, isRead: true, repo: 'acme/app', repoUrl: 'https://github.com/acme/app', issues: [labelled(9, '2026-12-09T00:00:00Z', 'Média'), labelled(8, '2026-12-08T00:00:00Z', 'Baixa'), labelled(7, '2026-12-07T00:00:00Z', 'Média'), labelled(2, '2026-12-01T00:00:00Z', 'Crítica')].map(one => ({ ...one, labels: one.labels.map(label => label.name), url: '' })) }
-  on('state.get', (_, e, next) => ((e as { key?: string }).key === 'issues' ? ({ value: { value: { shape: 'issues-2', value: stored }, version: 1 } } as never) : (next(e) as never)))
+  on('state.get', (_, e, next) => ((e as { key?: string }).key === 'issues' ? ({ value: { value: { shape: 'issues-3', value: stored }, version: 1 } } as never) : (next(e) as never)))
   w.gh = 'offline'
   const ui = await issuesOf($, w)
   expect(await groupsAndIssues(ui)).toEqual(['Crítica · 1', '#2', 'Média · 2', '#9', '#7', 'Baixa · 1', '#8'])
@@ -2494,7 +2502,7 @@ const held = () => {
 }
 
 /** The batch's line: making, or waiting for GitHub's limit. */
-const BATCH_LINE = /criando \d+ de \d+…|o GitHub limitou a criação/
+const BATCH_LINE = /criando \d+ de \d+…|o \S+ limitou a criação/
 
 /** Moves the clock on, 1 s at a time, until the batch's line is gone (1000 s at most). */
 const runBatch = async (ui: Mounted, w: World) => {
@@ -2959,5 +2967,499 @@ test('Recarga no meio do lote: the progress cleared, the button back', async ($,
   await making
   w.createGate = undefined
   await runBatch(ui, w)
+  await ui.unmount()
+})
+
+// ── Providers: GitLab and Gitea/Forgejo (change git-providers) ──────────────
+// glab and tea answer with what they printed against gitlab.com, Gitea 28 and
+// Forgejo 11 in task 1.1 (tests/fixtures/forge, bundled by bundle.py), the
+// recorded names moved to the test's: the project to acme/app, the host to
+// git.empresa.com. The sintetico-* fixtures are built from those formats.
+
+const RECORDED: Record<string, string> = { 'pessoa/teste': 'acme/app', 'ecadmin/ec-fixture-640': 'acme/app', 'forge.example.test': 'git.empresa.com' }
+
+/** A recorded run, its names moved (and `to` moved too). */
+const recorded = (name: string, to: Record<string, string> = {}): Run => {
+  const run = FIXTURES[name]
+  if (run === undefined) throw new Error(`no fixture ${name}`)
+  const swap = (text: string) => Object.entries({ ...RECORDED, ...to }).reduce((all, [from, into]) => all.split(from).join(into), text)
+
+  return { ...run, stdout: swap(run.stdout), stderr: swap(run.stderr) }
+}
+const GLAB_ITEM = (JSON.parse(FIXTURES['gitlab-issue-list']?.stdout ?? '[]') as Record<string, unknown>[])[0] ?? {}
+const GITEA_ITEM = (JSON.parse(FIXTURES['gitea-issue-list']?.stdout ?? '[]') as Record<string, unknown>[])[0] ?? {}
+
+type FakeIssue = { number: number; title: string; labels: string[]; body: string; isOpen: boolean }
+type Fake = {
+  /** The repository's remotes, in `git remote` order: name → URL. */
+  remotes: Record<string, string>
+  /** Hosts glab has a login in; URLs tea has one in (login `empresa`, `empresa2`…). */
+  glab: string[]
+  tea: string[]
+  /** CLIs not on the PATH. */
+  missing: string[]
+  issues: FakeIssue[]
+  labels: string[]
+  next: number
+  creates: number
+  /** What the n-th issue create (from 1) prints in place of making it. */
+  onCreate?: (call: number) => Run | undefined
+  /** glab repo view's answer in place of the recorded one. */
+  glabRepo?: Run
+  /** The recorded project moved to this one (a subgroup). */
+  to?: Record<string, string>
+  /** A tea with no `tea api`, and one with no `tea labels create`. */
+  noApi?: boolean
+  noLabelsCreate?: boolean
+}
+
+const fakeOf = (fake: Partial<Fake>): Fake => ({ remotes: { origin: 'git@gitlab.com:acme/app.git' }, glab: ['gitlab.com'], tea: [], missing: [], issues: [], labels: [], next: 20, creates: 0, ...fake })
+const said = (stdout: string, exitCode = 0, stderr = ''): Run => ({ argv: [], exitCode, stdout, stderr })
+const valueOf = (argv: readonly string[], flag: string) => argv.find(one => one.startsWith(`${flag}=`))?.slice(flag.length + 1)
+const valuesOf = (argv: readonly string[], flag: string) => argv.filter(one => one.startsWith(`${flag}=`)).map(one => one.slice(flag.length + 1))
+const afterOf = (argv: readonly string[], flag: string) => argv[argv.indexOf(flag) + 1]
+const isManual = (one: FakeIssue) => one.labels.includes('manual-tecnico')
+const MADE_AT = new Date(1_800_000_000_000).toISOString()
+/** Before the archived change's date, so x is offered on a linked issue. */
+const UPDATED_AT = '2026-11-30T00:00:00Z'
+
+const glabItem = (one: FakeIssue) => ({ ...GLAB_ITEM, iid: one.number, title: one.title, description: one.body, labels: one.labels, state: one.isOpen ? 'opened' : 'closed', web_url: `https://gitlab.com/acme/app/-/work_items/${one.number}`, created_at: MADE_AT, updated_at: UPDATED_AT })
+const giteaItem = (one: FakeIssue) => ({ ...GITEA_ITEM, number: one.number, title: one.title, body: one.body, labels: one.labels.map(name => ({ name })), state: one.isOpen ? 'open' : 'closed', html_url: `https://git.empresa.com/acme/app/issues/${one.number}`, created_at: MADE_AT, updated_at: UPDATED_AT })
+
+/** Makes an issue as the CLI would, or prints what onCreate says instead. */
+const made = (fake: Fake, title: string, body: string, labels: string[], url: (n: number) => string): Run => {
+  const instead = fake.onCreate?.(++fake.creates)
+  if (instead !== undefined) return instead
+  const number = fake.next++
+  fake.issues = [{ number, title, body, labels, isOpen: true }, ...fake.issues]
+
+  return said(`${url(number)}\n`)
+}
+
+/** glab and tea, the remotes and the logins, from the fake (and the fixtures). */
+const answerOf = (fake: Fake) => (argv: readonly string[]): Run | undefined => {
+  const [cli, verb, what] = argv
+  if (cli === 'git' && verb === 'remote' && argv.length === 2) return said(Object.keys(fake.remotes).join('\n'))
+  if (cli === 'git' && verb === 'remote' && what === 'get-url') {
+    const url = fake.remotes[argv[3] ?? '']
+    return url === undefined ? said('', 2, `error: No such remote '${argv[3]}'`) : said(`${url}\n`)
+  }
+  if (cli !== 'glab' && cli !== 'tea') return undefined
+  if (fake.missing.includes(cli)) throw new Error(`spawn ${cli} ENOENT`)
+  if (verb === '--version') return recorded(cli === 'glab' ? 'gitlab-version' : 'gitea-version')
+  if (cli === 'glab') {
+    if (verb === 'auth') return said('', fake.glab.length > 0 ? 0 : 1, fake.glab.map(host => `${host}\n  ✓ Logged in to ${host} as pessoa (keyring)\n`).join('') || 'No token found for any host.\n')
+    if (verb === 'repo') return fake.glabRepo ?? recorded('gitlab-repo-view', fake.to)
+    if (verb === 'api') return said(JSON.stringify({ username: 'pessoa' }))
+    if (verb === 'label' && what === 'list') return said(JSON.stringify(fake.labels.map(name => ({ name }))))
+    if (verb === 'label' && what === 'create') {
+      fake.labels.push(valueOf(argv, '--name') ?? '')
+      return recorded('gitlab-label-create')
+    }
+    if (verb === 'issue' && what === 'list') {
+      const list = argv.includes('--label') ? fake.issues.filter(isManual) : fake.issues.filter(one => one.isOpen)
+      const per = Number(afterOf(argv, '--per-page'))
+      const page = Number(afterOf(argv, '--page'))
+      return said(JSON.stringify(list.slice((page - 1) * per, page * per).map(glabItem)))
+    }
+    if (verb === 'issue' && what === 'create') return made(fake, valueOf(argv, '--title') ?? '', valueOf(argv, '--description') ?? '', valuesOf(argv, '--label'), n => `https://gitlab.com/acme/app/-/work_items/${n}`)
+    if (verb === 'issue' && what === 'view') {
+      const one = fake.issues.find(issue => issue.number === Number(argv[3]))
+      return one === undefined ? recorded('gitlab-issue-view-missing') : said(JSON.stringify(glabItem(one)))
+    }
+    if (verb === 'issue' && what === 'close') fake.issues = fake.issues.map(one => (one.number === Number(argv[3]) ? { ...one, isOpen: false } : one))
+    return said('')
+  }
+  // tea
+  if (verb === 'login') return said(JSON.stringify(fake.tea.map((url, at) => ({ name: at === 0 ? 'empresa' : `empresa${at + 1}`, url, ssh_host: '', user: 'pessoa', default: 'false' }))))
+  if (verb === 'api') {
+    if (fake.noApi === true) return recorded('sintetico-tea-sem-api')
+    if (argv.includes('POST')) {
+      fake.labels.push(argv.find(one => one.startsWith('name='))?.slice(5) ?? '')
+      return said('{}', 0, 'HTTP/1.1 201 Created\n\n')
+    }
+    const [route = '', query = ''] = (argv[argv.length - 1] ?? '').split('?')
+    const asked = new URLSearchParams(query)
+    const ok = (json: unknown, total?: number) => said(JSON.stringify(json), 0, `HTTP/1.1 200 OK\n${total === undefined ? '' : `X-Total-Count: ${total}\n`}\n`)
+    const pageOf = (all: unknown[]) => {
+      const per = Number(asked.get('limit'))
+      const page = Number(asked.get('page'))
+      return ok(all.slice((page - 1) * per, page * per), all.length)
+    }
+    if (route === '/user') return ok({ login: 'pessoa' })
+    if (route === '/repos/acme/app') return recorded('gitea-repo-view')
+    if (route === '/repos/acme/app/labels') return pageOf(fake.labels.map(name => ({ name })))
+    if (route === '/repos/acme/app/issues') return pageOf((asked.has('labels') ? fake.issues.filter(isManual) : fake.issues.filter(one => one.isOpen)).map(giteaItem))
+    const one = fake.issues.find(issue => `/repos/acme/app/issues/${issue.number}` === route)
+    return one === undefined ? said('{"message":"The target couldn\'t be found."}', 0, 'HTTP/1.1 404 Not Found\n\n') : ok(giteaItem(one))
+  }
+  if (verb === 'labels' && what === 'create') {
+    if (fake.noLabelsCreate === true) return recorded('sintetico-tea-sem-labels-create')
+    fake.labels.push(valueOf(argv, '--name') ?? '')
+    return said('')
+  }
+  if (verb === 'issues' && what === 'create') {
+    const title = valueOf(argv, '--title') ?? ''
+    const labels = (valueOf(argv, '--labels') ?? '').split(',').filter(Boolean)
+    return made(fake, title, valueOf(argv, '--description') ?? '', labels, n => `\n  # #${n} ${title} (open)\n\nhttps://git.empresa.com/acme/app/issues/${n}`)
+  }
+  if (verb === 'issues' && what === 'close') fake.issues = fake.issues.map(one => (one.number === Number(argv[argv.length - 1]) ? { ...one, isOpen: false } : one))
+  return said('')
+}
+
+/** The world with the fake answering, the project's answers kept in `store` across sessions. */
+const forgeWorld = (on: On, fake: Fake, store: Record<string, unknown> = {}) => {
+  const w = world(on)
+  w.answerRan = answerOf(fake)
+  mock.store(on, store)
+
+  return w
+}
+/** The Issues sub-tab, read again with `r` (CLIs and logins asked again). */
+const forgeUi = async ($: Engine, w: World) => {
+  forgetLabels()
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'refresh' })
+
+  return ui
+}
+const ranBy = (w: World, cli: string, ...words: string[]) => w.ran.filter(argv => argv[0] === cli && words.every((word, at) => argv[at + 1] === word))
+const EMPRESA = 'https://git.empresa.com/acme/app.git'
+
+test('Provedor do repositório: each URL of hosts.tsv gives its host, path and kind (no logins)', () => {
+  const rows = HOSTS_TSV.split('\n').filter(line => line !== '' && !line.startsWith('#'))
+  expect(rows.length).toBeGreaterThan(10)
+  for (const line of rows) {
+    const [url = '', host, path, kind] = line.split('\t')
+    const where = whereOf(url)
+    expect({ url, host: where?.host, path: where?.path }).toEqual({ url, host, path })
+    expect({ url, kind: where === undefined ? undefined : kindOf(where, undefined, { glab: [], tea: [] }) }).toEqual({ url, kind: kind === '?' ? undefined : kind })
+  }
+})
+
+test('GitLab na nuvem: glab reads it, the top says GitLab · acme/app', async ($, on) => {
+  const fake = fakeOf({ issues: [{ number: 4, title: 'Segunda issue', labels: [], body: '', isOpen: true }] })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('GitLab · acme/app')
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:4'])
+  expect(ranBy(w, 'glab', 'issue', 'list').at(-1)).toEqual(['glab', 'issue', 'list', '-R', 'gitlab.com/acme/app', '--order', 'created_at', '--sort', 'desc', '-O', 'json', '--per-page', '100', '--page', '1'])
+  expect(ranBy(w, 'gh', 'issue', 'list')).toEqual([])
+  await ui.unmount()
+})
+
+test('Subgrupo do GitLab: the top says GitLab · acme/web/app', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: 'git@gitlab.com:acme/web/app.git' }, to: { 'pessoa/teste': 'acme/web/app' } })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('GitLab · acme/web/app')
+  expect(ranBy(w, 'glab', 'repo', 'view').at(-1)).toEqual(['glab', 'repo', 'view', '-R', 'gitlab.com/acme/web/app', '-F', 'json'])
+  await ui.unmount()
+})
+
+test('Gitea próprio com login no tea: tea reads it, no question', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: [], tea: ['https://git.empresa.com'], issues: [{ number: 2, title: 'Segunda issue', labels: [], body: '', isOpen: true }] })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('Gitea · acme/app')
+  expect(await textOf(ui)).not.toContain('Qual é o tipo')
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:2'])
+  expect(w.ran).toContainEqual(['tea', 'api', '-l', 'empresa', '-i', '/repos/acme/app/issues?state=open&type=issues&limit=50&page=1'])
+  await ui.unmount()
+})
+
+test('Host em dois CLIs: a login in glab and in tea asks the type, and nothing reads issues', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: ['git.empresa.com'], tea: ['https://git.empresa.com'] })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('Qual é o tipo de git.empresa.com?')
+  expect(await keysOf(ui, 'iask:type:')).toEqual(['iask:type:0', 'iask:type:1'])
+  expect([...ranBy(w, 'glab', 'issue'), ...ranBy(w, 'tea', 'api'), ...ranBy(w, 'glab', 'repo')]).toEqual([])
+  await ui.unmount()
+})
+
+test('Login em outro host: a glab login in gitlab.com does not make git.empresa.com a GitLab', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: ['gitlab.com'] })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('Qual é o tipo de git.empresa.com?')
+  expect(ranBy(w, 'glab', 'repo')).toEqual([])
+  await ui.unmount()
+})
+
+test('tea sem login num host por http: the hint keeps http://, as the remote', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: 'http://localhost:3000/acme/app.git' }, glab: [], tea: [] })
+  const w = forgeWorld(on, fake, { 'forge-choices': { [ROOT]: { hosts: { 'localhost:3000': 'gitea' } } } })
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('tea login add --url http://localhost:3000`')
+  await ui.unmount()
+})
+
+test('Primeira vez num host próprio: Gitea chosen, tea used, the answer kept for the next session', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: 'https://code.acme.dev/x/y.git' }, glab: [], tea: [] })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('Qual é o tipo de code.acme.dev?')
+  await ui.press({ key: 'iask:type:1' })
+  // tea has no login there: it says so, with the host.
+  expect(await textOf(ui)).toContain('tea sem login em code.acme.dev')
+  await ui.unmount()
+
+  // A new mount reads the remote, the host and its kind again: the kind comes from the store.
+  const again = await forgeUi($, w)
+  expect(await textOf(again)).not.toContain('Qual é o tipo')
+  expect(await textOf(again)).toContain('tea sem login em code.acme.dev')
+  await again.unmount()
+})
+
+test('Escolha errada: GitLab chosen for a Gitea, glab fails: its error and the key to change the type', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, tea: ['https://git.empresa.com'], glabRepo: recorded('gitlab-repo-view-missing') })
+  const w = forgeWorld(on, fake, { 'forge-choices': { [ROOT]: { hosts: { 'git.empresa.com': 'gitlab' } } } })
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('glab: 404 Not Found')
+  expect(await textOf(ui)).toContain('p trocar o tipo do host')
+  await ui.press({ key: 'key-kind' })
+  expect(await keysOf(ui, 'iask:type:')).toEqual(['iask:type:0', 'iask:type:1'])
+  await ui.press({ key: 'iask:type:1' })
+  expect(await textOf(ui)).toContain('Gitea · acme/app em git.empresa.com')
+  expect(ranBy(w, 'tea', 'api').length).toBeGreaterThan(0)
+  await ui.unmount()
+})
+
+test('Espelho no GitHub: the remote github chosen with t lists GitHub, and stays after a new session', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA, github: 'git@github.com:acme/app.git' }, glab: [], tea: ['https://git.empresa.com'] })
+  const w = forgeWorld(on, fake)
+  w.issues = [...ONE_ISSUE]
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('Gitea · acme/app')
+  expect(await textOf(ui)).toContain('remoto origin · t trocar')
+  await ui.press({ key: 'key-remote' })
+  expect(await keysOf(ui, 'iask:remote:')).toEqual(['iask:remote:0', 'iask:remote:1'])
+  await ui.press({ key: 'iask:remote:1' })
+  expect(await textOf(ui)).toContain('GitHub · acme/app')
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:12'])
+  await ui.unmount()
+
+  const again = await forgeUi($, w)
+  expect(await textOf(again)).toContain('remoto github · t trocar')
+  expect(await textOf(again)).toContain('GitHub · acme/app')
+  await again.unmount()
+})
+
+test('Remoto escolhido removido: back to origin, with the warning', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: 'git@github.com:acme/app.git' } })
+  const w = forgeWorld(on, fake, { 'forge-choices': { [ROOT]: { remote: 'github' } } })
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('o remoto github não existe mais: usando origin')
+  expect(await textOf(ui)).toContain('GitHub · acme/app')
+  await ui.unmount()
+})
+
+test('Remoto fora do GitHub: the only remote, in a GitLab of its own with a glab login, is read by glab', async ($, on) => {
+  const fake = fakeOf({ remotes: { upstream: EMPRESA }, glab: ['git.empresa.com'], issues: [{ number: 3, title: 'Três', labels: [], body: '', isOpen: true }] })
+  const w = forgeWorld(on, fake)
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('GitLab · acme/app')
+  expect(await textOf(ui)).not.toContain('github.com')
+  expect(ranBy(w, 'glab', 'issue', 'list').at(-1)?.slice(0, 5)).toEqual(['glab', 'issue', 'list', '-R', 'git.empresa.com/acme/app'])
+  await ui.unmount()
+})
+
+test('glab não instalado: it says glab was not found and how to install it', async ($, on) => {
+  const w = forgeWorld(on, fakeOf({ missing: ['glab'] }))
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('`glab` não encontrado')
+  expect(await textOf(ui)).toContain('instale o GitLab CLI')
+  await ui.unmount()
+})
+
+test('tea sem login no host: Gitea chosen, no tea login there: the line and tea login add', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: [], tea: [] })
+  const w = forgeWorld(on, fake, { 'forge-choices': { [ROOT]: { hosts: { 'git.empresa.com': 'gitea' } } } })
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('tea sem login em git.empresa.com')
+  expect(await textOf(ui)).toContain('tea login add --url https://git.empresa.com')
+  expect(ranBy(w, 'tea', 'api')).toEqual([])
+  await ui.unmount()
+})
+
+test('Mesma lista no GitLab: 170 issues come in two pages of glab, grouped by urgency, with no cut line', async ($, on) => {
+  const issues = Array.from({ length: 170 }, (_, at): FakeIssue => ({ number: 170 - at, title: `Issue ${170 - at}`, labels: at === 100 ? ['Crítica'] : [], body: '', isOpen: true }))
+  const w = forgeWorld(on, fakeOf({ issues }))
+  const ui = await forgeUi($, w)
+  expect(ranBy(w, 'glab', 'issue', 'list').slice(-2).map(argv => argv.at(-1))).toEqual(['1', '2'])
+  const keys = await keysOf(ui, 'issue:')
+  expect(keys).toHaveLength(170)
+  expect(keys[0]).toBe('issue:70')
+  expect(await textOf(ui)).not.toContain('mostrando 1000')
+  await ui.unmount()
+})
+
+test('Change ligada a issue do GitLab: the issue in INTENT.md shows its change, as on GitHub', async ($, on) => {
+  const w = forgeWorld(on, fakeOf({ issues: [{ number: 12, title: 'Exportar', labels: [], body: '', isOpen: true }] }))
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('#12 Exportar\n   ⇐ add-export')
+  await ui.unmount()
+})
+
+test('Fechar ao arquivar no Gitea: tea comments the change and closes the issue', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: [], tea: ['https://git.empresa.com'], issues: [{ number: 12, title: 'Doze', labels: [], body: '', isOpen: true }] })
+  const w = forgeWorld(on, fake)
+  w.files.set(`${CHANGES}/archive/2026-12-01-old-thing/INTENT.md`, intentOf('Antiga.', 'issues: [12]'))
+  w.files.set(`${EXPORT}/INTENT.md`, intentOf('Exportar.', 'issues: []'))
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('old-thing (arquivada)')
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-close' })
+  expect(ranBy(w, 'tea', 'comment')).toEqual([])
+  await ui.press({ key: 'key-close' })
+  expect(w.ran).toContainEqual(['tea', 'comment', '--login', 'empresa', '--repo', 'acme/app', '12', '--description=Resolvida pela change OpenSpec `old-thing` (arquivada).'])
+  expect(w.ran).toContainEqual(['tea', 'issues', 'close', '--login', 'empresa', '--repo', 'acme/app', '12'])
+  await ui.unmount()
+})
+
+test('Problema do manual no GitLab: glab makes manual-tecnico and Alta, then the issue with both and the mark', async ($, on) => {
+  const fake = fakeOf({ issues: [{ number: 4, title: 'Segunda issue', labels: [], body: '', isOpen: true }] })
+  const w = forgeWorld(on, fake)
+  w.manualPanel = MANUAL_PANEL
+  const ui = await forgeUi($, w)
+  await openProblems(ui)
+  const row = rowOf('Aviso de issues trava a navegação', '01')
+  await cursorOn(ui, row)
+  await publishProblem(ui)
+  expect(ranBy(w, 'glab', 'label', 'create').map(argv => valueOf(argv, '--name'))).toEqual(['manual-tecnico', 'Alta'])
+  const create = ranBy(w, 'glab', 'issue', 'create').at(-1) ?? []
+  expect(valuesOf(create, '--label')).toEqual(['manual-tecnico', 'Alta'])
+  expect(create).toContain('--yes')
+  expect(valueOf(create, '--description')?.endsWith(markOf(row.id))).toBe(true)
+  expect(w.toasts.some(one => one.includes('issue #20 criada'))).toBe(true)
+  await ui.unmount()
+})
+
+test('Comando ausente feito pela api do CLI: a tea with no labels create makes the labels by tea api, then the issue', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: [], tea: ['https://git.empresa.com'], noLabelsCreate: true })
+  const w = forgeWorld(on, fake)
+  w.manualPanel = MANUAL_PANEL
+  const ui = await forgeUi($, w)
+  await openProblems(ui)
+  const row = rowOf('Aviso de issues trava a navegação', '01')
+  await cursorOn(ui, row)
+  await publishProblem(ui)
+  expect(w.ran).toContainEqual(['tea', 'api', '-l', 'empresa', '-i', '-X', 'POST', '/repos/acme/app/labels', '-f', 'name=manual-tecnico', '-f', 'color=#5319E7', '-f', 'description=Problema do manual técnico'])
+  expect(fake.labels).toEqual(['manual-tecnico', 'Alta'])
+  const create = ranBy(w, 'tea', 'issues', 'create').at(-1) ?? []
+  expect(valueOf(create, '--labels')).toBe('manual-tecnico,Alta')
+  expect(valueOf(create, '--description')?.endsWith(markOf(row.id))).toBe(true)
+  expect(w.toasts.some(one => one.includes('issue #20 criada'))).toBe(true)
+  await ui.unmount()
+})
+
+test('Operação sem suporte: with no labels create and no tea api, no label and no issue; the tab says to update the tea', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: [], tea: ['https://git.empresa.com'], noLabelsCreate: true, noApi: true })
+  const w = forgeWorld(on, fake)
+  w.manualPanel = MANUAL_PANEL
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('atualize o tea (0.16 ou mais novo)')
+  await ui.press({ key: 'key-issue-new' })
+  await ui.press({ key: 'key-issue-new' })
+  expect([...ranBy(w, 'tea', 'labels', 'create'), ...ranBy(w, 'tea', 'issues', 'create')]).toEqual([])
+  expect(fake.labels).toEqual([])
+  await ui.unmount()
+})
+
+test('Sem busca não cria em lote: a tea with no api says it checks no duplicates, and offers no issue to make', async ($, on) => {
+  const fake = fakeOf({ remotes: { origin: EMPRESA }, glab: [], tea: ['https://git.empresa.com'], noApi: true })
+  const w = forgeWorld(on, fake)
+  w.manualPanel = MANUAL_PANEL
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('não lista issues nem confere duplicatas')
+  expect([...(await keysOf(ui, 'iproblems')), ...(await keysOf(ui, 'inew'))]).toEqual([])
+  await ui.press({ key: 'key-issue-new' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(ranBy(w, 'tea', 'issues', 'create')).toEqual([])
+  expect(ranBy(w, 'tea', 'labels', 'create')).toEqual([])
+  await ui.unmount()
+})
+
+test('Estado guardado da versão anterior: a list stored as issues-2 is dropped and read again, with no error', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const old = { isRead: true, repo: 'acme/app', issues: [{ number: 99, title: 'Velha', labels: [], updatedAt: '2026-01-01T00:00:00Z', url: '' }] }
+  let isServed = false
+  on('state.get', (_, e, next) => {
+    if ((e as { key?: string }).key !== 'issues' || isServed) return next(e) as never
+    isServed = true
+
+    return { value: { value: { shape: 'issues-2', value: old }, version: 1 } } as never
+  })
+  const ui = await issuesOf($, w)
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:12'])
+  expect(await textOf(ui)).toContain('GitHub · acme/app')
+  await ui.unmount()
+})
+
+test('Fork com default definido: gh repo set-default names the original, listed and shown on top', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.answerRan = argv => (argv[0] === 'gh' && argv[1] === 'repo' ? said(JSON.stringify({ nameWithOwner: 'upstream/app', hasIssuesEnabled: true, url: 'https://github.com/upstream/app' })) : undefined)
+  const ui = await issuesOf($, w)
+  expect(await textOf(ui)).toContain('GitHub · upstream/app')
+  expect(w.ran.some(argv => argv[0] === 'gh' && argv[2] === 'list' && argv.includes('upstream/app'))).toBe(true)
+  await ui.unmount()
+})
+
+test('Limite do GitLab: glab says 429 on the fifth, no create for 60 s, then the fifth again', async ($, on) => {
+  const fake = fakeOf({ issues: [{ number: 4, title: 'Segunda issue', labels: [], body: '', isOpen: true }], onCreate: call => (call === 5 ? recorded('sintetico-gitlab-issue-create-429') : undefined) })
+  const w = forgeWorld(on, fake)
+  w.manualPanel = MANUAL_PANEL
+  const ui = await forgeUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  await until(ui, w, 'o GitLab limitou a criação')
+  expect(createRuns(w)).toHaveLength(5)
+  await w.clock.advance(LIMIT_WAIT_MS - 1000)
+  expect(createRuns(w)).toHaveLength(5)
+  await runBatch(ui, w)
+  expect(createRuns(w)).toHaveLength(9)
+  expect(fake.issues.filter(isManual)).toHaveLength(8)
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+  await ui.unmount()
+})
+
+test('gh sem login: the line and gh auth login; Changes, Detalhe, Docs and Deps still work', async ($, on) => {
+  const w = world(on)
+  w.gh = 'no-login'
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('gh sem login')
+  expect(await textOf(ui)).toContain('gh auth login')
+  for (const sub of ['sub-changes', 'sub-detail', 'sub-docs', 'sub-deps']) {
+    await ui.press({ key: sub })
+    expect(await textOf(ui)).not.toContain('gh sem login')
+  }
+  await ui.press({ key: 'sub-changes' })
+  expect(await keysOf(ui, 'change:')).toContain('change:add-export')
+  await ui.unmount()
+})
+
+test('gh não instalado: it says gh was not found and how to install it', async ($, on) => {
+  const w = world(on)
+  w.gh = 'missing'
+  const ui = await forgeUi($, w)
+  expect(await textOf(ui)).toContain('`gh` não encontrado')
+  expect(await textOf(ui)).toContain('instale o GitHub CLI')
+  await ui.unmount()
+})
+
+test('Falha de rede: the first line of the error and r tentar de novo, the list there was still shown', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await forgeUi($, w)
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:12'])
+  w.gh = 'offline'
+  await ui.press({ key: 'refresh' })
+  expect(await textOf(ui)).toContain('error connecting to api.github.com')
+  expect(await textOf(ui)).toContain('r tentar de novo')
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:12'])
   await ui.unmount()
 })

@@ -176,6 +176,8 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'a', words: 'nova issue' },
     { key: 'm', words: 'problemas do manual (e volta às issues)' },
     { key: 'i', words: 'cria as issues dos problemas visíveis sem issue (dois toques)' },
+    { key: 'p', words: 'tipo do host próprio (GitLab ou Gitea/Forgejo)' },
+    { key: 't', words: 'remoto das issues (com mais de um remoto)' },
   ],
   // The Manual sub-tab's keys; the Resumo has none of its own.
   project: [

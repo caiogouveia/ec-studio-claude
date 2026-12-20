@@ -196,4 +196,88 @@ lit restore --staged -- .
 printf 'novo\nduas\n' > "$g/b[1].txt"
 check "diff --no-index conta as linhas de b[1].txt" '[ "$(lit diff --no-index --numstat -- /dev/null "b[1].txt" | cut -f1,2)" = "$(printf "2\t0")" ]'
 
+echo "página de release no provedor do origin (change git-providers, scripts/forge-release.sh)"
+# gh, glab e tea falsos: gravam o argv (um por linha, com printf %q) em
+# $FORGE_CALLS. FAKE_EXISTS=1 diz que a release já existe; FAKE_GLAB_HOSTS e
+# FAKE_TEA_URL dão os logins de cada um. Sem rede e sem push de verdade.
+fb=$work/forge-bin
+mkdir -p "$fb"
+for cli in gh glab tea; do
+  cat > "$fb/$cli" <<FAKE
+#!/usr/bin/env bash
+printf '%q ' $cli "\$@" >> "\$FORGE_CALLS"; echo >> "\$FORGE_CALLS"
+case "\$*" in
+  "auth status"*) for h in \${FAKE_GLAB_HOSTS:-}; do echo "  ✓ Logged in to \$h as pessoa (keyring)" >&2; done ;;
+  "login list -o json") [ -n "\${FAKE_TEA_URL:-}" ] && echo "[{\"name\":\"empresa\",\"url\":\"\$FAKE_TEA_URL\",\"user\":\"pessoa\"}]" || echo "[]" ;;
+  "release view"*) [ "\${FAKE_EXISTS:-}" = 1 ] ;;
+  api*releases/tags*) [ "\${FAKE_EXISTS:-}" = 1 ] && echo "HTTP/1.1 200 OK" >&2 || echo "HTTP/1.1 404 Not Found" >&2 ;;
+esac
+FAKE
+  chmod +x "$fb/$cli"
+done
+fr=$work/forge-repo
+rm -rf "$fr" && mkdir -p "$fr/mods/ec-studio" && git -C "$fr" init -q
+fc() { git -C "$fr" -c user.name=t -c user.email=t@t "$@"; }
+echo 1 > "$fr/mods/ec-studio/a" && fc add -A && fc commit -q -m "feat: primeira" && fc tag ec-studio-v0.1.0
+echo 1 > "$fr/fora" && fc add -A && fc commit -q -m "docs: fora do mod"
+echo 2 > "$fr/mods/ec-studio/a" && fc add -A && fc commit -q -m "fix: segunda" && fc tag ec-studio-v0.2.0
+fc remote add origin git@github.com:acme/app.git
+# frel [VAR=valor...] -- <tag> [<anterior>]: roda o passo no repositório de teste; a saída em $work/frel.out.
+frel() {
+  : > "$work/forge-calls"
+  local vars=() rc=0
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  (cd "$fr" && env PATH="$fb:$PATH" FORGE_CALLS="$work/forge-calls" "${vars[@]}" "$root/scripts/forge-release.sh" "$@" > "$work/frel.out" 2>&1) || rc=$?
+  echo $rc > "$work/frel.rc"
+}
+frel_ok() { frel "$@"; [ "$(cat "$work/frel.rc")" = 0 ] || no "o passo saiu com $(cat "$work/frel.rc"): $(head -n 2 "$work/frel.out")"; }
+created() { grep -E "release(s)? create" "$work/forge-calls" || true; }
+notes2=$(printf '%q' $'- fix: segunda')
+frel_ok -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "GitHub: gh release create com título e notas desde a tag anterior" \
+  '[ "$(created)" = "gh release create ec-studio-v0.2.0 -R acme/app --verify-tag --title ec-studio\ v0.2.0 --notes $notes2 " ]'
+fc remote set-url origin git@gitlab.com:acme/web/app.git
+frel_ok -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "GitLab: glab release create no projeto com subgrupo, sem atualizar uma existente" \
+  '[ "$(created)" = "glab release create ec-studio-v0.2.0 -R gitlab.com/acme/web/app --name ec-studio\ v0.2.0 --notes $notes2 --no-update " ]'
+fc remote set-url origin https://git.empresa.com/acme/app.git
+frel_ok FAKE_TEA_URL=https://git.empresa.com -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "Gitea com login no tea: tea releases create com o login do host" \
+  '[ "$(created)" = "tea releases create --login empresa --repo acme/app --tag ec-studio-v0.2.0 --title ec-studio\ v0.2.0 --note $notes2 " ]'
+frel_ok FAKE_TEA_URL=https://git.empresa.com -- ec-studio-v0.2.0
+check "primeira release (sem tag anterior): as notas trazem todos os commits do mod" \
+  '[ "$(created)" = "tea releases create --login empresa --repo acme/app --tag ec-studio-v0.2.0 --title ec-studio\ v0.2.0 --note $(printf "%q" $'"'"'- fix: segunda\n- feat: primeira'"'"') " ]'
+frel_ok FAKE_TEA_URL=https://git.empresa.com FAKE_GLAB_HOSTS=git.empresa.com -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "host com login nos dois CLIs e sem EC_FORGE: avisa, sugere EC_FORGE e sai com 0" \
+  '[ -z "$(created)" ] && grep -q "não sei o tipo de git.empresa.com" "$work/frel.out" && grep -q "EC_FORGE=gitlab" "$work/frel.out"'
+frel_ok FAKE_TEA_URL=https://git.empresa.com FAKE_GLAB_HOSTS=git.empresa.com EC_FORGE=gitea -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "EC_FORGE=gitea num host próprio: a página sai pelo tea" '[ "$(created | cut -d" " -f1-3)" = "tea releases create" ]'
+frel_ok FAKE_EXISTS=1 FAKE_TEA_URL=https://git.empresa.com -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "release já existente: avisa, não cria e sai com 0" '[ -z "$(created)" ] && grep -q "já existe" "$work/frel.out"'
+mkdir -p "$work/no-tea" && cp "$fb/gh" "$fb/glab" "$work/no-tea/"
+: > "$work/forge-calls"
+rc=0
+(cd "$fr" && env PATH="$work/no-tea:/usr/bin:/bin" FORGE_CALLS="$work/forge-calls" EC_FORGE=gitea "$root/scripts/forge-release.sh" ec-studio-v0.2.0 ec-studio-v0.1.0 > "$work/frel.out" 2>&1) || rc=$?
+check "Gitea sem o tea instalado: avisa que falta o tea, mostra o comando e sai com 0" \
+  '[ $rc = 0 ] && [ -z "$(created)" ] && grep -q "falta o tea" "$work/frel.out" && grep -q "para criar à mão" "$work/frel.out"'
+fc remote set-url origin http://localhost:3000/acme/app.git
+frel_ok EC_FORGE=gitea -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "Gitea por http sem login no tea: a sugestão usa http://, como o remoto" 'grep -q "tea login add --url http://localhost:3000 " "$work/frel.out"'
+fc remote set-url origin https://code.acme.dev/x/y.git
+frel_ok -- ec-studio-v0.2.0 ec-studio-v0.1.0
+check "host desconhecido sem login nenhum: avisa e sai com 0" '[ -z "$(created)" ] && grep -q "não sei o tipo de code.acme.dev" "$work/frel.out"'
+hosts_bad=0
+while IFS=$'\t' read -r url host path kind; do
+  case $url in '#'* | '') continue ;; esac
+  got=$(PATH="$fb:$PATH" FORGE_CALLS=/dev/null "$root/scripts/forge-release.sh" --where "$url")
+  [ "$got" = "$(printf '%s\t%s\t%s' "$host" "$path" "$kind")" ] || { echo "    $url → $got"; hosts_bad=$((hosts_bad + 1)); }
+done < "$root/mods/ec-studio/tests/fixtures/forge/hosts.tsv"
+check "a detecção do script acerta cada caso de tests/fixtures/forge/hosts.tsv" '[ $hosts_bad = 0 ]'
+
+echo "fixtures dos provedores (change git-providers)"
+check "tests/fixtures/forge/fixtures.ts em dia com os *.json (rode bundle.py depois de gravar)" 'python3 -I "$root/mods/ec-studio/tests/fixtures/forge/bundle.py" --check'
+check "nenhuma fixture traz um token nem um id longo do GitLab (scrub-gitlab.py --check)" 'python3 -I "$root/mods/ec-studio/tests/fixtures/forge/scrub-gitlab.py" --check'
+check "nenhuma fixture traz um dado pessoal (o usuário desta máquina, uma pasta pessoal)" '! grep -rIl -e "$(id -un)" -e "/home/" "$root/mods/ec-studio/tests/fixtures/forge" --include="*.json" --include="*.ts" --include="*.tsv" > /dev/null'
+
 [ "$fails" -eq 0 ] && echo "✔ scripts ok" || { echo "✘ $fails falha(s)"; exit 1; }

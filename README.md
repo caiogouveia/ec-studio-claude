@@ -96,6 +96,7 @@ Na máquina onde o mod é editado:
 Regras do `scripts/release.sh [patch|minor|major] [-m "mensagem"]`:
 
 - **Etapas.** O script valida, roda os testes e confere a documentação (`node scripts/check-docs.mts`). Depois sobe a versão em `plugin.json`, commita, cria a tag `ec-studio-v<versão>`, faz o push e atualiza a cópia instalada nesta máquina.
+- **Página de release.** Por último, `scripts/forge-release.sh` cria a página da release no provedor do `origin`, pelo `gh` (GitHub), `glab` (GitLab) ou `tea` (Gitea e Forgejo), com os assuntos dos commits do mod desde a tag anterior como notas. O provedor sai do host: `github.com` e `gitlab.com` pelo nome; outro host pela variável `EC_FORGE` (`gitlab` ou `gitea`), ou pelo login que só um dos CLIs tem nele. Se não der (CLI ausente, host desconhecido, release já existente, erro do CLI), o script avisa, mostra o comando para criá-la à mão e sai com 0: a tag já está no remoto. Para criar só a página de uma tag já publicada: `scripts/forge-release.sh <tag> [<tag-anterior>]`.
 - **Falha.** Se a validação, um teste ou a documentação falhar, o script para antes de mexer na versão.
 - **Branch e o que entra.** Só roda no branch `main`. Publica quando há mudança não commitada em `mods/ec-studio/`, e o commit leva só essa pasta. Também publica quando o mod mudou desde a última tag.
 - **Mensagem.** Sem `-m`, o commit sai como `chore(ec-studio): versão X.Y.Z`.

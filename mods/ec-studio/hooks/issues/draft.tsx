@@ -1,12 +1,12 @@
-// issues/draft.tsx: a new GitHub issue from the pane (change
-// create-github-issue), from the Issues sub-tab (`repo`) or from a change
+// issues/draft.tsx: a new issue from the pane (change create-github-issue;
+// on any provider since git-providers), from the Issues sub-tab (`repo`) or from a change
 // (Changes and Detalhe). One field: the first line is the title, the rest the
 // body. a opens it, filled from INTENT.md for a change; Enter keeps the text
-// and arms; the next a, in CODE, publishes with gh. An issue made from a
+// and arms; the next a, in CODE, publishes with the provider's CLI. An issue made from a
 // change has its number added to `issues` in that change's INTENT.md.
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
-import type { IssuesState, SpecChange, SpecProject, View } from '../../types'
+import type { Forge, IssuesState, SpecChange, SpecProject, View } from '../../types'
 import { confirmed, disarm, pressing } from '../confirm.js'
 import { ICON } from '../icons.js'
 import { focusField } from '../mode.js'
@@ -15,7 +15,8 @@ import { patch, readView } from '../repo.js'
 import { addIssue, issueFromIntent } from '../spec/parse.js'
 import { refreshSpec } from '../spec/state.js'
 import { TONE } from '../ui-kit.js'
-import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, ensureLabel, failureTitleOf, isLimitText, mentionsOf, splitIssueText } from './gh.js'
+import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, failureTitleOf, isLimitText, mentionsOf, splitIssueText } from '../forge/common.js'
+import { cliOf, createIssue, ensureLabel, forgeOf } from '../forge/index.js'
 import { MARK_ROOM, labelsOf, markOf, problemDraft } from './manual-problems.js'
 import type { ManualProblemRow } from './manual-problems.js'
 import { ensureIssues, linkManualIssue, readIssues, readManualIssues, refreshIssues, refreshManualIssues } from './state.js'
@@ -58,19 +59,20 @@ const labelled = new Set<string>()
 export async function createProblemIssue(
   $: Engine,
   cwd: string,
-  repo: string,
+  forge: Forge,
   id: string,
   urgencia: string,
   title: string,
   body: string,
 ): Promise<{ kind: 'made'; number: number } | { kind: 'failed'; error: string; isLimited: boolean; isTimedOut: boolean }> {
   const labels = labelsOf(urgencia)
+  const repo = `${forge.host}/${forge.repo}`
 
   for (const label of labels) {
     const seen = `${repo}\n${label.name}`
 
     if (!labelled.has(seen)) {
-      const failed = await ensureLabel($, cwd, repo, label)
+      const failed = await ensureLabel($, cwd, forge, label)
 
       if (failed !== '') {
         // ensureLabel looks again before failing: a label never needs the links read again.
@@ -79,7 +81,7 @@ export async function createProblemIssue(
       labelled.add(seen)
     }
   }
-  const made = await createIssue($, cwd, repo, title, `${body}\n\n${markOf(id)}`, labels.map(label => label.name))
+  const made = await createIssue($, cwd, forge, title, `${body}\n\n${markOf(id)}`, labels.map(label => label.name))
 
   if (made.kind === 'failed') {
     // A label may have gone meanwhile: the next try asks again.
@@ -94,7 +96,7 @@ export async function createProblemIssue(
   return { kind: 'made', number: made.number }
 }
 
-/** Forgets the labels seen: the next publication asks gh again (a new session, the tests). */
+/** Forgets the labels seen: the next publication asks the CLI again (a new session, the tests). */
 export const forgetLabels = (): void => labelled.clear()
 
 // An issue being made: every a, from any origin, is let go meanwhile.
@@ -242,11 +244,11 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
     try {
       const state = await readIssues($)
       const cwd = scope.spec.root || ctx.state.root || (await $.session.cwd())
-      const made = await createIssue($, cwd, state.repo, title, body)
+      const made = await createIssue($, cwd, forgeOf(state), title, body)
 
       if (made.kind === 'failed') {
         await patch($, { armed: '' })
-        $.ui.toast(`${ICON.warn} gh: ${made.error}`)
+        $.ui.toast(`${ICON.warn} ${cliOf(state)}: ${made.error}`)
 
         return
       }
@@ -259,7 +261,7 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
         issueDraftFor: '',
         ...(origin === REPO ? {} : { issueTodo: isLinked ? NO_TODO : { change: origin, number } }),
       })
-      $.ui.toast(number > 0 ? `${ICON.check} issue #${number} criada` : `${ICON.check} issue criada (o gh não disse o número)`)
+      $.ui.toast(number > 0 ? `${ICON.check} issue #${number} criada` : `${ICON.check} issue criada (o ${cliOf(state)} não disse o número)`)
       if (isLinked) {
         await refreshSpec($)
       }
@@ -291,16 +293,16 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
       }
       const state = await readIssues($)
       const cwd = scope.spec.root || ctx.state.root || (await $.session.cwd())
-      const made = await createProblemIssue($, cwd, state.repo, id, urgencia, title, body)
+      const made = await createProblemIssue($, cwd, forgeOf(state), id, urgencia, title, body)
 
       if (made.kind === 'failed') {
         await patch($, { armed: '' })
-        $.ui.toast(`${ICON.warn} gh: ${made.error}`)
+        $.ui.toast(`${ICON.warn} ${cliOf(state)}: ${made.error}`)
 
         return
       }
       await patch($, { armed: '', issueDraft: '', issueDraftFor: '' })
-      $.ui.toast(made.number > 0 ? `${ICON.check} issue #${made.number} criada` : `${ICON.check} issue criada (o gh não disse o número)`)
+      $.ui.toast(made.number > 0 ? `${ICON.check} issue #${made.number} criada` : `${ICON.check} issue criada (o ${cliOf(state)} não disse o número)`)
       await Promise.all([refreshIssues($), refreshManualIssues($)])
     } catch (error) {
       $.ui.toast(`${ICON.warn} ${String(error)}`)
