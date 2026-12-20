@@ -103,7 +103,7 @@ A sub-aba Issues continua acessível nesses casos.
 
 ## Sub-aba Issues
 
-A sub-aba Issues, na aba Specs, lista as issues abertas do repositório do projeto no GitHub, da atualizada por último para a mais antiga, até 100. Com mais de 100, ela avisa que a lista está cortada.
+A sub-aba Issues, na aba Specs, lista as issues abertas do repositório do projeto no GitHub, agrupadas pela urgência do rótulo: `Crítica`, `Alta`, `Média`, `Baixa` e, por último, as sem rótulo de urgência. Cada grupo começa por uma linha com o nome e a contagem (`Crítica · 2`), que o cursor pula; sem nenhuma issue com rótulo de urgência à mostra, não há títulos. Dentro do grupo, a atualizada por último vem primeiro. Vale qualquer issue com um desses rótulos, não só as do manual técnico; uma issue com dois vale pelo mais urgente, e rótulos sem acento (`Critica`) não contam. A lista lê até 1000 issues. Com mais, ficam as 1000 criadas mais recentemente, e a lista avisa que está cortada: issues mais antigas, críticas inclusive, estão no navegador (`o`).
 
 **Requisitos.** Tudo passa pelo CLI `gh`, com o login que você já tem: o painel não pede nem guarda token. O repositório é o que o `gh` associa à pasta, o do `gh repo set-default` ou, sem ele, o do remoto `origin`. Só repositórios do `github.com` são suportados.
 

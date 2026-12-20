@@ -19,9 +19,10 @@ import { filterOf } from '../pane/filter.js'
 import { firstLine } from '../paths.js'
 import { patch } from '../repo.js'
 import { TONE, modeDir } from '../ui-kit.js'
-import { closeIssue, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
+import { MAX_ISSUES, closeIssue, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
+import { NO_URGENCY, URGENCIES, urgencyOf } from './manual-problems.js'
 import { REPO, draftActions, draftBoxOf, draftKey } from './draft.js'
-import { problemsButtonOf, problemsTab } from './problems.js'
+import { SEV_COLOR, problemsButtonOf, problemsTab } from './problems.js'
 import type { ManualData } from './problems.js'
 import { canClose, dropFromNotice, linkOf, refreshIssues, setCloseError } from './state.js'
 import type { IssueLink } from './state.js'
@@ -119,6 +120,23 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
   const visible = state.issues.filter(issue => holds(issue, needle))
   const filter = filterOf($, ctx, typed => state.issues.filter(issue => holds(issue, typed)).map(issue => `issue:${issue.number}`), 'filtrar por título ou número')
   const current = visible.find(issue => issue.number === numberOf(chosen.cursor))
+  // The urgency groups of what shows (design D3): a title before the first
+  // issue of each, none at all when nothing shown has an urgency.
+  const urgencies = visible.map(issue => urgencyOf(issue.labels))
+  const isGrouped = urgencies.some(urgency => urgency !== NO_URGENCY)
+  const groupSize = (urgency: number) => urgencies.filter(one => one === urgency).length
+  const groupTitle = (urgency: number) => {
+    const name = URGENCIES[urgency] ?? 'sem urgência'
+
+    return (
+      <Text key={`igroup:${urgency}`} wrap="truncate-end">
+        <Text color={urgency === NO_URGENCY ? TONE.dim : (SEV_COLOR[name] ?? TONE.fg)} bold>
+          {name}
+        </Text>
+        <Text color={TONE.dim}> · {groupSize(urgency)}</Text>
+      </Text>
+    )
+  }
   const where = async (): Promise<string> => cwd || (await $.session.cwd())
 
   const open = async () => {
@@ -297,14 +315,17 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
       {state.isRead && state.failure === '' && state.issues.length === 0 && empty(`Nenhuma issue aberta no ${state.repo}.`, 'o', 'abrir no navegador')}
       {isListUsable && state.issues.length > 0 && visible.length === 0 && empty(`nada com «${chosen.filter.trim()}»`)}
       {isListUsable &&
-        visible.map(issue => {
+        visible.map((issue, at) => {
           const key = `issue:${issue.number}`
+          const urgency = urgencies[at] ?? NO_URGENCY
+          const isFirstOfGroup = isGrouped && (at === 0 || urgencies[at - 1] !== urgency)
           const link = linkOf(spec, issue.number)
           const error = state.closeErrors[String(issue.number)]
           const title = `#${issue.number} ${issue.title}`
 
           return (
             <Box key={`irow:${issue.number}`} flexDirection="column">
+              {isFirstOfGroup && groupTitle(urgency)}
               <Button key={key} plain onPress={act(key, () => toChange(link))}>
                 {sel(key)}
                 <Text color={TONE.fg} wrap="truncate-end">
@@ -330,7 +351,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
         })}
       {isListUsable && state.hasMore && (
         <Text key="issues-more" color={TONE.dim}>
-          mostrando 100 de mais de 100 · o abrir no navegador
+          mostrando {MAX_ISSUES} de mais de {MAX_ISSUES} · o abrir no navegador
         </Text>
       )}
       {state.repo !== '' && (state.failure === '' || state.failure === 'failed') && chosen.issueDraftFor !== REPO && (

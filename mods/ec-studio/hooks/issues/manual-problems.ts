@@ -7,6 +7,20 @@ import type { IssuesState, ManualPanel, ManualState } from '../../types'
 /** The urgencies, most urgent first: the list's order. */
 export const URGENCIES = ['Crítica', 'Alta', 'Média', 'Baixa'] as const
 
+/** The place of an urgency in URGENCIES; 4 for none (change issues-urgency-order). */
+export const NO_URGENCY: number = URGENCIES.length
+
+const urgencyKey = (name: string): string => name.normalize('NFC').toLowerCase()
+const URGENCY_AT: ReadonlyMap<string, number> = new Map(URGENCIES.map((name, at) => [urgencyKey(name), at]))
+
+/**
+ * The most urgent of an issue's labels, as its place in URGENCIES (0 Crítica
+ * … 3 Baixa), or NO_URGENCY: case and Unicode form aside, never without the
+ * accent (design D2).
+ */
+export const urgencyOf = (labels: readonly string[]): number =>
+  labels.reduce((best: number, label) => Math.min(best, URGENCY_AT.get(urgencyKey(label)) ?? NO_URGENCY), NO_URGENCY)
+
 /** The label the issues of manual problems carry. */
 export const MANUAL_LABEL = 'manual-tecnico'
 

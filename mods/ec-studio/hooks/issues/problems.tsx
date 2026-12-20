@@ -309,7 +309,7 @@ export function problemsButtonOf($: Engine, ctx: PaneCtx, data: ManualData): Ren
   )
 }
 
-const SEV_COLOR: Record<string, string> = { Crítica: TONE.bad, Alta: TONE.warn, Média: TONE.note, Baixa: TONE.dim }
+export const SEV_COLOR: Record<string, string> = { Crítica: TONE.bad, Alta: TONE.warn, Média: TONE.note, Baixa: TONE.dim }
 
 /** The list of the manual's problems, in place of the issues. */
 export function problemsTab($: Engine, ctx: PaneCtx, issues: IssuesState, spec: SpecProject, data: ManualData): RenderChildren {

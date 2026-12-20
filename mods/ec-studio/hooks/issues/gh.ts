@@ -5,14 +5,14 @@ import type { EngineInterface } from 'claude-code'
 import type { Issue, IssuesFailure, IssuesState, LinkedIssue } from '../../types'
 import { run } from '../git.js'
 import { firstLine } from '../paths.js'
-import { MANUAL_LABEL, MANUAL_LABEL_DEF, linksOf } from './manual-problems.js'
+import { MANUAL_LABEL, MANUAL_LABEL_DEF, linksOf, urgencyOf } from './manual-problems.js'
 import type { LabelDef } from './manual-problems.js'
 
 type Engine = EngineInterface
 type Ran = { exitCode: number; stdout: string; stderr: string }
 
 /** The issues listed at most; one more is asked, to know there are more. */
-export const MAX_ISSUES = 100
+export const MAX_ISSUES = 1000
 /** Linked issues outside the list read on their own, at most, per read. */
 export const MAX_LINKED_READS = 10
 /** The issue body put in the prompt, at most. */
@@ -67,7 +67,11 @@ export const classifyRepoView = (ran: Ran, remoteUrl: string): RepoView => {
 
 type Listed = { number?: number; title?: string; labels?: { name?: string }[]; updatedAt?: string; url?: string }
 
-/** `gh issue list --json …`: the most recently updated first, 100 at most, and whether there were more. */
+/**
+ * `gh issue list --json …`: the first MAX_ISSUES as gh gives them (the newest
+ * made), and whether there were more; then by urgency, the most recently
+ * updated first within one, the higher number on a tie (design D1, D2).
+ */
 export const parseIssueList = (stdout: string): { issues: Issue[]; hasMore: boolean } | undefined => {
   const listed = parseJson(stdout)
 
@@ -83,9 +87,13 @@ export const parseIssueList = (stdout: string): { issues: Issue[]; hasMore: bool
       url: one.url ?? '',
     }))
     .filter(one => one.number > 0)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const kept = issues
+    .slice(0, MAX_ISSUES)
+    .map(issue => ({ issue, urgency: urgencyOf(issue.labels) }))
+    .sort((a, b) => a.urgency - b.urgency || b.issue.updatedAt.localeCompare(a.issue.updatedAt) || b.issue.number - a.issue.number)
+    .map(one => one.issue)
 
-  return { issues: issues.slice(0, MAX_ISSUES), hasMore: issues.length > MAX_ISSUES }
+  return { issues: kept, hasMore: issues.length > MAX_ISSUES }
 }
 
 /** `gh --version`: false when gh is not there (the shell's 127, or no process at all). */
@@ -109,7 +117,8 @@ export async function listIssues($: Engine, cwd: string, repo: string): Promise<
     $,
     ['gh', 'issue', 'list', '-R', repo, '--state', 'open', '--limit', String(MAX_ISSUES + 1), '--json', 'number,title,labels,updatedAt,url'],
     cwd,
-    30000,
+    // Ten pages of 100 at most (design D1).
+    60000,
   )
   const listed = ran.exitCode === 0 ? parseIssueList(ran.stdout) : undefined
 

@@ -4,7 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 import { forgetLabels, publishLabel } from '../hooks/issues/draft.js'
 import { classifyRepoView, createIssue, isAmbiguous, isLimitText, issueAsk, issueMarkdown, mentionsOf, parseIssueList, splitIssueText } from '../hooks/issues/gh.js'
 import { BULK_GAP_MS, LIMIT_RETRIES, LIMIT_WAIT_MS } from '../hooks/issues/problems.js'
-import { MARK_ROOM, fnv64, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
+import { MARK_ROOM, NO_URGENCY, fnv64, urgencyOf, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
 import type { ManualProblemRow } from '../hooks/issues/manual-problems.js'
 import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
 
@@ -669,7 +669,7 @@ const issuesOf = async ($: Engine, w: World) => {
 }
 const ghRuns = (w: World, what: string) => w.ran.filter(argv => argv[0] === 'gh' && argv.join(' ').includes(what)).length
 
-test('gh: each output maps to its state; more than 100 is told', () => {
+test('gh: each output maps to its state; more than 1000 is told', () => {
   const failed = (stderr: string, exitCode = 1) => ({ exitCode, stdout: '', stderr })
   expect(classifyRepoView(failed('please run:  gh auth login', 4), '').failure).toBe('no-login')
   expect(classifyRepoView(failed('none of the git remotes configured for this repository point to a known GitHub host'), 'git@gitlab.com:a/b.git')).toEqual({
@@ -688,13 +688,13 @@ test('gh: each output maps to its state; more than 100 is told', () => {
   // A fork with set-default: gh answers with the upstream, and that is the one shown.
   expect(classifyRepoView(ok(true), 'git@github.com:me/app.git')).toEqual({ failure: '', error: '', repo: 'up/app', repoUrl: 'https://github.com/up/app' })
   expect(classifyRepoView(ok(false), '').failure).toBe('disabled')
-  const many = JSON.stringify(Array.from({ length: 101 }, (_, at) => ({ number: at + 1, title: `t${at}`, labels: [], updatedAt: `2026-01-01T00:00:${String(at % 60).padStart(2, '0')}Z`, url: '' })))
+  const many = JSON.stringify(Array.from({ length: 1001 }, (_, at) => ({ number: at + 1, title: `t${at}`, labels: [], updatedAt: `2026-01-01T00:00:${String(at % 60).padStart(2, '0')}Z`, url: '' })))
   const listed = parseIssueList(many)
-  expect(listed?.issues).toHaveLength(100)
+  expect(listed?.issues).toHaveLength(1000)
   expect(listed?.hasMore).toBe(true)
 })
 
-test('issues: newest first, labels, the change citing it, a duplicate link warned; >100 told', async ($, on) => {
+test('issues: newest first, labels, the change citing it, a duplicate link warned; >1000 told', async ($, on) => {
   const w = world(on)
   w.files.set(`${LOGIN}/INTENT.md`, intentOf('Corrigir o login.', 'issues: [12]'))
   w.issues = [
@@ -711,10 +711,10 @@ test('issues: newest first, labels, the change citing it, a duplicate link warne
   expect(all).toContain('2 changes: add-export, fix-login')
   await ui.unmount()
 
-  w.issues = Array.from({ length: 101 }, (_, at) => ({ number: at + 1, title: `t${at}`, updatedAt: '2026-12-01T00:00:00Z' }))
+  w.issues = Array.from({ length: 1001 }, (_, at) => ({ number: at + 1, title: `t${at}`, updatedAt: '2026-12-01T00:00:00Z' }))
   const again = await $.ui.mount(pane)
   await again.press({ key: 'refresh' })
-  expect(await textOf(again as never)).toContain('mostrando 100 de mais de 100 · o abrir no navegador')
+  expect(await textOf(again as never)).toContain('mostrando 1000 de mais de 1000 · o abrir no navegador')
   await again.unmount()
 })
 
@@ -743,6 +743,168 @@ test('issues: gh missing, without login, off GitHub, issues off, offline keeping
   // The other sub-tabs keep answering.
   await ui.press({ key: 'sub-changes' })
   expect(await keysOf(ui, 'change:')).toEqual(['change:add-export', 'change:fix-login'])
+  await ui.unmount()
+})
+
+// ── Urgency groups (change issues-urgency-order) ───────────────────────────
+
+const labelled = (number: number, updatedAt: string, ...labels: string[]) => ({ number, title: `Issue ${number}`, labels: labels.map(name => ({ name })), updatedAt })
+/** The issue numbers and group titles, in the order drawn. */
+const groupsAndIssues = async (ui: Pick<Mounted, 'findAll'>): Promise<string[]> => {
+  const texts = ((await ui.findAll({ type: 'Text' })) as readonly Found[]).map(one => one.text)
+
+  return texts.filter(text => /^(Crítica|Alta|Média|Baixa|sem urgência) · \d+$/.test(text) || /^#\d+ /.test(text)).map(text => text.replace(/^(#\d+) .*/, '$1'))
+}
+const urgencyMix = () => [
+  labelled(10, '2026-12-09T00:00:00Z', 'Baixa'),
+  labelled(4, '2026-12-02T00:00:00Z', 'Alta'),
+  labelled(2, '2026-12-01T00:00:00Z', 'Crítica'),
+  labelled(30, '2026-12-08T00:00:00Z'),
+  labelled(5, '2026-12-03T00:00:00Z', 'Alta'),
+]
+
+test('urgencyOf: the most urgent label, case and Unicode form aside, never without the accent', () => {
+  expect(urgencyOf(['Baixa', 'alta'])).toBe(1)
+  expect(urgencyOf(['Me\u0301dia'])).toBe(2)
+  expect(urgencyOf(['CRÍTICA', 'bug'])).toBe(0)
+  expect(urgencyOf(['Critica'])).toBe(NO_URGENCY)
+  expect(urgencyOf([])).toBe(NO_URGENCY)
+})
+
+test('parseIssueList: cut by gh order first, then urgency, date and number', () => {
+  const row = (number: number, updatedAt: string, ...labels: string[]) => ({ number, title: `t${number}`, labels: labels.map(name => ({ name })), updatedAt, url: '' })
+  const thousand = Array.from({ length: 1000 }, (_, at) => row(2000 - at, '2026-01-01T00:00:00Z'))
+  // gh gives the newest made first: a Crítica past the 1000th stays out.
+  const over = parseIssueList(JSON.stringify([...thousand, row(1, '2026-12-31T00:00:00Z', 'Crítica')]))
+  expect(over?.issues).toHaveLength(1000)
+  expect(over?.hasMore).toBe(true)
+  expect(over?.issues.some(issue => issue.number === 1)).toBe(false)
+  const exact = parseIssueList(JSON.stringify(thousand))
+  expect(exact?.issues).toHaveLength(1000)
+  expect(exact?.hasMore).toBe(false)
+  const tie = parseIssueList(JSON.stringify([row(3, '2026-01-01T00:00:00Z', 'Alta'), row(9, '2026-01-01T00:00:00Z', 'Alta'), row(1, '2026-01-01T00:00:00Z', 'Crítica')]))
+  expect(tie?.issues.map(issue => issue.number)).toEqual([1, 9, 3])
+})
+
+test('Repositório com issues abertas', async ($, on) => {
+  const w = world(on)
+  w.issues = [labelled(3, '2026-12-01T00:00:00Z'), labelled(7, '2026-12-09T00:00:00Z', 'bug')]
+  const ui = await issuesOf($, w)
+  expect(await groupsAndIssues(ui)).toEqual(['#7', '#3'])
+  await ui.unmount()
+})
+
+test('Mais de 1000 issues', async ($, on) => {
+  const w = world(on)
+  // gh gives the newest made first; the oldest, a Crítica, is the 1001st.
+  w.issues = [...Array.from({ length: 1000 }, (_, at) => labelled(1001 - at, '2026-12-01T00:00:00Z', at === 999 ? 'Alta' : 'Baixa')), labelled(1, '2026-12-01T00:00:00Z', 'Crítica')]
+  const ui = await issuesOf($, w)
+  const list = w.ran.find(argv => argv[1] === 'issue' && argv[2] === 'list' && !argv.includes('--label'))
+  expect(list?.slice(list.indexOf('--limit'), list.indexOf('--limit') + 2)).toEqual(['--limit', '1001'])
+  const shown = await groupsAndIssues(ui)
+  expect(shown.filter(one => one.startsWith('#'))).toHaveLength(1000)
+  expect(shown.slice(0, 3)).toEqual(['Alta · 1', '#2', 'Baixa · 999'])
+  expect(shown).not.toContain('#1')
+  expect(await textOf(ui)).toContain('mostrando 1000 de mais de 1000 · o abrir no navegador')
+  await ui.unmount()
+})
+
+test('Exatamente 1000 issues', async ($, on) => {
+  const w = world(on)
+  w.issues = Array.from({ length: 1000 }, (_, at) => labelled(1000 - at, '2026-12-01T00:00:00Z'))
+  const ui = await issuesOf($, w)
+  expect(await keysOf(ui, 'issue:')).toHaveLength(1000)
+  expect(await textOf(ui)).not.toContain('mostrando')
+  await ui.unmount()
+})
+
+test('Mais de 100 issues', async ($, on) => {
+  const w = world(on)
+  w.issues = Array.from({ length: 170 }, (_, at) => labelled(170 - at, '2026-12-01T00:00:00Z', at >= 168 ? 'Crítica' : 'Baixa'))
+  const ui = await issuesOf($, w)
+  expect(await keysOf(ui, 'issue:')).toHaveLength(170)
+  expect((await keysOf(ui, 'issue:')).slice(0, 2)).toEqual(['issue:2', 'issue:1'])
+  expect(await textOf(ui)).not.toContain('mostrando')
+  await ui.unmount()
+})
+
+test('Ordem pela urgência', async ($, on) => {
+  const w = world(on)
+  w.issues = urgencyMix()
+  const ui = await issuesOf($, w)
+  expect(await groupsAndIssues(ui)).toEqual(['Crítica · 1', '#2', 'Alta · 2', '#5', '#4', 'Baixa · 1', '#10', 'sem urgência · 1', '#30'])
+  await ui.unmount()
+})
+
+test('Cursor pula os títulos', async ($, on) => {
+  const w = world(on)
+  w.issues = urgencyMix()
+  const ui = await issuesOf($, w)
+  // Group titles are not buttons: the cursor walks the issues alone.
+  expect(await keysOf(ui, 'igroup')).toEqual([])
+  // The buttons stand under the cursor's issue: #2 (last of Crítica), then j to #5 (first of Alta).
+  await ui.press({ key: 'key-down' })
+  expect(await keysOf(ui, 'iact:read:')).toEqual(['iact:read:2'])
+  await ui.press({ key: 'key-down' })
+  expect(await keysOf(ui, 'iact:read:')).toEqual(['iact:read:5'])
+  await ui.unmount()
+})
+
+test('Dois rótulos de urgência', async ($, on) => {
+  const w = world(on)
+  w.issues = [labelled(8, '2026-12-01T00:00:00Z', 'Baixa', 'alta'), labelled(9, '2026-12-05T00:00:00Z', 'Média')]
+  const ui = await issuesOf($, w)
+  expect(await groupsAndIssues(ui)).toEqual(['Alta · 1', '#8', 'Média · 1', '#9'])
+  await ui.unmount()
+})
+
+test('Filtro com grupos', async ($, on) => {
+  const w = world(on)
+  w.issues = [
+    { ...labelled(1, '2026-12-01T00:00:00Z', 'Alta'), title: 'login quebra' },
+    { ...labelled(2, '2026-12-02T00:00:00Z', 'Alta'), title: 'login lento' },
+    { ...labelled(3, '2026-12-03T00:00:00Z', 'Crítica'), title: 'export' },
+    { ...labelled(4, '2026-12-04T00:00:00Z', 'Baixa'), title: 'login cor' },
+  ]
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'login', kind: 'change' })
+  expect(await groupsAndIssues(ui)).toEqual(['Alta · 2', '#2', '#1', 'Baixa · 1', '#4'])
+  await ui.unmount()
+})
+
+test('Filtro só com issues sem urgência', async ($, on) => {
+  const w = world(on)
+  w.issues = [{ ...labelled(1, '2026-12-01T00:00:00Z', 'Alta'), title: 'login' }, { ...labelled(2, '2026-12-02T00:00:00Z'), title: 'docs a' }, { ...labelled(3, '2026-12-03T00:00:00Z'), title: 'docs b' }]
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'docs', kind: 'change' })
+  expect(await groupsAndIssues(ui)).toEqual(['#3', '#2'])
+  await ui.unmount()
+})
+
+test('Workbench na sub-aba Issues', async ($, on) => {
+  const w = world(on)
+  w.issues = [labelled(4, '2026-12-09T00:00:00Z', 'Baixa'), labelled(6, '2026-12-01T00:00:00Z', 'Alta')]
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-workbench' })
+  await ui.unmount()
+  const wb = await $.ui.mount({ ...pane, requestId: 'ec-studio-wb', props: { ...pane.props, bodyColumns: 140, title: 'ec-studio · Workbench', placement: 'full' } } as never)
+  const list = (await wb.find({ key: 'wb-list' }))?.text ?? ''
+  expect(list.indexOf('Alta · 1')).toBeGreaterThanOrEqual(0)
+  expect(list.indexOf('Alta · 1')).toBeLessThan(list.indexOf('#6'))
+  expect(list.indexOf('#6')).toBeLessThan(list.indexOf('Baixa · 1'))
+  expect(list.indexOf('Baixa · 1')).toBeLessThan(list.indexOf('#4'))
+  expect((await wb.find({ key: 'wb-detail' }))?.text).toContain('#6')
+  await wb.unmount()
+})
+
+test('Issue que não veio do manual', async ($, on) => {
+  const w = world(on)
+  w.issues = [labelled(7, '2026-12-09T00:00:00Z', 'bug'), labelled(3, '2026-12-01T00:00:00Z', 'Crítica')]
+  const ui = await issuesOf($, w)
+  expect(await groupsAndIssues(ui)).toEqual(['Crítica · 1', '#3', 'sem urgência · 1', '#7'])
   await ui.unmount()
 })
 
