@@ -15,7 +15,7 @@ import { patch, readView } from '../repo.js'
 import { addIssue, issueFromIntent } from '../spec/parse.js'
 import { refreshSpec } from '../spec/state.js'
 import { TONE } from '../ui-kit.js'
-import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, ensureLabel, failureTitleOf, mentionsOf, splitIssueText } from './gh.js'
+import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, ensureLabel, failureTitleOf, isLimitText, mentionsOf, splitIssueText } from './gh.js'
 import { MARK_ROOM, labelsOf, markOf, problemDraft } from './manual-problems.js'
 import type { ManualProblemRow } from './manual-problems.js'
 import { ensureIssues, linkManualIssue, readIssues, readManualIssues, refreshIssues, refreshManualIssues } from './state.js'
@@ -63,7 +63,7 @@ export async function createProblemIssue(
   urgencia: string,
   title: string,
   body: string,
-): Promise<{ kind: 'made'; number: number } | { kind: 'failed'; error: string }> {
+): Promise<{ kind: 'made'; number: number } | { kind: 'failed'; error: string; isLimited: boolean; isTimedOut: boolean }> {
   const labels = labelsOf(urgencia)
 
   for (const label of labels) {
@@ -73,7 +73,8 @@ export async function createProblemIssue(
       const failed = await ensureLabel($, cwd, repo, label)
 
       if (failed !== '') {
-        return { kind: 'failed', error: failed }
+        // ensureLabel looks again before failing: a label never needs the links read again.
+        return { kind: 'failed', error: failed, isLimited: isLimitText(failed), isTimedOut: false }
       }
       labelled.add(seen)
     }
@@ -86,7 +87,7 @@ export async function createProblemIssue(
       labelled.delete(`${repo}\n${label.name}`)
     }
 
-    return { kind: 'failed', error: made.error }
+    return { kind: 'failed', error: made.error, isLimited: made.isLimited, isTimedOut: made.isTimedOut }
   }
   await linkManualIssue($, id, made.number)
 

@@ -2,7 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 import { forgetLabels, publishLabel } from '../hooks/issues/draft.js'
-import { classifyRepoView, isAmbiguous, issueAsk, issueMarkdown, mentionsOf, parseIssueList, splitIssueText } from '../hooks/issues/gh.js'
+import { classifyRepoView, createIssue, isAmbiguous, isLimitText, issueAsk, issueMarkdown, mentionsOf, parseIssueList, splitIssueText } from '../hooks/issues/gh.js'
+import { BULK_GAP_MS, LIMIT_RETRIES, LIMIT_WAIT_MS } from '../hooks/issues/problems.js'
 import { MARK_ROOM, fnv64, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
 import type { ManualProblemRow } from '../hooks/issues/manual-problems.js'
 import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
@@ -83,6 +84,14 @@ type World = {
   /** The repository's labels, and what `gh label create` does instead of making one. */
   labels: string[]
   labelFails?: string
+  /** Only the `gh label create` of this name fails, with HTTP 403. */
+  labelFailsFor?: string
+  /** What the n-th `gh issue create` (from 1) does, in place of `create`; undefined leaves `create`. */
+  onIssueCreate?: (call: number) => World['create']
+  /** A line the n-th `gh label create` of this name (from 1) fails with; undefined makes it. */
+  onLabelCreate?: (name: string, call: number) => string | undefined
+  issueCreateCalls: number
+  labelCreateCalls: Map<string, number>
   /** `gh label create` fails, but the label is there afterwards (made meanwhile). */
   isLabelRace?: boolean
   /** The issues with the label manual-tecnico, as `gh issue list --label` gives them, or its failure, or a wait. */
@@ -137,6 +146,8 @@ const world = (on: On): World => {
     labels: [],
     manualIssues: [],
     createdLabels: [],
+    issueCreateCalls: 0,
+    labelCreateCalls: new Map(),
   }
   const listed = {
     changes: [
@@ -260,6 +271,12 @@ const world = (on: On): World => {
           return done('HTTP 422: Validation Failed (already_exists)', 1)
         }
         if (w.labelFails !== undefined) return done(w.labelFails, 1)
+        if (w.labelFailsFor !== undefined && argv[3] === w.labelFailsFor) return done('HTTP 403: Resource not accessible', 1)
+        const name = argv[3] ?? ''
+        const labelCall = (w.labelCreateCalls.get(name) ?? 0) + 1
+        w.labelCreateCalls.set(name, labelCall)
+        const labelFails = w.onLabelCreate?.(name, labelCall)
+        if (labelFails !== undefined) return done(labelFails, 1)
         w.labels.push(argv[3] ?? '')
         return done('')
       }
@@ -269,6 +286,7 @@ const world = (on: On): World => {
       }
       if (argv[1] === 'issue' && argv[2] === 'create') {
         await w.createGate
+        const create = w.onIssueCreate?.(++w.issueCreateCalls) ?? w.create
         const labels = argv.filter(one => one.startsWith('--label=')).map(one => one.slice('--label='.length))
         w.createdLabels.push(labels)
         const title = argv.find(one => one.startsWith('--title='))?.slice('--title='.length) ?? ''
@@ -281,13 +299,13 @@ const world = (on: On): World => {
 
           return number
         }
-        if (w.create !== undefined && w.create !== 'no-url' && 'fails' in w.create) return done(w.create.fails, 1)
-        if (w.create !== undefined && w.create !== 'no-url' && 'timeout' in w.create) {
-          if (w.create.timeout === 'made') make()
+        if (create !== undefined && create !== 'no-url' && 'fails' in create) return done(create.fails, 1)
+        if (create !== undefined && create !== 'no-url' && 'timeout' in create) {
+          if (create.timeout === 'made') make()
           return { deny: 'process timed out after 60000ms' } as never
         }
         const number = make()
-        return done(w.create === 'no-url' ? 'Creating issue in acme/app\n' : `https://github.com/acme/app/issues/${number}\n`)
+        return done(create === 'no-url' ? 'Creating issue in acme/app\n' : `https://github.com/acme/app/issues/${number}\n`)
       }
       if (argv[1] === 'issue' && argv[2] === 'list' && argv.includes('--author')) {
         return done(JSON.stringify(w.issues.filter(one => one.createdAt !== undefined).map(one => ({ number: one.number, title: one.title, createdAt: one.createdAt }))))
@@ -1125,6 +1143,39 @@ test('createIssue: argv with --title= and --body=, the number from the URL, no U
   await ui.unmount()
 })
 
+test('isLimitText: what counts as GitHub limiting what is made', () => {
+  for (const text of ['HTTP 403: You have exceeded a secondary rate limit', 'was submitted too quickly', 'HTTP 429: Too Many Requests', 'Error: process timed out after 60000ms']) {
+    expect(isLimitText(text)).toBe(true)
+  }
+  for (const text of ['HTTP 422: Validation Failed', 'HTTP 403: Resource not accessible', 'connection reset by peer', 'spawn gh ENOENT']) {
+    expect(isLimitText(text)).toBe(false)
+  }
+})
+
+test('createIssue: a timeout with no issue found is limited and timed out; one found is created', async () => {
+  // A bare engine: gh answers create with `create`, and the title search with `found`.
+  const engineOf = (create: () => { exitCode: number; stdout: string; stderr: string }, found: string) =>
+    ({
+      clock: { now: async () => 1_800_000_000_000 },
+      process: {
+        run: async (argv: readonly string[]) => {
+          if (argv.includes('create')) return create()
+          return { exitCode: 0, stdout: found, stderr: '' }
+        },
+      },
+    }) as never
+  const timedOut = () => {
+    throw new Error('process timed out after 60000ms')
+  }
+  const hit = JSON.stringify([{ number: 13, title: 'Feita', createdAt: new Date(1_800_000_000_000).toISOString() }])
+
+  expect(await createIssue(engineOf(timedOut, '[]'), ROOT, 'acme/app', 'Perdida', 'b')).toEqual({ kind: 'failed', error: 'Error: process timed out after 60000ms', isLimited: true, isTimedOut: true })
+  expect(await createIssue(engineOf(timedOut, hit), ROOT, 'acme/app', 'Feita', 'b')).toEqual({ kind: 'created', number: 13 })
+  const failing = (stderr: string) => engineOf(() => ({ exitCode: 1, stdout: '', stderr }), '[]')
+  expect(await createIssue(failing('HTTP 429: Too Many Requests'), ROOT, 'acme/app', 'Limitada', 'b')).toEqual({ kind: 'failed', error: 'HTTP 429: Too Many Requests', isLimited: true, isTimedOut: false })
+  expect(await createIssue(failing('connection reset by peer'), ROOT, 'acme/app', 'Rede', 'b')).toEqual({ kind: 'failed', error: 'connection reset by peer', isLimited: false, isTimedOut: false })
+})
+
 test('Guardar sem publicar', async ($, on) => {
   const w = world(on)
   w.issues = [...ONE_ISSUE]
@@ -1877,6 +1928,9 @@ test('Issue criada com o rótulo: the label made once, the mark at the end of th
   await openProblems(ui)
   await publishProblem(ui)
   expect(w.ran.find(argv => argv[1] === 'label' && argv[2] === 'create')).toEqual(['gh', 'label', 'create', 'manual-tecnico', '-R', 'acme/app', '--color', '5319E7', '--description', 'Problema do manual técnico'])
+  // Ordem dos rótulos: manual-tecnico, then Crítica, then the issue.
+  const gh = w.ran.filter(argv => argv[0] === 'gh' && ((argv[1] === 'label' && argv[2] === 'create') || (argv[1] === 'issue' && argv[2] === 'create')))
+  expect(gh.map(argv => (argv[2] === 'create' && argv[1] === 'label' ? argv[3] : 'issue'))).toEqual(['manual-tecnico', 'Crítica', 'issue'])
   expect(w.created.at(-1)?.body.endsWith(`\n\n${markOf(rowOf(CRIT_A).id)}`)).toBe(true)
   expect(w.created.at(-1)?.title).toBe(CRIT_A)
   expect(w.createdLabels.at(-1)).toEqual(['manual-tecnico', 'Crítica'])
@@ -1904,6 +1958,61 @@ test('Rótulo com outra caixa: no new label', async ($, on) => {
   await publishProblem(ui)
   expect(ghRuns(w, 'label create')).toBe(0)
   expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('Manual-Tecnico in another case is used, not made again', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labels = ['Manual-Tecnico']
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await publishProblem(ui)
+  expect(w.ran.filter(argv => argv[1] === 'label' && argv[2] === 'create' && argv[3]?.toLowerCase() === 'manual-tecnico')).toHaveLength(0)
+  expect(w.labels).toContain('Manual-Tecnico')
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('the urgency label is made when missing, with its colour', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labels = ['manual-tecnico']
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await publishProblem(ui)
+  expect(w.ran.filter(argv => argv[1] === 'label' && argv[2] === 'create')).toEqual([
+    ['gh', 'label', 'create', 'Crítica', '-R', 'acme/app', '--color', 'B60205', '--description', 'Urgência crítica (manual técnico)'],
+  ])
+  expect(w.createdLabels).toEqual([['manual-tecnico', 'Crítica']])
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('an urgency label in NFD counts as the same', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labels = ['manual-tecnico', 'Crítica'.normalize('NFD')]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await publishProblem(ui)
+  expect(ghRuns(w, 'label create')).toBe(0)
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a failed urgency label makes no issue', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labels = ['manual-tecnico']
+  w.labelFails = 'HTTP 403: Resource not accessible'
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await publishProblem(ui)
+  expect(w.ran.filter(argv => argv[1] === 'label' && argv[2] === 'create').map(argv => argv[3])).toEqual(['Crítica'])
+  expect(w.created).toHaveLength(0)
+  expect(w.toasts.at(-1)).toContain('HTTP 403: Resource not accessible')
+  expect((await draftField(ui))?.props.value).toBe(problemDraft(rowOf(CRIT_A)))
   await ui.unmount()
 })
 
@@ -1953,11 +2062,14 @@ test('Outra pessoa criou a issue antes; a failed issue asks for the label again 
   await publishProblem(ui)
   expect(w.toasts.at(-1)).toContain('HTTP 500: Server Error')
   const lists = ghRuns(w, 'label list')
+  const before = w.ran.length
   w.create = undefined
   await ui.input({ key: 'issue-draft', text: problemDraft(ROWS[1] as ManualProblemRow), kind: 'submit' })
   await ui.press({ key: 'key-issue-new' })
-  // Both labels of the problem are asked for again.
+  // Both labels of the problem are asked for again: manual-tecnico, then Crítica.
   expect(ghRuns(w, 'label list')).toBe(lists + 2)
+  const searches = w.ran.slice(before).filter(argv => argv[0] === 'gh' && argv[1] === 'label' && argv[2] === 'list').map(argv => argv[argv.indexOf('--search') + 1])
+  expect(searches).toEqual(['manual-tecnico', 'Crítica'])
   expect(w.created).toHaveLength(1)
   await ui.unmount()
 })
@@ -2110,6 +2222,7 @@ test('i with a filter: the count armed, then one issue per visible problem with 
   expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar 1 issue em acme/app? i de novo')
   expect(ghRuns(w, 'issue create')).toBe(0)
   await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
 
   expect(w.created).toHaveLength(1)
   expect(w.created[0]?.title).toBe(CRIT_B)
@@ -2130,6 +2243,7 @@ test('i without a filter: every problem with no issue, the label made once', asy
   await openProblems(ui)
   await ui.press({ key: 'iproblems-bulk' })
   await ui.press({ key: 'iproblems-bulk' })
+  await runBatch(ui, w)
   expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
   // Each issue carries manual-tecnico and its urgency; each label is made once.
   expect(w.createdLabels).toEqual(ROWS.map(row => ['manual-tecnico', row.urgencia]))
@@ -2150,20 +2264,15 @@ test('i stops at the first failure and keeps what it made', async ($, on) => {
   w.issues = [...ONE_ISSUE]
   const ui = await problemsUi($, w)
   await openProblems(ui)
-  let calls = 0
-  w.createGate = {
-    then: (resolve: () => void) => {
-      calls++
-      if (calls === 3) w.create = { fails: 'HTTP 403: rate limit' }
-      resolve()
-    },
-  } as never
+  // Falha na terceira: a failure that is not GitHub's limit stops at once.
+  w.onIssueCreate = call => (call === 3 ? { fails: 'HTTP 422: Validation Failed' } : undefined)
   await ui.press({ key: 'key-bulk' })
   await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
   expect(w.created).toHaveLength(2)
   // The third failed, and the five after it were never tried.
   expect(ghRuns(w, 'issue create')).toBe(3)
-  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: gh: HTTP 403: rate limit')
+  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: gh: HTTP 422: Validation Failed')
   expect(await textOf(ui)).toContain('#13')
   expect(await textOf(ui)).toContain('#14')
   await ui.unmount()
@@ -2201,6 +2310,57 @@ const held = () => {
 
   return { gate, release: () => release() }
 }
+
+/** The batch's line: making, or waiting for GitHub's limit. */
+const BATCH_LINE = /criando \d+ de \d+…|o GitHub limitou a criação/
+
+/** Moves the clock on, 1 s at a time, until the batch's line is gone (1000 s at most). */
+const runBatch = async (ui: Mounted, w: World) => {
+  for (let turn = 0; turn < 1000; turn++) {
+    if (!BATCH_LINE.test(await textOf(ui))) return
+    await w.clock.advance(1000)
+  }
+  throw new Error('the batch did not end')
+}
+
+test('Espera entre as issues: the second issue waits 2 s', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await gitRows(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  await w.clock.advance(0)
+  expect(ghRuns(w, 'issue create')).toBe(1)
+  expect(await textOf(ui)).toContain('#13')
+  expect(await textOf(ui)).toContain('criando 2 de 2…')
+  await w.clock.advance(BULK_GAP_MS - 1)
+  expect(ghRuns(w, 'issue create')).toBe(1)
+  await w.clock.advance(1)
+  expect(ghRuns(w, 'issue create')).toBe(2)
+  await runBatch(ui, w)
+  // At the end, the issues and the links are read again.
+  const lastCreate = w.ran.findLastIndex(argv => argv[1] === 'issue' && argv[2] === 'create')
+  expect(w.ran.slice(lastCreate).some(argv => argv[1] === 'issue' && argv[2] === 'list' && argv.includes('--label'))).toBe(true)
+  expect(w.ran.slice(lastCreate).some(argv => argv[1] === 'issue' && argv[2] === 'list' && !argv.includes('--label') && !argv.includes('--author'))).toBe(true)
+  await ui.unmount()
+})
+
+test('the batch goes on with the pane closed', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  await w.clock.advance(0)
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+  await w.clock.advance(8 * BULK_GAP_MS)
+  expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+})
 
 test('i in the help of the problems list', async ($, on) => {
   const w = world(on)
@@ -2255,6 +2415,7 @@ test('i during a batch starts no other', async ($, on) => {
   release()
   await making
   w.createGate = undefined
+  await runBatch(ui, w)
   expect(w.created).toHaveLength(2)
   await ui.unmount()
 })
@@ -2300,6 +2461,7 @@ test('i: a problem linked between the presses is left out', async ($, on) => {
   // Somebody else makes the issue of the first critical meanwhile.
   w.manualIssues = [{ number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
   await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
   expect(w.created.map(one => one.title)).toEqual([CRIT_B])
   await ui.unmount()
 })
@@ -2328,11 +2490,13 @@ test('i shows its progress', async ($, on) => {
   const { gate, release } = held()
   w.createGate = gate
   await ui.press({ key: 'key-bulk' })
-  const making = ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  const making = w.clock.advance(0)
   expect(await textOf(ui)).toContain('criando 1 de 2…')
   release()
   await making
   w.createGate = undefined
+  await runBatch(ui, w)
   expect(await textOf(ui)).not.toContain('criando')
   expect(w.created).toHaveLength(2)
   await ui.unmount()
@@ -2346,8 +2510,30 @@ test('i stops when the label cannot be made', async ($, on) => {
   await openProblems(ui)
   await ui.press({ key: 'key-bulk' })
   await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
   expect(w.created).toHaveLength(0)
   expect(w.toasts.at(-1)).toContain('parou em 1 de 8: gh: HTTP 403: Resource not accessible')
+  await ui.unmount()
+})
+
+test('a failed urgency label stops the batch', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labelFailsFor = 'Média'
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
+  expect(w.created.map(one => one.title)).toEqual(ROWS.slice(0, 4).map(row => row.txt))
+  expect(ROWS.slice(0, 4).map(row => row.urgencia)).toEqual(['Crítica', 'Crítica', 'Alta', 'Alta'])
+  expect(w.createdLabels.flat()).not.toContain('Média')
+  expect(w.createdLabels.flat()).not.toContain('Baixa')
+  expect(w.toasts.at(-1)).toContain('parou em 5 de 8: gh: HTTP 403: Resource not accessible')
+  expect(w.ran.filter(argv => argv[1] === 'label' && argv[2] === 'create').map(argv => argv[3])).toEqual(['manual-tecnico', 'Crítica', 'Alta', 'Média'])
+  // The ones made stay linked.
+  expect(w.manualIssues).toHaveLength(4)
+  for (const number of [13, 14, 15, 16]) expect(await textOf(ui)).toContain(`#${number}`)
   await ui.unmount()
 })
 
@@ -2366,7 +2552,230 @@ test('i stops at a body past the limit', async ($, on) => {
   await openProblems(ui)
   await ui.press({ key: 'key-bulk' })
   await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
   expect(w.created.map(one => one.title)).toEqual(['Curto'])
   expect(w.toasts.at(-1)).toContain(`parou em 2 de 2: o corpo passa de ${65536 - MARK_ROOM} caracteres`)
+  await ui.unmount()
+})
+
+// ── GitHub's limit in a batch (change manual-problems-bulk-pacing) ───────────
+
+const SECONDARY = 'HTTP 403: You have exceeded a secondary rate limit'
+const limitLine = (k: number, n: number, r: number) => `o GitHub limitou a criação: tento ${k} de ${n} de novo em 60 s (repetição ${r} de ${LIMIT_RETRIES})`
+
+/** A batch of the 8 problems, both presses made. */
+const startAll = async ($: Engine, w: World) => {
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+
+  return ui
+}
+
+/** Moves the clock on, 1 s at a time, until the list shows `text` (fails past 1000 s). */
+const until = async (ui: Mounted, w: World, text: string) => {
+  for (let turn = 0; turn < 1000; turn++) {
+    if ((await textOf(ui)).includes(text)) return
+    await w.clock.advance(1000)
+  }
+  throw new Error(`never shown: ${text}`)
+}
+
+const createRuns = (w: World) => w.ran.filter(argv => argv[1] === 'issue' && argv[2] === 'create')
+
+test('Limite e depois sucesso: no create for 60 s, then all 8 made', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { fails: SECONDARY } : undefined)
+  const ui = await startAll($, w)
+  await until(ui, w, 'o GitHub limitou a criação')
+  expect(createRuns(w)).toHaveLength(3)
+  await w.clock.advance(LIMIT_WAIT_MS - 1000)
+  expect(createRuns(w)).toHaveLength(3)
+  await runBatch(ui, w)
+  expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+  await ui.unmount()
+})
+
+test('Texto da espera: the problem, the batch and the try', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { fails: SECONDARY } : undefined)
+  const ui = await startAll($, w)
+  await until(ui, w, 'o GitHub limitou a criação')
+  expect(await textOf(ui)).toContain(limitLine(3, 8, 1))
+  await runBatch(ui, w)
+  await ui.unmount()
+})
+
+test('Tempo esgotado sem a issue: the third is made again after the wait', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { timeout: 'none' } : undefined)
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  expect(createRuns(w)).toHaveLength(9)
+  expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+  await ui.unmount()
+})
+
+test('Rótulo limitado: Média made after the wait, and its issue', async ($, on) => {
+  const w = world(on)
+  w.onLabelCreate = (name, call) => (name === 'Média' && call === 1 ? 'HTTP 429: Too Many Requests' : undefined)
+  const ui = await startAll($, w)
+  await until(ui, w, limitLine(5, 8, 1))
+  await runBatch(ui, w)
+  expect(w.labelCreateCalls.get('Média')).toBe(2)
+  expect(w.created).toHaveLength(8)
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+  await ui.unmount()
+})
+
+test('Erro comum numa repetição: stops at once', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { fails: SECONDARY } : call === 4 ? { fails: 'HTTP 422: Validation Failed' } : undefined)
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: gh: HTTP 422: Validation Failed')
+  expect(w.created).toHaveLength(2)
+  expect(createRuns(w)).toHaveLength(4)
+  await ui.unmount()
+})
+
+test('Erro de rede não é limite: stops with no wait', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { fails: 'connection reset by peer' } : undefined)
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  expect(w.toasts.some(one => one.includes('o GitHub limitou'))).toBe(false)
+  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: gh: connection reset by peer')
+  expect(createRuns(w)).toHaveLength(3)
+  await ui.unmount()
+})
+
+test('i durante a espera: no button, no key, no other batch', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { fails: SECONDARY } : undefined)
+  const ui = await startAll($, w)
+  await until(ui, w, 'o GitHub limitou a criação')
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
+  expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
+  await ui.press({ key: 'key-bulk' }).catch(() => undefined)
+  await runBatch(ui, w)
+  expect(w.created).toHaveLength(8)
+  expect(createRuns(w)).toHaveLength(9)
+  await ui.unmount()
+})
+
+test('A tentativa que esgotou o tempo criou a issue: linked by the read, no second one', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { timeout: 'made' } : undefined)
+  // The title search does not see it yet.
+  w.answer = line => (line.includes('--author @me') ? ['[]', 0] : undefined)
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
+  expect(createRuns(w)).toHaveLength(8)
+  expect(await textOf(ui)).toContain('#15')
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+  await ui.unmount()
+})
+
+test('Releitura falha antes de repetir: stops with the read failure', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => {
+    if (call !== 3) return undefined
+    w.manualListFails = 'HTTP 502'
+
+    return { timeout: 'none' }
+  }
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: não consegui conferir as issues já criadas: r tenta de novo')
+  expect(createRuns(w)).toHaveLength(3)
+  await ui.unmount()
+})
+
+test('Erro de limite explícito não relê: no read of the links before trying again', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call === 3 ? { fails: 'HTTP 429: Too Many Requests' } : undefined)
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  const at = (n: number) => w.ran.findIndex(argv => argv === createRuns(w)[n - 1])
+  expect(w.ran.slice(at(3), at(4)).filter(argv => argv[1] === 'issue' && argv[2] === 'list' && argv.includes('--label'))).toHaveLength(0)
+  expect(w.created).toHaveLength(8)
+  await ui.unmount()
+})
+
+test('Releitura limitada: one more limited try, and the links read again before the next', async ($, on) => {
+  const w = world(on)
+  let reads = 0
+  w.onIssueCreate = call => {
+    if (call !== 3) return undefined
+    w.manualListFails = SECONDARY
+    w.manualGate = {
+      then: (resolve: () => void) => {
+        reads++
+        if (reads === 2) w.manualListFails = undefined
+        resolve()
+      },
+    } as never
+
+    return { timeout: 'none' }
+  }
+  const ui = await startAll($, w)
+  await until(ui, w, limitLine(3, 8, 2))
+  await runBatch(ui, w)
+  w.manualGate = undefined
+  const at = (n: number) => w.ran.findIndex(argv => argv === createRuns(w)[n - 1])
+  expect(w.ran.slice(at(3), at(4)).filter(argv => argv[1] === 'issue' && argv[2] === 'list' && argv.includes('--label'))).toHaveLength(2)
+  expect(w.created).toHaveLength(8)
+  await ui.unmount()
+})
+
+test('Limite que não passa, then i again starts at the third', async ($, on) => {
+  const w = world(on)
+  w.onIssueCreate = call => (call >= 3 && call <= 6 ? { fails: SECONDARY } : undefined)
+  const ui = await startAll($, w)
+  await runBatch(ui, w)
+  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: o GitHub limitou a criação; i de novo em alguns minutos continua de onde parou')
+  expect(w.created).toHaveLength(2)
+  expect(createRuns(w)).toHaveLength(6)
+
+  // i depois da parada: the 6 left, from the third on.
+  await ui.press({ key: 'key-bulk' })
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar 6 issues em acme/app? i de novo')
+  await ui.press({ key: 'key-bulk' })
+  await runBatch(ui, w)
+  expect(w.created[2]?.title).toBe(ROWS[2]?.txt)
+  expect(w.created).toHaveLength(8)
+  await ui.unmount()
+})
+
+test('Recarga no meio do lote: the progress cleared, the button back', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await gitRows(ui)
+  const { gate, release } = held()
+  w.createGate = gate
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  const making = w.clock.advance(0)
+  expect(await textOf(ui)).toContain('criando 1 de 2…')
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
+
+  // A reload runs session.start again: the line left in the session's state goes.
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await ui.press({ key: 'refresh' })
+  expect(await textOf(ui)).not.toContain('criando')
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar as issues dos 2 problemas sem issue do filtro')
+
+  release()
+  await making
+  w.createGate = undefined
+  await runBatch(ui, w)
   await ui.unmount()
 })

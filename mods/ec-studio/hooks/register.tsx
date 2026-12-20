@@ -17,7 +17,7 @@ import { specTab } from './spec/tab.js'
 import { changeOfCall } from './spec/parse.js'
 import { APPLY_EXTENSION, ARCHIVE_EXTENSION, PROPOSE_EXTENSION, UPDATE_EXTENSION } from './spec/skill-ext.js'
 import { manualTotalOf, refreshProblems } from './issues/problems.js'
-import { ISSUES_REFRESH_MS, clearNotice, readIssues, readManualIssues, readNotice, refreshIssues, tickIssues } from './issues/state.js'
+import { ISSUES_REFRESH_MS, clearNotice, readIssues, readManualIssues, readNotice, refreshIssues, setManualProgress, tickIssues } from './issues/state.js'
 import { SPEC_REFRESH_MS, noteActivity, readActivity, readDoc, readSpec, refreshSpec, tickSpec } from './spec/state.js'
 import { FOOTER_ROWS, drawHeader, drawHelp, drawLegend } from './pane/chrome.js'
 import type { KeyDef } from './pane/cursor.js'
@@ -112,6 +112,9 @@ export const register: Register = on => {
     await followTheme($, true)
     $.clock.every(THEME_MS, () => void followTheme($))
     await patch($, { busy: '', armed: '', help: false, isFiltering: false })
+    // A batch of issues cut by a reload leaves its line in $.state: gone, so i
+    // can take the batch up again (change manual-problems-bulk-pacing, D6).
+    await setManualProgress($, '')
     // A new session (or a reload) starts in NORMAL; out of it, the file is
     // renewed so a pane that died stops counting after a minute.
     await startMode($)

@@ -257,7 +257,14 @@ export const mentionsOf = (text: string): string[] => [
 /** The number at the end of the URL `gh issue create` prints, or 0. */
 export const issueNumberOf = (stdout: string): number => Number(/\/issues\/(\d+)\s*$/.exec(stdout.trim())?.[1] ?? 0)
 
-export type Created = { kind: 'created'; number: number } | { kind: 'failed'; error: string }
+/**
+ * A failure that is GitHub limiting what is made: out of time, or an answer
+ * that says so (change manual-problems-bulk-pacing, design D2).
+ */
+export const isLimitText = (text: string): boolean => /timed? ?out|timeout|rate limit|submitted too quickly|HTTP 429/i.test(text)
+
+/** A failure says whether it was GitHub's limit, and whether gh ran out of time with no issue found. */
+export type Created = { kind: 'created'; number: number } | { kind: 'failed'; error: string; isLimited: boolean; isTimedOut: boolean }
 
 /** A failure that does not say whether the issue was made: out of time, no process, or the network gone before an answer. */
 export const isAmbiguous = (ran: Ran): boolean =>
@@ -304,7 +311,10 @@ export async function createIssue($: Engine, cwd: string, repo: string, title: s
     }
   }
 
-  return { kind: 'failed', error: firstLine(ran.stderr || ran.stdout) || `gh saiu com ${ran.exitCode}` }
+  const error = firstLine(ran.stderr || ran.stdout) || `gh saiu com ${ran.exitCode}`
+  const isTimedOut = ran.exitCode === -1 && /timed? ?out|timeout/i.test(ran.stderr)
+
+  return { kind: 'failed', error, isLimited: isTimedOut || isLimitText(error), isTimedOut }
 }
 
 /** The first line the Issues sub-tab shows for a failure ('' for none). */

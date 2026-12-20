@@ -14,7 +14,7 @@ import { patch, readView } from '../repo.js'
 import { TONE } from '../ui-kit.js'
 import { confirmed } from '../confirm.js'
 import { createProblemIssue, draftActions, draftBoxOf, draftKey, linksBlockOf } from './draft.js'
-import { MAX_ISSUE_BODY_CHARS, splitIssueText } from './gh.js'
+import { MAX_ISSUE_BODY_CHARS, isLimitText, splitIssueText } from './gh.js'
 import type { DraftScope } from './draft.js'
 import { MARK_ROOM, manualProblemsAvailable, matchesProblem, problemDraft, problemsOf } from './manual-problems.js'
 import type { ManualProblemRow } from './manual-problems.js'
@@ -96,22 +96,44 @@ export const bulkLabel = (count: number, isFiltered: boolean): string =>
     ? `criar a issue do problema sem issue${isFiltered ? ' do filtro' : ''}`
     : `criar as issues dos ${count} problemas sem issue${isFiltered ? ' do filtro' : ''}`
 
-// One batch at a time.
-let isMaking = false
+/** Between one problem of a batch and the next (change manual-problems-bulk-pacing, D4). */
+export const BULK_GAP_MS = 2000
+/** The wait after GitHub limits what is made, and how many times a problem is tried again. */
+export const LIMIT_WAIT_MS = 60_000
+export const LIMIT_RETRIES = 3
+
+/** The batch going on: one problem per timer (design D1), so no wait counts in a hook's budget. */
+type Batch = {
+  rows: ManualProblemRow[]
+  repo: string
+  cwd: string
+  /** The problem at hand, from 0. */
+  index: number
+  made: number
+  /** The limited tries again of the problem at hand. */
+  retries: number
+  /** The last try ran out of time with no issue found: read the links before trying again (D3). */
+  isReadDue: boolean
+}
+
+// One batch at a time; undefined when none.
+let batch: Batch | undefined
+
+const limitedLine = (k: number, n: number, r: number) => `o GitHub limitou a criação: tento ${k} de ${n} de novo em ${LIMIT_WAIT_MS / 1000} s (repetição ${r} de ${LIMIT_RETRIES})`
 
 /**
  * i, twice: the issues of the problems the filter shows that have none, one
- * after the other, as `a` makes them. The links are read again first; the
- * first failure stops the rest.
+ * after the other, as `a` makes them, 2 s apart. The links are read again
+ * first. GitHub limiting what is made waits a minute and tries the same
+ * problem again; any other failure stops the rest.
  */
 export async function createVisible($: Engine, ctx: PaneCtx, count: number): Promise<void> {
-  if (isMaking || !(await confirmed($, ctx.chosen, `manual-bulk:${count}`))) {
+  if (batch !== undefined || !(await confirmed($, ctx.chosen, `manual-bulk:${count}`))) {
     return
   }
-  isMaking = true
-  let made = 0
-  let total = 0
+  const now: Batch = { rows: [], repo: '', cwd: '', index: 0, made: 0, retries: 0, isReadDue: false }
 
+  batch = now
   try {
     await setManualProgress($, 'conferindo as issues já criadas…')
     await refreshManualIssues($)
@@ -120,6 +142,7 @@ export async function createVisible($: Engine, ctx: PaneCtx, count: number): Pro
 
     if (why !== '') {
       $.ui.toast(`${ICON.warn} ${why}`)
+      await finish($, now)
 
       return
     }
@@ -127,40 +150,138 @@ export async function createVisible($: Engine, ctx: PaneCtx, count: number): Pro
 
     if (manual.result?.kind !== 'ok') {
       $.ui.toast(`${ICON.warn} o manual não está disponível`)
+      await finish($, now)
 
       return
     }
-    const rows = problemsOf(manual.result.data).filter(row => matchesProblem(row, view.filter) && links.byId[row.id] === undefined)
-    const cwd = ctx.state.root || (await $.session.cwd())
+    now.rows = problemsOf(manual.result.data).filter(row => matchesProblem(row, view.filter) && links.byId[row.id] === undefined)
+    now.repo = state.repo
+    now.cwd = ctx.state.root || (await $.session.cwd())
+    if (now.rows.length === 0) {
+      await finish($, now)
 
-    total = rows.length
-    for (const [index, row] of rows.entries()) {
-      await setManualProgress($, `criando ${index + 1} de ${total}…`)
-      const { title, body } = splitIssueText(problemDraft(row))
-
-      if (body.length > MAX_ISSUE_BODY_CHARS - MARK_ROOM) {
-        $.ui.toast(`${ICON.warn} parou em ${index + 1} de ${total}: o corpo passa de ${MAX_ISSUE_BODY_CHARS - MARK_ROOM} caracteres`)
-        break
-      }
-      const done = await createProblemIssue($, cwd, state.repo, row.id, row.urgencia, title, body)
-
-      if (done.kind === 'failed') {
-        $.ui.toast(`${ICON.warn} parou em ${index + 1} de ${total}: gh: ${done.error}`)
-        break
-      }
-      made++
+      return
     }
-    if (made === total && total > 0) {
-      $.ui.toast(`${ICON.check} ${made} ${made === 1 ? 'issue criada' : 'issues criadas'}`)
-    }
+    await setManualProgress($, `criando 1 de ${now.rows.length}…`)
+    later($, now, 0)
   } catch (error) {
     $.ui.toast(`${ICON.warn} ${String(error)}`)
-  } finally {
-    isMaking = false
-    await setManualProgress($, '')
-    if (made > 0) {
-      await Promise.all([refreshIssues($), refreshManualIssues($)])
+    await finish($, now)
+  }
+}
+
+/** The next step of this batch, in its own timer; a batch that ended (or a newer one) takes no step. */
+function later($: Engine, of: Batch, ms: number): void {
+  $.clock.after(ms, () => {
+    if (batch === of) {
+      void step($, of).catch(async (error: unknown) => {
+        $.ui.toast(`${ICON.warn} ${String(error)}`)
+        await finish($, of)
+      })
     }
+  })
+}
+
+/** One problem: made, linked by the links read again, tried again later, or the batch stopped. */
+async function step($: Engine, of: Batch): Promise<void> {
+  const total = of.rows.length
+  const row = of.rows[of.index] as ManualProblemRow
+  const at = `${of.index + 1} de ${total}`
+
+  if (of.isReadDue) {
+    await refreshManualIssues($)
+    const links = await readManualIssues($)
+
+    if (links.byId[row.id] !== undefined) {
+      // The try that ran out of time made it: linked by its mark, no second one.
+      await done($, of)
+
+      return
+    }
+    if (links.error !== '' && isLimitText(links.error)) {
+      await limited($, of)
+
+      return
+    }
+    const why = linksBlockOf(links)
+
+    if (why !== '') {
+      $.ui.toast(`${ICON.warn} parou em ${at}: ${why}`)
+      await finish($, of)
+
+      return
+    }
+    of.isReadDue = false
+  }
+  await setManualProgress($, `criando ${at}…`)
+  const { title, body } = splitIssueText(problemDraft(row))
+
+  if (body.length > MAX_ISSUE_BODY_CHARS - MARK_ROOM) {
+    $.ui.toast(`${ICON.warn} parou em ${at}: o corpo passa de ${MAX_ISSUE_BODY_CHARS - MARK_ROOM} caracteres`)
+    await finish($, of)
+
+    return
+  }
+  const made = await createProblemIssue($, of.cwd, of.repo, row.id, row.urgencia, title, body)
+
+  if (batch !== of) {
+    // Another batch took over meanwhile: the line is no longer this one's.
+    return
+  }
+  if (made.kind === 'made') {
+    await done($, of)
+
+    return
+  }
+  if (!made.isLimited) {
+    $.ui.toast(`${ICON.warn} parou em ${at}: gh: ${made.error}`)
+    await finish($, of)
+
+    return
+  }
+  of.isReadDue = made.isTimedOut
+  await limited($, of)
+}
+
+/** The problem at hand has its issue: on to the next, 2 s later, or the end. */
+async function done($: Engine, of: Batch): Promise<void> {
+  of.made++
+  of.index++
+  of.retries = 0
+  of.isReadDue = false
+  if (of.index >= of.rows.length) {
+    $.ui.toast(`${ICON.check} ${of.made} ${of.made === 1 ? 'issue criada' : 'issues criadas'}`)
+    await finish($, of)
+
+    return
+  }
+  await setManualProgress($, `criando ${of.index + 1} de ${of.rows.length}…`)
+  later($, of, BULK_GAP_MS)
+}
+
+/** GitHub limited the problem at hand: wait and try again, or stop after the last try. */
+async function limited($: Engine, of: Batch): Promise<void> {
+  const total = of.rows.length
+
+  if (of.retries >= LIMIT_RETRIES) {
+    $.ui.toast(`${ICON.warn} parou em ${of.index + 1} de ${total}: o GitHub limitou a criação; i de novo em alguns minutos continua de onde parou`)
+    await finish($, of)
+
+    return
+  }
+  of.retries++
+  await setManualProgress($, limitedLine(of.index + 1, total, of.retries))
+  later($, of, LIMIT_WAIT_MS)
+}
+
+/** The batch is over: the line gone, and the issues and links read again if any was made. */
+async function finish($: Engine, of: Batch): Promise<void> {
+  if (batch === of) {
+    batch = undefined
+  }
+  await setManualProgress($, '')
+  if (of.made > 0) {
+    await Promise.all([refreshIssues($), refreshManualIssues($)])
   }
 }
 
