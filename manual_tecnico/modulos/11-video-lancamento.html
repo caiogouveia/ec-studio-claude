@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11 · Vídeo de lançamento — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 11</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <h1>Vídeo de lançamento</h1>
+    <p class="lead">O filme de 45 s que apresenta o ec-studio em uso, gerado por código a partir de capturas reais do painel.</p>
+    <p class="meta">Escopo: <code>media/*</code></p>
+
+    <h2 id="visao-geral">1. Visão geral</h2>
+<p>Este módulo produz o vídeo de lançamento do ec-studio: 45 s, 16:9, 1920 × 1080, 60 fps, com trilha sintetizada, sem locução e com o texto em português. A mensagem é “tudo sem sair do Claude Code”. O problema de negócio: o mod é um painel de terminal, descrito só em texto, e quem chegava ao repositório não o via funcionando (<code>openspec/changes/archive/2026-12-19-ec-studio-launch-video/proposal.md</code>).</p>
+<p><strong>Usuários:</strong> quem avalia o plugin (vê o pôster no README e baixa o MP4 da release) e quem mantém o projeto (refaz as capturas e o render quando o painel muda). O repositório é privado, então o público é quem tem acesso a ele.</p>
+<p>O mod em <code>mods/ec-studio/</code> não faz parte deste módulo, e nada de <code>media/</code> entra no plugin instalado.</p>
+<h3>Submódulos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>Onde</th><th>Papel</th></tr></thead>
+<tbody>
+<tr><td>Projeto de demonstração</td><td><code>media/capturas/demo.sh</code> e <code>etapas/</code></td><td>Monta a loja fictícia que aparece nas telas</td></tr>
+<tr><td>Captura</td><td><code>capturar.mjs</code>, <code>cena.mjs</code>, <code>ansi.mjs</code>, <code>cenas.json</code></td><td>Dirige o Claude Code num tmux e gera PNG e texto</td></tr>
+<tr><td>Proteção de dados</td><td><code>varredura.mjs</code>, <code>testar-varredura.mjs</code></td><td>Barra a cena com dado pessoal</td></tr>
+<tr><td>Filme</td><td><code>media/lancamento/</code></td><td>Roteiro em dados, canvas, fontes, grade de batidas e pôster</td></tr>
+<tr><td>Ferramentas</td><td><code>mr.mjs</code>, <code>glifos.mjs</code>, <code>shotlist.py</code>, <code>storyboard.mjs</code></td><td>Ponte com a skill, conferências e documentos derivados</td></tr>
+</tbody></table></div>
+
+    <h2 id="componentes">2. Componentes</h2>
+<p>Não há endpoints, controllers, models, tabelas, jobs nem agendamentos: são scripts locais de linha de comando e uma página de canvas. Também não há CI no repositório (não existe <code>.github/</code>), e nenhum script de <code>scripts/</code> cita <code>media/</code>.</p>
+<h3>Comandos (<code>media/package.json</code>)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Comando</th><th>O que roda</th><th>Saída</th></tr></thead>
+<tbody>
+<tr><td><code>npm run demo</code></td><td><code>bash capturas/demo.sh</code></td><td><code>/tmp/ec-studio-demo/loja</code></td></tr>
+<tr><td><code>npm run capturar</code></td><td><code>node capturas/capturar.mjs</code></td><td><code>lancamento/assets/shots/&lt;cena&gt;.png</code> e <code>.txt</code></td></tr>
+<tr><td><code>npm run trilha</code></td><td>skill: <code>beats --synth</code>, semente 7</td><td><code>music.wav</code> e <code>beats.json</code></td></tr>
+<tr><td><code>npm run contato</code></td><td>skill: <code>render --contact</code></td><td>Folha com um quadro por batida</td></tr>
+<tr><td><code>npm run video</code> / <code>sfx</code> / <code>mix</code> / <code>poster</code></td><td>Scripts da skill via <code>mr.mjs</code></td><td><code>out/lancamento/</code></td></tr>
+<tr><td><code>npm run final</code></td><td>vídeo, efeitos, mix e pôster</td><td><code>out/lancamento/final.mp4</code></td></tr>
+<tr><td><code>npm run testar</code></td><td><code>glifos.mjs</code> e <code>testar-varredura.mjs</code></td><td>Código de saída 0 ou 1</td></tr>
+<tr><td><code>python3 shotlist.py</code> e <code>node storyboard.mjs</code></td><td>Derivam de <code>tomadas.json</code></td><td><code>docs/shotlist.md</code> e <code>out/lancamento/storyboard.png</code></td></tr>
+</tbody></table></div>
+<h3>Serviços e funções principais</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Função</th><th>Arquivo</th><th>Responsabilidade</th></tr></thead>
+<tbody>
+<tr><td><code>versaoPublicada()</code></td><td><code>capturar.mjs:35</code></td><td>Exige que a versão instalada do ec-studio tenha tag no remoto</td></tr>
+<tr><td><code>passo()</code> e <code>serie()</code></td><td><code>capturar.mjs:86, 108</code></td><td>Teclas e esperas de uma cena; série enquanto o agente trabalha</td></tr>
+<tr><td><code>gravarCena()</code></td><td><code>cena.mjs:16</code></td><td>Varre o recorte e só então grava o PNG</td></tr>
+<tr><td><code>parse()</code>, <code>toHtml()</code>, <code>renderPng()</code></td><td><code>ansi.mjs</code></td><td>ANSI em grade de células, HTML e PNG em escala 2</td></tr>
+<tr><td><code>padroes()</code> e <code>varrer()</code></td><td><code>varredura.mjs:22, 41</code></td><td>Padrões da máquina lidos na hora, com duas exceções permitidas</td></tr>
+<tr><td><code>enquadra()</code>, <code>camera()</code>, <code>cartao()</code></td><td><code>film.js:35, 42, 126</code></td><td>Recorte, zoom logarítmico e cartão final</td></tr>
+<tr><td><code>M.film()</code></td><td><code>lib/motion.js:240</code></td><td>Expõe <code>window.seek(t)</code> com desfoque de movimento (cópia da biblioteca da skill)</td></tr>
+</tbody></table></div>
+<h3>Dados e páginas</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Artefato</th><th>Conteúdo</th></tr></thead>
+<tbody>
+<tr><td><code>docs/tomadas.json</code></td><td>18 tomadas: batidas, captura, recortes em células, legenda, sons e marca</td></tr>
+<tr><td><code>film.json</code></td><td>Título, duração 45, formato 16x9 e instante do pôster (45,5)</td></tr>
+<tr><td><code>beats.json</code></td><td>Grade de 128 bpm, 96 batidas</td></tr>
+<tr><td><code>index.html</code></td><td>Única página: o canvas, com prévia por teclado e clique</td></tr>
+<tr><td><code>assets/shots/</code></td><td>Capturas em PNG, cada uma com o texto do recorte</td></tr>
+<tr><td><code>docs/style_guide.md</code>, <code>critique.md</code>, <code>shotlist.md</code></td><td>Estilo, três rodadas de crítica e roteiro em tabela</td></tr>
+<tr><td><code>fonts/</code></td><td>Inter Display e JetBrainsMono Nerd Font, com as licenças</td></tr>
+</tbody></table></div>
+
+    <h2 id="fluxos">3. Fluxos</h2>
+<h3>Captura de uma cena</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Conferir versão instalada e tag no remoto] --> B[Remontar a loja com demo.sh]
+  B --> C[Abrir o Claude Code num tmux 160 por 45]
+  C --> D[Enviar teclas da cena]
+  D --> E[Esperar a tela estabilizar]
+  E --> F{Painel mostra a versão}
+  F -- não --> X[Cena falha]
+  F -- sim --> G{Varredura do recorte limpa}
+  G -- não --> X
+  G -- sim --> H[Converter ANSI em HTML]
+  H --> I[Gravar PNG e TXT]
+</pre>
+<p>Uma sessão só percorre as cenas na ordem de <code>cenas.json</code>, e cada uma começa com Escape. Uma falha não interrompe as demais, mas o processo termina com código 1. A cena <code>agente</code> é marcada como separada e só roda pelo nome.</p>
+<h3>Da grade de batidas ao MP4</h3>
+<pre class="mermaid">
+flowchart LR
+  T[npm run trilha] --> BJ[beats.json e music.wav]
+  BJ --> F[film.js]
+  R[tomadas.json] --> F
+  S[capturas PNG] --> F
+  F --> V[render do vídeo]
+  F --> E[efeitos sonoros]
+  V --> M[mix a -14 LUFS]
+  E --> M
+  M --> FM[final.mp4]
+  F --> P[poster.png]
+</pre>
+<p>A cada quadro, <code>draw()</code> acha a tomada pela batida, calcula a câmera, desenha a captura acima da faixa das legendas e põe o sublinhado e o texto (<code>film.js:161-178</code>). Um instante igual ou maior que a duração pinta o pôster: o quadro da batida 7,68, sem a legenda. O <code>poster.png</code> do repositório é uma cópia commitada; o render grava em <code>out/</code>.</p>
+<h3>Publicação</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant A as Autor
+  participant G as GitHub
+  A->>G: cria o repositório de demonstração
+  A->>G: captura publica uma issue ao vivo
+  A->>A: render e aprovação do vídeo
+  A->>G: release na tag ec-studio-v0.5.0 com o MP4
+  A->>G: push do README com o pôster
+  A->>G: apaga o repositório de demonstração
+</pre>
+<p>Os passos no GitHub foram manuais, com confirmação, e estão registrados em <code>openspec/changes/archive/2026-12-19-ec-studio-launch-video/VERIFY.md</code>. A distribuição em si é do módulo 10.</p>
+
+    <h2 id="regras">4. Regras de negócio</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Regra</th><th>Onde é garantida</th></tr></thead>
+<tbody>
+<tr><td>45 s (±0,5), 1920 × 1080, 60 fps, H.264 yuv420p, −14 LUFS e −1 dBTP</td><td><code>openspec/specs/launch-video/spec.md</code>; conferida à mão (VERIFY.md)</td></tr>
+<tr><td>As quatro áreas do painel aparecem: Git; Specs e Issues; Projeto e Manual; Arquivos, Diffs e Workbench</td><td><code>tomadas.json</code> e a tabela em <code>critique.md</code></td></tr>
+<tr><td>Só telas reais; o filme desenha apenas legendas, sublinhado e cartão final</td><td><code>film.js</code></td></tr>
+<tr><td>Cartão final parado por pelo menos 1,5 s, com os dois comandos de instalação</td><td><code>tomadas.json</code>, tomada 18</td></tr>
+<tr><td>Texto de terminal a ler com célula de pelo menos 26 px; legendas com altura de x de pelo menos 22 px</td><td>Só na crítica manual</td></tr>
+<tr><td>Nenhum PNG é gravado se a varredura achar dado pessoal</td><td><code>cena.mjs:18-21</code></td></tr>
+<tr><td>A versão capturada precisa ter tag <code>ec-studio-v&lt;versão&gt;</code> no remoto</td><td><code>capturar.mjs:35-42</code></td></tr>
+<tr><td>O projeto de demonstração fica em <code>/tmp</code></td><td><code>demo.sh:19</code> (ver o problema 3)</td></tr>
+<tr><td>MP4, áudio e <code>node_modules</code> ficam fora do git</td><td><code>.gitignore</code></td></tr>
+<tr><td>Roteiro aprovado antes da animação, e pelo menos 3 rodadas de crítica com notas 8 ou mais</td><td>Processo; registrado em <code>shotlist.md</code> e <code>critique.md</code></td></tr>
+<tr><td>O README mostra o pôster com link para a release</td><td><code>README.md:3-5</code> e <code>mods/ec-studio/README.md:3</code></td></tr>
+</tbody></table></div>
+<p>O vídeo e os links apontam para a 0.5.0, a versão mostrada nas telas. O plugin já está na 0.5.1 (<code>mods/ec-studio/.claude-plugin/plugin.json:3</code>). Isso é coerente com a regra, e uma versão nova não atualiza o vídeo sozinha.</p>
+
+    <h2 id="exemplos">5. Exemplos práticos</h2>
+<h3>Reproduzir o vídeo num clone</h3>
+<pre><code>cd media
+npm ci
+npx playwright install chromium
+npm run trilha     # precisa vir antes: o áudio não está no git
+npm run final      # out/lancamento/final.mp4 e poster.png</code></pre>
+<p>Precisa da skill <code>motion-reel</code> instalada (ou de <code>MOTION_REEL_SKILL</code>), do ffmpeg e do <code>uv</code>.</p>
+<h3>Revisar sem renderizar tudo</h3>
+<pre><code>npm run contato
+python3 shotlist.py
+node storyboard.mjs</code></pre>
+<h3>Refazer só algumas cenas depois de mudar o painel</h3>
+<pre><code>node capturas/capturar.mjs git git-merge
+node capturas/capturar.mjs agente    # grava agente-01.png, agente-02.png, ...</code></pre>
+<p>Exige o repositório de demonstração recriado, porque o anterior foi apagado. A série do agente não é determinística: o filme espera <code>agente-01</code> em 3/6 e <code>agente-03</code> em 6/6, então os recortes podem precisar de ajuste.</p>
+<h3>Mudar uma legenda</h3>
+<pre><code>// lancamento/docs/tomadas.json
+"legenda": "Stage e commit sem digitar git.",
+"ate": [0, 2, 71, 9]   // coluna, linha, colunas, linhas</code></pre>
+<p>O <code>film.js</code> lê o roteiro em tempo de execução. A spec pede nova aprovação do roteiro quando ele muda.</p>
+<h3>Cena barrada pela varredura</h3>
+<pre><code>ERRO  cena resumo: dados pessoais na tela (linha 4: pasta pessoal); nenhum PNG gravado</code></pre>
+<p>A mensagem traz a linha e o tipo, nunca o texto achado.</p>
+
+    <h2 id="decisoes">6. Por que está implementado assim</h2>
+<div class="callout why"><strong>Captura tmux → ANSI → HTML → PNG.</strong> Dá a tela exata do terminal, em alta resolução e sem o resto da área de trabalho. Foram rejeitados o print do desktop, o vídeo de tela e o redesenho do painel (design D3). Trade-off: o conversor próprio precisa acompanhar as sequências e as larguras que o terminal usa.</div>
+<div class="callout why"><strong>Pasta media/ na raiz.</strong> Fora de mods/ec-studio/ porque o release commita a pasta do mod inteira, e o plugin passaria a carregar o projeto do filme (design D1).</div>
+<div class="callout why"><strong>Filme como função pura do tempo, com o roteiro em JSON.</strong> Cada quadro sai igual a cada render, e texto e recortes mudam sem tocar no código. O VERIFY.md registra um clone limpo com beats.json, trilha e folha de contato idênticos.</div>
+<div class="callout why"><strong>Dados fixos na demonstração.</strong> Autor, datas e e-mails .invalid fixos, e git global desligado, para os commits saírem iguais (demo.sh:24-34). Inferência: os hashes mudam se o manual.py ou os modelos do manual mudarem, porque o demo.sh gera o índice com o script atual.</div>
+<div class="callout why"><strong>Padrões pessoais lidos na hora.</strong> Usuário, máquina e e-mail nunca são gravados no repositório. Como o usuário do sistema coincide com a conta do GitHub, os dois repositórios públicos do vídeo são retirados do texto antes da busca (varredura.mjs:9, 43).</div>
+<div class="callout why"><strong>Skill localizada em tempo de execução, sem cópia dos scripts.</strong> Só a biblioteca de desenho (lib/motion.js) está no repositório. O ganho é não manter o renderizador; o custo é a dependência externa do problema 5.</div>
+<div class="callout why"><strong>MP4 na release, pôster no git.</strong> Mantém o repositório leve: o vídeo tem 11,5 MB e o pôster, 186 KB. Git log: 8ed4226 (vídeo e pôster) e 36720a2 (README da raiz).</div>
+<p>O design arquivado descreve a demonstração com outros nomes (autor “Equipe Loja”, ramo <code>feat/add-export</code>, 124 bpm). A implementação usa outros (<code>demo.sh:26-27, 55</code>, 128 bpm). É registro histórico, e vale o código.</p>
+
+    <h2 id="analise">7. Análise crítica</h2>
+<h3>Pontos fortes</h3>
+<p>A proteção de dados é automática e falha fechada: sem varredura limpa não há PNG (<code>cena.mjs:18-23</code>). A reprodução foi conferida num clone limpo, e o MP4 local tem 45 s, 1920 × 1080, 60 fps, yuv420p e áudio AAC (conferido com <code>ffprobe</code> nesta análise).</p>
+<h3>Segurança e dados</h3>
+<p>Os dois pontos da varredura (problemas 1 e 2) valem para recapturas futuras. O primeiro foi verificado chamando as funções puras: com a linha <code>漢漢漢abcSEGREDO</code> e o recorte a partir da coluna 6, o texto varrido é <code>SEGRED</code> e as células desenhadas são <code>abcSEG</code>. Nas capturas atuais, a revisão visual registrada no VERIFY.md é a segunda barreira. A trava do <code>demo.sh</code> foi verificada com o mesmo <code>case</code>, sem rodar o <code>rm</code>. A limpeza de issues usa <code>gh issue delete --yes</code>, limitada ao título exato e a números acima de 3 (<code>capturar.mjs:77-84</code>).</p>
+<h3>Testes</h3>
+<p>Há só duas conferências (<code>glifos.mjs</code> e <code>testar-varredura.mjs</code>), sem CI e sem chamada pelo release. Nada testa <code>ansi.mjs</code>, o enquadramento ou o roteiro. A suíte não foi executada nesta análise. O <code>glifos.mjs</code> confere os ícones do mod e as letras acentuadas, não os caracteres das legendas de <code>tomadas.json</code>.</p>
+<h3>Acoplamento e duplicação</h3>
+<p>O enquadramento existe três vezes, com duas fórmulas (<code>film.js:35-39</code>, <code>storyboard.mjs:14</code>, <code>shotlist.py:18</code>), e a duração da batida (0,46875) está fixa nos dois derivados, fora do <code>beats.json</code>. O dicionário <code>AREA</code> do <code>shotlist.py:8</code> é indexado pelo número da tomada: uma tomada nova quebra o script. O filme conhece a coluna do separador do painel (<code>PAINEL = 88</code>, <code>film.js:110</code>), que depende do layout do mod (módulo 01).</p>
+<h3>Desempenho</h3>
+<p>Não há problema relevante: é um render offline. O desfoque de movimento desenha 16 subquadros por quadro (<code>lib/motion.js:240</code>).</p>
+
+    <h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list"><li>Só telas reais, geradas por script a partir de um projeto fictício e fixo.</li><li>Varredura de dados pessoais antes de qualquer PNG, sem gravar os padrões no repositório.</li><li>Roteiro em JSON separado do código do filme.</li><li>Reprodução conferida num clone limpo, com os gerados fora do git.</li><li>Decisões, crítica e verificação registradas na change arquivada.</li></ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list"><li>A varredura pode ler um texto diferente do que vai para a imagem.</li><li>A trava do rm -rf do demo.sh é contornável.</li><li>A tomada do agente não é isolada do ambiente do usuário.</li><li>Dependência externa sem versão conferida.</li><li>Documentos derivados com cálculo e números divergentes, e cobertura de teste mínima.</li></ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>A varredura de dados pessoais recorta o texto por code point, e o PNG recorta por célula. Com um caractere largo antes do recorte, as duas janelas se desalinham.</td><td><code>media/capturas/cena.mjs:7-10</code><br><code>media/capturas/ansi.mjs:35-41</code></td><td>Células que entram na imagem ficam sem varredura. Há também caracteres largos fora das faixas de largura() (✅ e ⚡ contam como 1 célula), que saem desalinhados no PNG.</td><td>Extrair o texto da mesma grade de parse() usada pelo toHtml(), e completar a tabela de largura.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>2</td><td>O texto varrido e a tela desenhada vêm de duas chamadas separadas ao tmux.</td><td><code>media/capturas/capturar.mjs:113-114</code><br><code>media/capturas/capturar.mjs:169-170</code></td><td>Na série do agente a tela muda o tempo todo: o PNG pode conter algo que a varredura não leu. Inferência: a janela é curta, e não há registro de que tenha ocorrido.</td><td>Capturar uma vez com cores e derivar o texto puro removendo as sequências ANSI.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>3</td><td>A trava do demo.sh aceita /tmp/ e caminhos como /tmp/../home/x antes do rm -rf.</td><td><code>media/capturas/demo.sh:19-20</code></td><td>Um argumento errado apaga todo o /tmp do usuário ou uma pasta fora dele. Só acontece com argumento passado à mão.</td><td>Normalizar com realpath -m, recusar o próprio /tmp e exigir o prefixo /tmp/ec-studio-demo/.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>4</td><td>A tomada do agente roda com o ambiente do usuário. O --settings só nega git push e gh e desliga a linha de status.</td><td><code>media/capturas/capturar.mjs:135-140</code><br><code>media/lancamento/assets/shots/agente-01.txt:7</code></td><td>A captura commitada mostra “Allowed by auto mode”: o agente executou comandos sem pedir confirmação. Inferência: plugins, hooks, MCP e CLAUDE.md globais também entram na sessão, e a negação por prefixo não é um isolamento.</td><td>Usar um diretório de configuração isolado (CLAUDE_CONFIG_DIR) ou um contêiner, com modo de permissão explícito.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>O render depende do plugin externo motion-reel, escolhido pela data de modificação e sem conferir a versão.</td><td><code>media/mr.mjs:13-25</code><br><code>media/README.md:24</code></td><td>Uma atualização do plugin muda o resultado ou quebra o render, e a spec “Render equivalente” deixa de valer sem aviso.</td><td>Ler a versão no caminho da skill e falhar (ou avisar) se não for a 1.3.0.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>A varredura não procura tokens nem outros formatos de caminho, e os testes cobrem só e-mail, /home/ e um nome permitido.</td><td><code>media/capturas/varredura.mjs:22-36</code><br><code>media/capturas/testar-varredura.mjs:9-13</code></td><td>A spec proíbe tokens nas capturas, mas isso depende só da revisão visual. Uma regressão nos padrões de máquina, usuário, git ou plano passa despercebida.</td><td>Acrescentar padrões de token e de ~/ e casos de teste com lista injetada em varrer().</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>7</td><td>O shotlist.py calcula a célula sem descontar a faixa de 190 px das legendas, e a tabela do roteiro traz valores maiores que os do filme.</td><td><code>media/shotlist.py:18</code><br><code>media/lancamento/film.js:35-39</code></td><td>A tomada 2 aparece com 30 px (o filme usa 26,2) e a tomada 1 com 61 px (o filme usa 55,6). A folga do requisito de 26 px parece maior do que é.</td><td>Usar min(1920/w, 890/h) no shotlist.py e regenerar o shotlist.md.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>8</td><td>A tomada 18 declara a captura chat-com-painel, mas o cartão final desenha agente-03. A chat-com-painel é carregada sem uso, e a chat-sem-painel não é usada.</td><td><code>media/lancamento/docs/tomadas.json:473</code><br><code>media/lancamento/film.js:128</code></td><td>O roteiro e o shotlist.md informam uma imagem que não aparece, e há capturas mortas no repositório.</td><td>Fazer cartao() usar t.captura com agente-03 no roteiro, e retirar as duas cenas sem uso.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>9</td><td>O README manda passar DEMO_REMOTE ao capturar, mas o script sempre o sobrescreve com o repo do cenas.json.</td><td><code>media/README.md:67</code><br><code>media/capturas/capturar.mjs:130</code></td><td>Quem usar outra conta na variável vai capturar e apagar issues no repositório do cenas.json.</td><td>Dizer no README que o destino é o campo repo do cenas.json (e o PERMITIDOS da varredura), ou respeitar a variável.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>10</td><td>A sessão do tmux é aberta fora do try, e as pastas temporárias das configurações não são removidas.</td><td><code>media/capturas/capturar.mjs:132</code><br><code>media/capturas/capturar.mjs:160-163</code></td><td>Se a abertura ou o Chromium falhar, fica um Claude Code vivo no socket ec-studio-captura até a próxima execução.</td><td>Mover abrirSessao() e chromium.launch() para dentro do try e apagar a pasta no finally.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>O storyboard.mjs tem um remendo de texto morto (IMGW) e enquadra sem a faixa das legendas.</td><td><code>media/storyboard.mjs:14</code><br><code>media/storyboard.mjs:20-21</code></td><td>O storyboard não mostra o enquadramento real do filme e é difícil de manter.</td><td>Calcular o background-size direto no quadro() e compartilhar a função enquadra com o film.js.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>O conferir-cores.mjs não está no package.json nem no README, e o CAPTURA_ANSI grava a tela inteira sem varredura.</td><td><code>media/capturas/conferir-cores.mjs:1-6</code><br><code>media/capturas/capturar.mjs:171</code></td><td>A ferramenta de conferência fica sem uso descoberto, e o modo de depuração pode deixar dados pessoais em disco.</td><td>Documentar os dois juntos e avisar que o .ansi não passa pela varredura.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>13</td><td>Os documentos do filme divergem entre si: o guia fala em 124 bpm (a grade tem 128), e o maior intervalo sem evento é 4 batidas no roteiro e 2 na crítica.</td><td><code>media/lancamento/docs/style_guide.md:9</code><br><code>media/shotlist.py:26</code><br><code>media/lancamento/docs/critique.md:65</code></td><td>Quem for refazer o filme não sabe qual número vale.</td><td>Corrigir o guia e a nota fixa do shotlist.py, e regenerar o shotlist.md.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody></table></div>
+
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

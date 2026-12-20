@@ -47,7 +47,7 @@
       </li>
     </ol>
     <h4>Páginas de módulo</h4>
-    <ol><li>01 · Núcleo do painel, teclado e tema (pendente)</li><li>02 · Arquivos e Diffs (pendente)</li><li>03 · Git: status, commit e sincronização (pendente)</li><li>04 · Branches, merge e worktrees (pendente)</li><li>05 · Aba Specs (OpenSpec) (pendente)</li><li>06 · Issues do GitHub (pendente)</li><li>07 · Aba Projeto e sub-aba Manual (pendente)</li><li>08 · Skill manual-tecnico (pendente)</li><li>09 · Skills de planejamento e agente goldfish (pendente)</li><li>10 · Distribuição, release e scripts (pendente)</li><li>11 · Vídeo de lançamento (pendente)</li></ol>
+    <ol><li><a href="modulos/01-nucleo-painel.html">01 · Núcleo do painel, teclado e tema</a></li><li><a href="modulos/02-arquivos-diffs.html">02 · Arquivos e Diffs</a></li><li><a href="modulos/03-git.html">03 · Git: status, commit e sincronização</a></li><li><a href="modulos/04-branches-worktrees.html">04 · Branches, merge e worktrees</a></li><li><a href="modulos/05-specs.html">05 · Aba Specs</a></li><li><a href="modulos/06-issues.html">06 · Issues do GitHub</a></li><li><a href="modulos/07-projeto-manual.html">07 · Aba Projeto e sub-aba Manual</a></li><li><a href="modulos/08-skill-manual-tecnico.html">08 · Skill manual-tecnico</a></li><li><a href="modulos/09-skills-planejamento.html">09 · Skills de planejamento e agente goldfish</a></li><li><a href="modulos/10-distribuicao.html">10 · Distribuição, release e scripts</a></li><li><a href="modulos/11-video-lancamento.html">11 · Vídeo de lançamento</a></li></ol>
     <h4>Benchmarks</h4>
     <ol></ol>
   </aside>
@@ -55,15 +55,15 @@
   <main>
     <h1>Manual Técnico Funcional</h1>
     <p class="lead">Descritivo funcional de cada módulo de ec-studio-claude: o que faz, como funciona, exemplos práticos, fluxos e por que foi construído assim. Fecha com uma análise crítica e um consolidado de acertos, erros e problemas classificados por urgência.</p>
-    <p class="meta">Análise estática do código (nenhum módulo analisado ainda). Índice gerado em 19/12/2026 no branch <code>main</code>, app <code>f635265</code>. Nenhum comando foi executado contra o banco.</p>
+    <p class="meta">Análise estática do código (módulos analisados em 2026-12-19). Índice gerado em 19/12/2026 no branch <code>main</code>, app <code>f299ede</code>. Nenhum comando foi executado contra o banco.</p>
 
     <div class="stats">
       <div class="stat"><b>11</b><span>módulos documentados</span></div>
-      <div class="stat"><b>0</b><span>problemas apontados</span></div>
-      <div class="stat"><b style="color:var(--bad)">0</b><span>críticos</span></div>
-      <div class="stat"><b>0</b><span>alta urgência</span></div>
-      <div class="stat"><b>0</b><span>média urgência</span></div>
-      <div class="stat"><b>0</b><span>baixa urgência</span></div>
+      <div class="stat"><b>170</b><span>problemas apontados</span></div>
+      <div class="stat"><b style="color:var(--bad)">2</b><span>críticos</span></div>
+      <div class="stat"><b>20</b><span>alta urgência</span></div>
+      <div class="stat"><b>74</b><span>média urgência</span></div>
+      <div class="stat"><b>74</b><span>baixa urgência</span></div>
       <div class="stat"><b>0</b><span>benchmarks registrados</span></div>
     </div>
 
@@ -81,59 +81,81 @@
     <h2 id="modulos">Módulos</h2>
     <div class="grid">
       <div class="card module-card">
-        <span class="num">Módulo 01 · ainda não analisado</span>
-        <span class="title">Núcleo do painel, teclado e tema</span>
-        <p>Ainda não analisado: atualizar 01 gera a página.</p>
+        <span class="num">Módulo 01 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/01-nucleo-painel.html">Núcleo do painel, teclado e tema</a>
+        <p>Casca do ec-studio que registra hooks e comandos, controla o teclado modal, desenha a moldura do painel e do Workbench e aplica o tema.</p>
+        <div><span class="tag">registro e desenho</span><span class="tag">modos e painéis</span><span class="tag">teclado e confirmação</span><span class="tag">moldura e filtro</span><span class="tag">Workbench</span><span class="tag">tema e visual</span><span class="tag">apoio</span></div>
+        <div class="counts"><span class="sev sev-alta">1 alta</span> <span class="sev sev-media">8 médias</span> <span class="sev sev-baixa">6 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 02 · ainda não analisado</span>
-        <span class="title">Arquivos e Diffs</span>
-        <p>Ainda não analisado: atualizar 02 gera a página.</p>
+        <span class="num">Módulo 02 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/02-arquivos-diffs.html">Arquivos e Diffs</a>
+        <p>Navegar no projeto, ver o que mudou e levar um arquivo ao Helix ou ao agente sem sair do painel.</p>
+        <div><span class="tag">Aba Arquivos</span><span class="tag">Aba Diffs</span><span class="tag">Preview</span><span class="tag">Helix</span></div>
+        <div class="counts"><span class="sev sev-alta">2 altas</span> <span class="sev sev-media">6 médias</span> <span class="sev sev-baixa">8 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 03 · ainda não analisado</span>
-        <span class="title">Git: status, commit e sincronização</span>
-        <p>Ainda não analisado: atualizar 03 gera a página.</p>
+        <span class="num">Módulo 03 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/03-git.html">Git: status, commit e sincronização</a>
+        <p>Aba Git do painel para ver mudanças, fazer stage, commit com mensagem gerada por IA e sincronizar com o remoto.</p>
+        <div><span class="tag">leitura do repositório</span><span class="tag">operações de git</span><span class="tag">stage e commit</span><span class="tag">sincronização</span><span class="tag">stash e commits</span><span class="tag">tags</span><span class="tag">histórico e blame</span><span class="tag">ponte com o agente</span></div>
+        <div class="counts"><span class="sev sev-critica">2 críticas</span> <span class="sev sev-alta">2 altas</span> <span class="sev sev-media">10 médias</span> <span class="sev sev-baixa">10 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 04 · ainda não analisado</span>
-        <span class="title">Branches, merge e worktrees</span>
-        <p>Ainda não analisado: atualizar 04 gera a página.</p>
+        <span class="num">Módulo 04 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/04-branches-worktrees.html">Branches, merge e worktrees</a>
+        <p>Trocar, juntar, limpar e apagar branches, resolver operações interrompidas, clonar e usar worktrees pela aba Git do painel.</p>
+        <div><span class="tag">Branches</span><span class="tag">Merge e rebase</span><span class="tag">Limpeza de branches</span><span class="tag">Conflitos</span><span class="tag">Clonar</span><span class="tag">Worktrees</span></div>
+        <div class="counts"><span class="sev sev-alta">4 altas</span> <span class="sev sev-media">8 médias</span> <span class="sev sev-baixa">6 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 05 · ainda não analisado</span>
-        <span class="title">Aba Specs (OpenSpec)</span>
-        <p>Ainda não analisado: atualizar 05 gera a página.</p>
+        <span class="num">Módulo 05 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/05-specs.html">Aba Specs (OpenSpec)</a>
+        <p>Acompanha e conduz as changes do OpenSpec pelo painel, com dependências, revisão, documentos e ações que pedem as skills ao Claude.</p>
+        <div><span class="tag">Changes</span><span class="tag">Detalhe</span><span class="tag">Docs</span><span class="tag">Deps</span><span class="tag">leitura e estado</span><span class="tag">ações e branch</span><span class="tag">contexto do commit</span></div>
+        <div class="counts"><span class="sev sev-alta">3 altas</span> <span class="sev sev-media">7 médias</span> <span class="sev sev-baixa">8 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 06 · ainda não analisado</span>
-        <span class="title">Issues do GitHub</span>
-        <p>Ainda não analisado: atualizar 06 gera a página.</p>
+        <span class="num">Módulo 06 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/06-issues.html">Issues do GitHub</a>
+        <p>Lista e trata as issues do GitHub no painel pelo gh, ligando-as às changes do OpenSpec.</p>
+        <div><span class="tag">Ponte com o gh</span><span class="tag">Estado e leitura</span><span class="tag">Sub-aba Issues</span><span class="tag">Nova issue</span></div>
+        <div class="counts"><span class="sev sev-alta">1 alta</span> <span class="sev sev-media">7 médias</span> <span class="sev sev-baixa">6 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 07 · ainda não analisado</span>
-        <span class="title">Aba Projeto e sub-aba Manual</span>
-        <p>Ainda não analisado: atualizar 07 gera a página.</p>
+        <span class="num">Módulo 07 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/07-projeto-manual.html">Aba Projeto e sub-aba Manual</a>
+        <p>Mostra no painel o essencial do projeto da sessão e o estado do seu Manual Técnico, com atalhos para pedir atualizações ao agente.</p>
+        <div><span class="tag">Resumo do projeto</span><span class="tag">comando /ec-projeto</span><span class="tag">leitura do manual</span><span class="tag">sub-aba Manual</span></div>
+        <div class="counts"><span class="sev sev-alta">3 altas</span> <span class="sev sev-media">4 médias</span> <span class="sev sev-baixa">7 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 08 · ainda não analisado</span>
-        <span class="title">Skill manual-tecnico</span>
-        <p>Ainda não analisado: atualizar 08 gera a página.</p>
+        <span class="num">Módulo 08 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/08-skill-manual-tecnico.html">Skill manual-tecnico</a>
+        <p>Cria e mantém o Manual Técnico de um projeto, com subagentes para a análise e um script determinístico para o trabalho mecânico.</p>
+        <div><span class="tag">modos da skill</span><span class="tag">manual.py</span><span class="tag">prompt do subagente</span><span class="tag">temas e modelos</span><span class="tag">testes</span></div>
+        <div class="counts"><span class="sev sev-alta">2 altas</span> <span class="sev sev-media">9 médias</span> <span class="sev sev-baixa">4 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 09 · ainda não analisado</span>
-        <span class="title">Skills de planejamento e agente goldfish</span>
-        <p>Ainda não analisado: atualizar 09 gera a página.</p>
+        <span class="num">Módulo 09 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/09-skills-planejamento.html">Skills de planejamento e agente goldfish</a>
+        <p>Registra a intenção de cada change do OpenSpec e a submete a uma revisão por agentes sem contexto antes da implementação.</p>
+        <div><span class="tag">skill intent</span><span class="tag">skill review</span><span class="tag">agente goldfish</span><span class="tag">extensões das skills openspec</span></div>
+        <div class="counts"><span class="sev sev-media">4 médias</span> <span class="sev sev-baixa">7 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 10 · ainda não analisado</span>
-        <span class="title">Distribuição, release e scripts</span>
-        <p>Ainda não analisado: atualizar 10 gera a página.</p>
+        <span class="num">Módulo 10 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/10-distribuicao.html">Distribuição, release e scripts</a>
+        <p>Empacota, publica, instala, atualiza e migra o ec-studio pelo marketplace próprio, com scripts de release, atalhos e conferências.</p>
+        <div><span class="tag">empacotamento</span><span class="tag">publicação</span><span class="tag">atualização e migração</span><span class="tag">atalhos</span><span class="tag">conferências</span></div>
+        <div class="counts"><span class="sev sev-alta">2 altas</span> <span class="sev sev-media">6 médias</span> <span class="sev sev-baixa">4 baixas</span></div>
       </div>
       <div class="card module-card">
-        <span class="num">Módulo 11 · ainda não analisado</span>
-        <span class="title">Vídeo de lançamento</span>
-        <p>Ainda não analisado: atualizar 11 gera a página.</p>
+        <span class="num">Módulo 11 · analisado em 2026-12-19</span>
+        <a class="title" href="modulos/11-video-lancamento.html">Vídeo de lançamento</a>
+        <p>Produz o vídeo de lançamento de 45 s do ec-studio, gerado por código a partir de capturas reais do painel.</p>
+        <div><span class="tag">projeto de demonstração</span><span class="tag">captura</span><span class="tag">varredura de dados pessoais</span><span class="tag">filme</span><span class="tag">ferramentas de render</span></div>
+        <div class="counts"><span class="sev sev-media">5 médias</span> <span class="sev sev-baixa">8 baixas</span></div>
       </div>
     </div>
 
@@ -142,28 +164,334 @@
     <p class="meta">Nenhum benchmark registrado em <code>docs/</code>.</p>
 
     <h2 id="consolidado">Consolidado: análise geral</h2>
-    <p class="meta">O consolidado é escrito depois da primeira análise dos módulos.</p>
+    <p>O ec-studio tem uma base cuidadosa: os comandos externos vão em lista, sem shell, as ações destrutivas pedem dois toques e nada é enviado sozinho ao agente. Os riscos se concentram em dois pontos. O primeiro é o <strong>Git</strong> (módulos 03 e 04), onde estão os dois problemas críticos, ambos de perda de trabalho ao descartar. O segundo é transversal: quando um comando externo falha, várias telas mostram um estado vazio, limpo ou em dia, no lugar do erro.</p>
+
+<h3 id="acertos-gerais">Acertos gerais</h3>
+<ul class="ok-list">
+  <li>Git, gh e xdg-open recebem os argumentos em lista, sem shell (módulos 02, 03, 04, 06, 07).</li>
+  <li>Ações destrutivas ou publicadas pedem dois toques, com a confirmação centralizada (módulos 01, 03, 04, 05, 06).</li>
+  <li>Pedidos ao agente só preenchem o prompt, sem enviar (módulos 02, 03, 05, 06, 07, 09).</li>
+  <li>A interpretação da saída dos comandos fica em funções puras, testáveis sem interface (módulos 03, 05, 06).</li>
+  <li>Há validação antes de escrever ou publicar: edição protegida por hash, release que testa antes de subir a versão e varredura de dados pessoais antes de gerar imagem (módulos 05, 10, 11).</li>
+</ul>
+
+<h3 id="erros-gerais">Erros sistêmicos</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Padrão</th><th>Onde aparece</th></tr></thead>
+  <tbody>
+    <tr><td>Falha de um comando lida como vazio, limpo, em dia, sem OpenSpec ou não instalado</td><td>03, 04, 05, 06, 07, 08, 10</td></tr>
+    <tr><td>O erro real se perde: só a primeira linha da saída, traceback cortado ou aviso de conflito no lugar do erro</td><td>03, 04, 07</td></tr>
+    <tr><td>Nomes de arquivo com acento, caracteres de glob ou renomeação tratados de forma errada</td><td>02, 03, 08</td></tr>
+    <tr><td>Listas cortadas sem aviso (diff, pastas, branches, worktrees, issues)</td><td>02, 04, 06</td></tr>
+    <tr><td>Releitura periódica que roda mesmo sem ninguém olhando o painel</td><td>01, 03, 07</td></tr>
+    <tr><td>Texto de terceiros ou nomes sem validação dentro de pedidos ao agente</td><td>05, 06, 09</td></tr>
+    <tr><td>Arquivos Markdown com CRLF ou comentário no frontmatter lidos como vazios, sem aviso</td><td>05, 09</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="imediato">Ação imediata: 2 críticos distintos</h3>
+<ol>
+  <li><span class="sev sev-critica">Crítica</span> <strong>Descartar apaga outros arquivos</strong>: o caminho vai ao git como pathspec com glob, e descartar <code>n[1].txt</code> também desfaz o trabalho não salvo de <code>n1.txt</code> (módulo 03, <code>mods/ec-studio/hooks/git.ts:408</code>). Correção provável: passar o caminho como literal (<code>--literal-pathspecs</code>), também no stage e no unstage.</li>
+  <li><span class="sev sev-critica">Crítica</span> <strong>Descartar um arquivo de <code>git add -N</code> o esvazia</strong>: o arquivo fica com 0 byte (módulo 03, <code>mods/ec-studio/hooks/git.ts:408</code>).</li>
+</ol>
+<p class="meta">Os dois foram reproduzidos com os mesmos comandos do git num repositório temporário, sem passar pelo painel.</p>
+
+<h3 id="plano">Plano por urgência</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Urgência</th><th>Prazo sugerido</th><th>Foco</th></tr></thead>
+  <tbody>
+    <tr><td><span class="sev sev-critica">Crítica</span></td><td>Antes da próxima versão</td><td>Descartar no Git (módulo 03).</td></tr>
+    <tr><td><span class="sev sev-alta">Alta</span></td><td>Próximas duas versões</td><td>Perda de resolução de conflito e de stash (03, 04), mensagens de erro que se perdem (04), falhas lidas como vazio (05, 06), release e status do manual (08, 10), credencial na URL do remoto (07).</td></tr>
+    <tr><td><span class="sev sev-media">Média</span></td><td>Em ciclos normais</td><td>Nomes de arquivo, cortes sem aviso, releitura periódica e testes que faltam.</td></tr>
+    <tr><td><span class="sev sev-baixa">Baixa</span></td><td>Quando tocar no código</td><td>Higiene e consistência.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="callout why">
+  <strong>Recomendação estrutural.</strong> Fazer as funções que leem git, gh, openspec e manual.py devolverem o erro separado do resultado vazio, e dar às telas um estado próprio de "não consegui ler". Isso ataca de uma vez o padrão que mais se repete entre os módulos.
+</div>
 
 
     <h3 id="por-modulo">Acertos e erros por módulo</h3>
     
+      <details class="card">
+        <summary><strong>01 · Núcleo do painel, teclado e tema</strong> &nbsp; <span class="sev sev-alta">1 alta</span> <span class="sev sev-media">8 médias</span> <span class="sev sev-baixa">6 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Mapa de teclas único, documentado e coberto por testes</li><li>Modelo modal claro, com armadilhas que impedem o teclado de escapar em letras e dígitos</li><li>Doca e Workbench desenhados pelo mesmo código sobre o mesmo estado</li><li>Uma aba com erro não derruba o painel</li><li>Confirmação de dois toques centralizada num só arquivo</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>A trava da edição rápida pode ser contornada e prender a navegação</li><li>Ciclo de tema reaplicado sem fim quando o colors.toml não serve</li><li>Atalhos e faixa com comportamento diferente da spec quando o painel está recolhido ou sem doca</li><li>Releituras periódicas sem olhar a visibilidade</li><li>Tema sem testes e lógica de estado git duplicada</li></ul></div>
+        </div>
+        <p><a href="modulos/01-nucleo-painel.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>02 · Arquivos e Diffs</strong> &nbsp; <span class="sev sev-alta">2 altas</span> <span class="sev sev-media">6 médias</span> <span class="sev sev-baixa">8 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Preview tem limite de 1 MiB, detecção de binário e aviso de corte em 2000 linhas</li><li>Helix não abre o mesmo arquivo duas vezes e fecha o pane órfão quando o pane run falha</li><li>Caminho vai ao shell com aspas seguras e ao git como argumento separado após --</li><li>y/@ só preenchem o prompt, sem enviar nada</li><li>Workbench reutiliza as mesmas funções das abas, sem segunda implementação</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>Preview e diff não limpam caracteres de controle (risco inferido)</li><li>Diff e listagem de pasta cortam conteúdo sem avisar</li><li>Contagens erradas com acentos, renomeações e repositório sem commits</li><li>Tamanho do preview depende da pasta mostrada</li><li>Links simbólicos tratados como arquivos</li></ul></div>
+        </div>
+        <p><a href="modulos/02-arquivos-diffs.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>03 · Git: status, commit e sincronização</strong> &nbsp; <span class="sev sev-critica">2 críticas</span> <span class="sev sev-alta">2 altas</span> <span class="sev sev-media">10 médias</span> <span class="sev sev-baixa">10 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Operações de git isoladas como funções sobre um executor Git injetável, testáveis sem interface.</li><li>Argumentos passados em lista, sem shell; caminhos depois de -- e nomes de branch e tag validados com check-ref-format.</li><li>Ações destrutivas (descartar, apagar stash, emendar, reverter, abortar) pedem dois toques, com expiração de 5 s.</li><li>Emendar recusa commit já presente em branch remoto, operação em andamento e HEAD solto antes de armar.</li><li>Pedidos ao agente só preenchem o prompt, sem enviar, e mandam não commitar.</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>Caminhos tratados como padrões glob, com risco de perder arquivos.</li><li>Descarte de arquivo add -N zera o conteúdo.</li><li>Stage e unstage em massa não respeitam conflitos abertos.</li><li>Stash endereçado por posição lida antes.</li><li>Mensagens de falha podem esconder o motivo.</li></ul></div>
+        </div>
+        <p><a href="modulos/03-git.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>04 · Branches, merge e worktrees</strong> &nbsp; <span class="sev sev-alta">4 altas</span> <span class="sev sev-media">8 médias</span> <span class="sev sev-baixa">6 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Confirmação de dois toques com rótulo que nomeia o alvo</li><li>Limpeza de branches que não perde commit sem forçar explícito</li><li>Previsão de conflitos antes do merge, sem tocar na árvore</li><li>Clone com alvos filtrados e sem shell</li><li>Conflitos com saída assistida pelo agente, sem commit nem envio automático</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>pular do rebase destrói trabalho com um toque</li><li>Avisos de erro escondem a causa real</li><li>Worktree de branch remoto nasce da base errada</li><li>Estados sem saída no painel: cherry-pick vazio e conflito de squash ou stash</li><li>A tela afirma &quot;limpa&quot; e corta listas sem avisar</li></ul></div>
+        </div>
+        <p><a href="modulos/04-branches-worktrees.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>05 · Aba Specs (OpenSpec)</strong> &nbsp; <span class="sev sev-alta">3 altas</span> <span class="sev sev-media">7 médias</span> <span class="sev sev-baixa">8 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Parsing em funções puras, sem motor, fácil de testar.</li><li>Edição segura: hash contra sobrescrita, CRLF preservado, sem edição de texto cortado.</li><li>Escrita restrita a uma lista de arquivos, sem links simbólicos.</li><li>Leituras nunca concorrem e o polling para quando a aba não aparece.</li><li>Dependências visíveis, com dois toques antes de executar change bloqueada.</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>Falha do CLI é confundida com pasta sem OpenSpec ou CLI ausente.</li><li>Parser artesanal de frontmatter e seções ignora dados sem avisar.</li><li>Workbench sem doca não se atualiza sozinho.</li><li>Atalho de arquivar ausente no Detalhe.</li><li>Estado de edição e de «em execução» frágil diante de falhas, reload e tempo.</li></ul></div>
+        </div>
+        <p><a href="modulos/05-specs.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>06 · Issues do GitHub</strong> &nbsp; <span class="sev sev-alta">1 alta</span> <span class="sev sev-media">7 médias</span> <span class="sev sev-baixa">6 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Tudo passa pelo gh da pessoa, por argv e sem shell; o mod não pede, lê nem guarda token.</li><li>Toda escrita no GitHub (criar, comentar, fechar) exige dois toques; Enter no campo só guarda o texto.</li><li>Criação de issue protegida contra toque repetido e com checagem de falha ambígua antes de declarar erro.</li><li>A lógica que interpreta a saída do gh e monta textos é de funções puras, cobertas por testes em tests/spec.test.tsx.</li><li>O corpo da issue vai ao prompt em bloco rotulado, com o delimitador neutralizado, e nada é enviado sozinho.</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>Falha de rede no gh repo view apaga o nome do repositório e deixa a lista antiga com ações sem destino.</li><li>Acima de 100 issues, o recorte é pela ordem padrão do gh e não pela data de atualização.</li><li>O título da issue, escrito por terceiros, fica fora do bloco de dados no pedido posto no prompt.</li><li>Releitura depois de uma escrita pode se juntar a uma leitura antiga e não mostrar o resultado.</li><li>Falhas parciais (corpo ilegível, busca sem indexação, repetição do fechamento) geram pedido vazio ou conteúdo duplicado.</li></ul></div>
+        </div>
+        <p><a href="modulos/06-issues.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>07 · Aba Projeto e sub-aba Manual</strong> &nbsp; <span class="sev sev-alta">3 altas</span> <span class="sev sev-media">4 médias</span> <span class="sev sev-baixa">7 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Sem dependência de outro plugin: o Resumo é coletado pelo próprio mod, com limite de 10 s por comando e seção vazia quando um comando falha.</li><li>Leituras coalescidas: no máximo uma coleta e uma chamada ao manual.py por vez, com o i na mesma fila.</li><li>O painel não reimplementa o parse do manual: consome um único JSON e o desenho não executa nada.</li><li>Ações que gastam o agente só vão ao prompt, sem envio, com o custo no rótulo e sem passar por cima de rascunho.</li><li>o valida o nome do arquivo e o caminho real antes do xdg-open, sem shell.</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>O remoto é encurtado por uma regex que não remove credenciais.</li><li>A coleta mistura cwd e raiz do repositório.</li><li>A troca de pasta não invalida o manual lido.</li><li>Pendentes, desconhecidos e tracebacks são comunicados de forma enganosa.</li><li>O Resumo é relido a cada 20 s sem olhar se está à vista.</li></ul></div>
+        </div>
+        <p><a href="modulos/07-projeto-manual.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>08 · Skill manual-tecnico</strong> &nbsp; <span class="sev sev-alta">2 altas</span> <span class="sev sev-media">9 médias</span> <span class="sev sev-baixa">4 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Separação clara entre o trabalho mecânico do script e o julgamento do agente</li><li>Hashes, caminhos e globs filtrados antes de chegar ao git</li><li>Segredos acusados no validar e omitidos no painel</li><li>Índice com gravação atômica e tema do projeto preservado</li><li>Só biblioteca padrão, com 35 testes sobre fixtures reproduzíveis</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>Alterações reais podem aparecer como ok (acentos, commit sumido, renomeação)</li><li>marcar grava o momento errado e aceita módulo sem análise</li><li>Formato texto dos resumos descarta linhas e quebra o índice com facilidade</li><li>Conferência de valores incompleta em prompt e indice</li><li>Herança do corePlatform dentro de um plugin genérico</li></ul></div>
+        </div>
+        <p><a href="modulos/08-skill-manual-tecnico.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>09 · Skills de planejamento e agente goldfish</strong> &nbsp; <span class="sev sev-media">4 médias</span> <span class="sev sev-baixa">7 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Separação clara entre quem pergunta sem contexto e quem responde com contexto, com limite de duas rodadas</li><li>Goldfish restrito à ferramenta Read</li><li>Extensões por hook, sem copiar as skills do OpenSpec, e com .catch que preserva a skill</li><li>Planejamento em Markdown versionado, que o painel lê e que vai junto no arquivamento</li><li>Nenhuma ação externa automática: issues só são fechadas pela pessoa</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>Parser não acompanha variações dos arquivos (CRLF, comentários no frontmatter) e falha em silêncio</li><li>Proteção contra texto de terceiros depende de uma linha de aviso</li><li>Skill de intent mais estreita que a spec quanto a #12</li><li>Extensões acopladas à numeração e às regras das skills externas</li><li>Pouca checagem automática dos textos que são o próprio produto do módulo</li></ul></div>
+        </div>
+        <p><a href="modulos/09-skills-planejamento.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>10 · Distribuição, release e scripts</strong> &nbsp; <span class="sev sev-alta">2 altas</span> <span class="sev sev-media">6 médias</span> <span class="sev sev-baixa">4 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Validação, testes e documentação rodam antes de qualquer alteração de versão.</li><li>A migração instala o novo antes de remover os antigos e pode ser repetida.</li><li>Atalhos do usuário são preservados, com aviso de conflito e backup com data e hora.</li><li>A migração tem teste isolado, com HOME temporário e claude falso.</li><li>A igualdade entre mapa de teclas, exemplo de atalhos e README é conferida automaticamente.</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>O commit do release não é restrito à pasta do mod.</li><li>O release não se recupera de um push que falhou.</li><li>Falhas do claude e um keybindings.json vazio podem terminar em mensagem de sucesso.</li><li>O release.sh não tem teste e a conferência da previsão de merge fica de fora.</li><li>Os scripts não chegam a quem instala só o plugin, e isso não é explicado.</li></ul></div>
+        </div>
+        <p><a href="modulos/10-distribuicao.html">Abrir o módulo completo →</a></p>
+      </details>
+      <details class="card">
+        <summary><strong>11 · Vídeo de lançamento</strong> &nbsp; <span class="sev sev-media">5 médias</span> <span class="sev sev-baixa">8 baixas</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div><h4>Acertos</h4><ul class="ok-list"><li>Só telas reais, geradas por script a partir de um projeto fictício</li><li>Varredura de dados pessoais antes de qualquer PNG</li><li>Roteiro em JSON separado do código do filme</li><li>Reprodução conferida num clone limpo</li><li>Decisões, crítica e verificação registradas na change arquivada</li></ul></div>
+          <div><h4>Erros / fragilidades</h4><ul class="bad-list"><li>A varredura pode ler um texto diferente do que vai para a imagem</li><li>A trava do rm -rf do demo.sh é contornável</li><li>A tomada do agente não é isolada do ambiente do usuário</li><li>Dependência externa sem versão conferida</li><li>Cobertura de teste mínima e documentos derivados divergentes</li></ul></div>
+        </div>
+        <p><a href="modulos/11-video-lancamento.html">Abrir o módulo completo →</a></p>
+      </details>
 
     <h3 id="corrigidos">Corrigidos desde a análise anterior</h3>
     <p class="meta">Nenhum problema marcado como corrigido nas atualizações registradas.</p>
 
-    <h3 id="problemas">Todos os problemas (0)</h3>
+    <h3 id="problemas">Todos os problemas (170)</h3>
     <p class="meta">Ordenados por urgência e módulo. O número do módulo leva à seção de resumo da página correspondente, onde estão o impacto e a correção sugerida.</p>
     <div class="filtros">
       <button type="button" class="ativo" data-filtro="todos">Todos</button>
-      <button type="button" data-filtro="critica">Crítica (0)</button>
-      <button type="button" data-filtro="alta">Alta (0)</button>
-      <button type="button" data-filtro="media">Média (0)</button>
-      <button type="button" data-filtro="baixa">Baixa (0)</button>
+      <button type="button" data-filtro="critica">Crítica (2)</button>
+      <button type="button" data-filtro="alta">Alta (20)</button>
+      <button type="button" data-filtro="media">Média (74)</button>
+      <button type="button" data-filtro="baixa">Baixa (74)</button>
     </div>
     <div class="table-wrap"><table id="tabela-problemas">
       <thead><tr><th>#</th><th>Urgência</th><th>Mód.</th><th>Problema</th><th>Evidência</th></tr></thead>
       <tbody>
-
+<tr data-sev="critica"><td>1</td><td><span class="sev sev-critica">Crítica</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Caminhos de arquivo vão ao git como pathspec com glob: descartar n[1].txt apaga também n1.txt</td><td><code>mods/ec-studio/hooks/git.ts:408 (também :216, :217)</code></td></tr>
+<tr data-sev="critica"><td>2</td><td><span class="sev sev-critica">Crítica</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Descartar um arquivo marcado com git add -N (status  A) o deixa com 0 byte</td><td><code>mods/ec-studio/hooks/git.ts:408</code></td></tr>
+<tr data-sev="alta"><td>3</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Aviso de issues leva à sub-aba Issues sem respeitar a edição rápida aberta, e a navegação fica travada</td><td><code>mods/ec-studio/hooks/register.tsx:269-275</code></td></tr>
+<tr data-sev="alta"><td>4</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Preview e diff passam CR e caracteres de controle ao Text (inferência, não reproduzida)</td><td><code>mods/ec-studio/hooks/pane/files.tsx:36</code></td></tr>
+<tr data-sev="alta"><td>5</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Diff cortado em 400 linhas sem aviso</td><td><code>mods/ec-studio/hooks/git.ts:15</code></td></tr>
+<tr data-sev="alta"><td>6</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>a (stage tudo) durante conflitos marca tudo como resolvido, com os marcadores; u desfaz o estado de conflito</td><td><code>mods/ec-studio/hooks/git.ts:218; mods/ec-studio/hooks/pane/git.tsx:64-71</code></td></tr>
+<tr data-sev="alta"><td>7</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Stash é endereçado pela posição (stash@{n}) lida até 6 s antes</td><td><code>mods/ec-studio/hooks/pane/stash.tsx:45-53; mods/ec-studio/hooks/git.ts:403-405</code></td></tr>
+<tr data-sev="alta"><td>8</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>O botão pular do rebase executa com um toque só e apaga a resolução de conflitos em andamento</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:242</code></td></tr>
+<tr data-sev="alta"><td>9</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Qualquer falha com uma operação à espera vira o aviso &quot;parou em conflitos&quot;, e o erro real do git se perde</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:30</code></td></tr>
+<tr data-sev="alta"><td>10</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>O aviso de falha mostra a primeira linha da saída, que em vários comandos é só progresso</td><td><code>mods/ec-studio/hooks/repo.ts:307</code></td></tr>
+<tr data-sev="alta"><td>11</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Nova worktree com o nome de um branch que só existe no remoto cria um branch novo a partir do HEAD</td><td><code>mods/ec-studio/hooks/git.ts:299-303</code></td></tr>
+<tr data-sev="alta"><td>12</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Erro do openspec list aparece como «esta pasta não usa OpenSpec»: o CLI 2.2.0 responde ao erro com JSON e root: null, que o painel lê como pasta sem OpenSpec</td><td><code>mods/ec-studio/hooks/spec/state.ts:184-202</code></td></tr>
+<tr data-sev="alta"><td>13</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>depends_on e issues com comentário na linha, ou lista inline em várias linhas, viram lista vazia sem aviso</td><td><code>mods/ec-studio/hooks/spec/parse.ts:40-60</code></td></tr>
+<tr data-sev="alta"><td>14</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Com a doca recolhida e o Workbench aberto, a releitura de 8 s não roda: tickSpec só procura o pane ec-studio</td><td><code>mods/ec-studio/hooks/spec/state.ts:304-312</code></td></tr>
+<tr data-sev="alta"><td>15</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Falha no gh repo view (queda de rede) apaga o nome do repositório, mas mantém a lista antiga acionável</td><td><code>mods/ec-studio/hooks/issues/state.ts:104</code></td></tr>
+<tr data-sev="alta"><td>16</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>URL do remoto com credencial embutida pode aparecer na aba e no chat</td><td><code>mods/ec-studio/hooks/project/collect.ts:56-58</code></td></tr>
+<tr data-sev="alta"><td>17</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Linguagens consideram só a subpasta quando a sessão está abaixo da raiz</td><td><code>mods/ec-studio/hooks/project/collect.ts:156, mods/ec-studio/hooks/project/collect.ts:173</code></td></tr>
+<tr data-sev="alta"><td>18</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Sub-aba Manual continua mostrando o projeto anterior depois de mudar de pasta</td><td><code>mods/ec-studio/hooks/register.tsx:220-225, mods/ec-studio/hooks/project/manual.ts:203</code></td></tr>
+<tr data-sev="alta"><td>19</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Arquivos com acento no nome ficam invisíveis para status, cobertura e prompt</td><td><code>scripts/manual.py:261</code></td></tr>
+<tr data-sev="alta"><td>20</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Com commit analisado sumido ou inválido, status diz ok e o prompt diz que nada mudou</td><td><code>scripts/manual.py:346-364</code></td></tr>
+<tr data-sev="alta"><td>21</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>O commit do release leva tudo o que já estiver no índice do git, não só a pasta do mod</td><td><code>scripts/release.sh:64-65</code></td></tr>
+<tr data-sev="alta"><td>22</td><td><span class="sev sev-alta">Alta</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Push recusado deixa versão, commit e tag locais, e rodar o release de novo responde que não há nada a publicar; o envio não é atômico</td><td><code>scripts/release.sh:68, scripts/release.sh:36-42</code></td></tr>
+<tr data-sev="media"><td>23</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Com generation presente e colors.toml ausente ou inválido, o tema é reaplicado a cada 2 s para sempre</td><td><code>mods/ec-studio/hooks/register.tsx:65-78</code></td></tr>
+<tr data-sev="media"><td>24</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Com o painel recolhido, ctrl+x 1 a ctrl+x 6 não fazem nada</td><td><code>mods/ec-studio/hooks/register.tsx:286-326</code></td></tr>
+<tr data-sev="media"><td>25</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Teclas [ ] e . vazam para o prompt quando não têm ação, e @ continua agindo com a ajuda aberta</td><td><code>mods/ec-studio/hooks/pane/chrome.tsx:196-226</code></td></tr>
+<tr data-sev="media"><td>26</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Git e projeto são relidos de 6 em 6 s e de 20 em 20 s mesmo com o painel recolhido ou escondido</td><td><code>mods/ec-studio/hooks/register.tsx:133</code></td></tr>
+<tr data-sev="media"><td>27</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Tema do Omarchy sem nenhum teste</td><td><code>mods/ec-studio/hooks/omarchy-theme.ts:35-186</code></td></tr>
+<tr data-sev="media"><td>28</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Estado git duplicado: Diffs pinta conflito como modificado ou como novo</td><td><code>mods/ec-studio/hooks/pane/context.tsx:77-86</code></td></tr>
+<tr data-sev="media"><td>29</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Sem Omarchy, o mod ainda impõe o visual Neon ao app no desktop e no celular</td><td><code>mods/ec-studio/hooks/register.tsx:111</code></td></tr>
+<tr data-sev="media"><td>30</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Abaixo de 144 colunas a faixa recolhida não aparece no início da sessão</td><td><code>mods/ec-studio/hooks/register.tsx:126-132</code></td></tr>
+<tr data-sev="media"><td>31</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Limite de 1 MiB do preview burlado quando a pasta mostrada não é a do arquivo</td><td><code>mods/ec-studio/hooks/repo.ts:223-226</code></td></tr>
+<tr data-sev="media"><td>32</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Arquivos com acento no nome mostram +0 -0 na aba Diffs</td><td><code>mods/ec-studio/hooks/repo.ts:155</code></td></tr>
+<tr data-sev="media"><td>33</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Renomeação mostra +0 -0 e diff de arquivo inteiro novo</td><td><code>mods/ec-studio/hooks/repo.ts:179-184</code></td></tr>
+<tr data-sev="media"><td>34</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Sem commits, arquivos em stage mostram diff vazio</td><td><code>mods/ec-studio/hooks/repo.ts:155</code></td></tr>
+<tr data-sev="media"><td>35</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Pasta com mais de 300 entradas é cortada em silêncio e o filtro não acha o resto</td><td><code>mods/ec-studio/hooks/repo.ts:17</code></td></tr>
+<tr data-sev="media"><td>36</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Link para pasta é listado como arquivo e não navega</td><td><code>mods/ec-studio/hooks/repo.ts:108</code></td></tr>
+<tr data-sev="media"><td>37</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Falha de push ou pull mostra só a primeira linha do stderr, que é To &lt;url&gt; ou From &lt;url&gt;</td><td><code>mods/ec-studio/hooks/repo.ts:303-310; mods/ec-studio/hooks/paths.ts:6</code></td></tr>
+<tr data-sev="media"><td>38</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Conflito em stash pop ou apply vira um toast Auto-merging …</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:27-38; mods/ec-studio/hooks/pane/stash.tsx:29-44</code></td></tr>
+<tr data-sev="media"><td>39</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Unstage de um arquivo renomeado tira só o nome novo</td><td><code>mods/ec-studio/hooks/git.ts:217; mods/ec-studio/hooks/git.ts:78-81</code></td></tr>
+<tr data-sev="media"><td>40</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Unstage falha em repositório sem nenhum commit</td><td><code>mods/ec-studio/hooks/git.ts:217-219</code></td></tr>
+<tr data-sev="media"><td>41</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Branch sem upstream é sempre publicada em origin, até com HEAD solto</td><td><code>mods/ec-studio/hooks/git.ts:223-224</code></td></tr>
+<tr data-sev="media"><td>42</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>A linha de ocupado não é uma trava: ações podem rodar em paralelo</td><td><code>mods/ec-studio/hooks/repo.ts:291-301</code></td></tr>
+<tr data-sev="media"><td>43</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Releitura a cada 6 s roda mais de dez processos git, mais até 50 não rastreados e 10 worktrees</td><td><code>mods/ec-studio/hooks/register.tsx:133; mods/ec-studio/hooks/repo.ts:141-215</code></td></tr>
+<tr data-sev="media"><td>44</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Falha do git status na releitura é lida como árvore limpa</td><td><code>mods/ec-studio/hooks/repo.ts:154-166</code></td></tr>
+<tr data-sev="media"><td>45</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Manter nosso ou deles falha em conflitos AU e UA (renomeado dos dois lados)</td><td><code>mods/ec-studio/hooks/git.ts:267-286</code></td></tr>
+<tr data-sev="media"><td>46</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>As operações de git só são testadas com executor falso</td><td><code>mods/ec-studio/tests/git.test.ts:39; mods/ec-studio/tests/git.test.ts:194</code></td></tr>
+<tr data-sev="media"><td>47</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Cherry-pick que fica vazio deixa a operação presa, sem pular</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:241</code></td></tr>
+<tr data-sev="media"><td>48</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>d não oferece -D para branch mesclado no HEAD, mas não no upstream dele</td><td><code>mods/ec-studio/hooks/git.ts:361</code></td></tr>
+<tr data-sev="media"><td>49</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Conflito de merge --squash, stash pop ou apply não tem abortar nem outra saída no painel</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:257-265</code></td></tr>
+<tr data-sev="media"><td>50</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Worktree além da décima, ou cujo status falhou, aparece como &quot;limpa&quot;</td><td><code>mods/ec-studio/hooks/repo.ts:204-213</code></td></tr>
+<tr data-sev="media"><td>51</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Remover worktree &quot;limpa&quot; apaga arquivos ignorados (como .env) sem avisar</td><td><code>mods/ec-studio/hooks/pane/trees.tsx:71</code></td></tr>
+<tr data-sev="media"><td>52</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Só 8 branches locais e 8 remotos aparecem, sem aviso de corte</td><td><code>mods/ec-studio/hooks/repo.ts:169-170</code></td></tr>
+<tr data-sev="media"><td>53</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>d apaga o branch principal no remoto como qualquer outro</td><td><code>mods/ec-studio/hooks/git.ts:564-577</code></td></tr>
+<tr data-sev="media"><td>54</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>No rebase, nosso e deles se invertem e os botões não dizem isso</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:185</code></td></tr>
+<tr data-sev="media"><td>55</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>z não está armada na sub-aba Detalhe da doca, mas o botão pede «arquivar? z de novo» e o README promete a tecla em Changes e Detalhe</td><td><code>mods/ec-studio/hooks/spec/changes.tsx:63-65; mods/ec-studio/hooks/spec/tab.tsx:295</code></td></tr>
+<tr data-sev="media"><td>56</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Tempo esgotado do openspec (20 s) é classificado como missing</td><td><code>mods/ec-studio/hooks/spec/parse.ts:22-27</code></td></tr>
+<tr data-sev="media"><td>57</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>O objetivo mostrado é só a primeira linha da seção; se ela for um comentário HTML, aparece o título</td><td><code>mods/ec-studio/hooks/spec/parse.ts:100-111</code></td></tr>
+<tr data-sev="media"><td>58</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Se o openspec falhar durante a edição rápida, o editor deixa de ser desenhado (nem «cancelar» aparece) e a navegação continua travada</td><td><code>mods/ec-studio/hooks/spec/tab.tsx:359-361</code></td></tr>
+<tr data-sev="media"><td>59</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>«sobrescrever» usa a variável de módulo typing, que um reload do mod zera enquanto editing e editConflict persistem (inferência, não reproduzido)</td><td><code>mods/ec-studio/hooks/spec/docs.tsx:25; mods/ec-studio/hooks/spec/docs.tsx:175</code></td></tr>
+<tr data-sev="media"><td>60</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>O nome da pasta da change entra sem validação em prompts enviados como se fossem da pessoa</td><td><code>mods/ec-studio/hooks/spec/actions.ts:40-57</code></td></tr>
+<tr data-sev="media"><td>61</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>A change «em execução» usada na mensagem de commit nunca expira, e basta ter lido um arquivo dela</td><td><code>mods/ec-studio/hooks/spec/running.ts:5-11; mods/ec-studio/hooks/spec/context.ts:59-67</code></td></tr>
+<tr data-sev="media"><td>62</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Com mais de 100 issues, as listadas não são as 100 atualizadas mais recentemente</td><td><code>mods/ec-studio/hooks/issues/gh.ts:108</code></td></tr>
+<tr data-sev="media"><td>63</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>O título da issue (texto de terceiros) entra na linha de instrução, fora do bloco issue-data</td><td><code>mods/ec-studio/hooks/issues/gh.ts:216</code></td></tr>
+<tr data-sev="media"><td>64</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Se o corpo não puder ser lido, n monta o pedido com corpo vazio e sem aviso</td><td><code>mods/ec-studio/hooks/issues/gh.ts:134</code></td></tr>
+<tr data-sev="media"><td>65</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>A checagem de falha ambígua depende da busca do GitHub com o título cru</td><td><code>mods/ec-studio/hooks/issues/gh.ts:294</code></td></tr>
+<tr data-sev="media"><td>66</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>A releitura após criar ou comentar reaproveita uma leitura já em andamento</td><td><code>mods/ec-studio/hooks/issues/state.ts:141</code></td></tr>
+<tr data-sev="media"><td>67</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Comentar e fechar podem publicar comentário repetido ao tentar de novo</td><td><code>mods/ec-studio/hooks/issues/gh.ts:200</code></td></tr>
+<tr data-sev="media"><td>68</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Em fork sem gh repo set-default, o repositório escolhido pode ser o upstream, não o origin</td><td><code>mods/ec-studio/hooks/issues/gh.ts:98</code></td></tr>
+<tr data-sev="media"><td>69</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>u fora de um módulo ignora módulos pendentes ou de alteração desconhecida e responde que não há nada desatualizado</td><td><code>mods/ec-studio/hooks/project/manual-tab.tsx:65, mods/ec-studio/hooks/project/manual-tab.tsx:333-335</code></td></tr>
+<tr data-sev="media"><td>70</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Falha do script com traceback aparece só como Traceback (most recent call last):</td><td><code>mods/ec-studio/hooks/project/manual.ts:98, mods/ec-studio/tests/manual.test.tsx:272-274</code></td></tr>
+<tr data-sev="media"><td>71</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Código de saída 2 é sempre lido como projeto sem manual</td><td><code>mods/ec-studio/hooks/project/manual.ts:94</code></td></tr>
+<tr data-sev="media"><td>72</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Coleta do projeto roda a cada 20 s mesmo sem ninguém olhando</td><td><code>mods/ec-studio/hooks/register.tsx:139, mods/ec-studio/hooks/project/collect.ts:167-174</code></td></tr>
+<tr data-sev="media"><td>73</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>marcar grava o HEAD do fechamento, não o commit analisado</td><td><code>scripts/manual.py:1024-1028</code></td></tr>
+<tr data-sev="media"><td>74</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Renomeação só conta o nome novo</td><td><code>scripts/manual.py:261</code></td></tr>
+<tr data-sev="media"><td>75</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Chaves duplas em resumo ou consolidado são substituídas ou derrubam o indice</td><td><code>scripts/manual.py:745-749</code></td></tr>
+<tr data-sev="media"><td>76</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>marcar aceita módulo sem página nem resumo</td><td><code>scripts/manual.py:1022-1029</code></td></tr>
+<tr data-sev="media"><td>77</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Linha de problema fora do formato é descartada e validar só avisa</td><td><code>scripts/manual.py:476-482</code></td></tr>
+<tr data-sev="media"><td>78</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>arquivo do manifesto não é conferido em prompt e indice</td><td><code>scripts/manual.py:1074</code></td></tr>
+<tr data-sev="media"><td>79</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Varredura de segredos sem tokens do GitHub, Slack e Google</td><td><code>scripts/manual.py:44-50</code></td></tr>
+<tr data-sev="media"><td>80</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Manual sem config.json é tratado como o corePlatform</td><td><code>scripts/manual.py:119-121</code></td></tr>
+<tr data-sev="media"><td>81</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>marcar, acentos, renomeação e commit sumido no status sem teste</td><td><code>tests/test_manual.py:108-110</code></td></tr>
+<tr data-sev="media"><td>82</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>REVIEW.md com quebras CRLF aparece como revisado e sem perguntas abertas; tasks.md em CRLF fica sem tarefas</td><td><code>mods/ec-studio/hooks/spec/parse.ts:123</code></td></tr>
+<tr data-sev="media"><td>83</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Comentário na linha (ou na lista) de depends_on ou issues faz o valor sumir sem aviso</td><td><code>mods/ec-studio/hooks/spec/parse.ts:43</code></td></tr>
+<tr data-sev="media"><td>84</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Texto de issue de terceiros chega aos goldfish e ao elephant com proteção fraca</td><td><code>mods/ec-studio/skills/review/SKILL.md:21</code></td></tr>
+<tr data-sev="media"><td>85</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>A skill de intent não manda registrar issues citadas só como #12, que a spec exige</td><td><code>mods/ec-studio/skills/intent/SKILL.md:17</code></td></tr>
+<tr data-sev="media"><td>86</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>keybindings.json vazio passa na validação e o script diz que juntou os atalhos, sem gravar nenhum</td><td><code>scripts/install-keybindings.sh:45, scripts/install-keybindings.sh:101-122</code></td></tr>
+<tr data-sev="media"><td>87</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Mod antigo instalado em escopo project ou local interrompe a migração (inferência)</td><td><code>scripts/update.sh:45-46</code></td></tr>
+<tr data-sev="media"><td>88</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Falha do comando de listagem do claude é tratada como &quot;não instalado&quot;</td><td><code>scripts/update.sh:31-32, scripts/release.sh:70</code></td></tr>
+<tr data-sev="media"><td>89</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>O release não roda a conferência da previsão de merge nem checagem de tipos</td><td><code>scripts/release.sh:44-51</code></td></tr>
+<tr data-sev="media"><td>90</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>release.sh e o modo comum do update.sh não têm teste automatizado</td><td><code>scripts/test-scripts.sh:52-74</code></td></tr>
+<tr data-sev="media"><td>91</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório</td><td><code>.claude-plugin/marketplace.json:9, mods/ec-studio/hooks/legacy.ts:30, README.md:34</code></td></tr>
+<tr data-sev="media"><td>92</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>A varredura de dados pessoais recorta o texto por code point, e o PNG recorta por célula. Com um caractere largo antes do recorte, as duas janelas se desalinham.</td><td><code>media/capturas/cena.mjs:7-10; media/capturas/ansi.mjs:35-41</code></td></tr>
+<tr data-sev="media"><td>93</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>O texto varrido e a tela desenhada vêm de duas chamadas separadas ao tmux.</td><td><code>media/capturas/capturar.mjs:113-114; media/capturas/capturar.mjs:169-170</code></td></tr>
+<tr data-sev="media"><td>94</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>A trava do demo.sh aceita /tmp/ e caminhos como /tmp/../home/x antes do rm -rf.</td><td><code>media/capturas/demo.sh:19-20</code></td></tr>
+<tr data-sev="media"><td>95</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>A tomada do agente roda com o ambiente do usuário. O --settings só nega git push e gh e desliga a linha de status.</td><td><code>media/capturas/capturar.mjs:135-140; media/lancamento/assets/shots/agente-01.txt:7</code></td></tr>
+<tr data-sev="media"><td>96</td><td><span class="sev sev-media">Média</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>O render depende do plugin externo motion-reel, escolhido pela data de modificação e sem conferir a versão.</td><td><code>media/mr.mjs:13-25; media/README.md:24</code></td></tr>
+<tr data-sev="baixa"><td>97</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Com edição aberta, o atalho da aba já à mostra não entra no CODE</td><td><code>mods/ec-studio/hooks/pane/context.tsx:119-125</code></td></tr>
+<tr data-sev="baixa"><td>98</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Ação armada por clique guarda a última tecla, não a tecla da ação</td><td><code>mods/ec-studio/hooks/confirm.ts:21-43</code></td></tr>
+<tr data-sev="baixa"><td>99</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Estado aberto do Workbench vive só na memória do módulo</td><td><code>mods/ec-studio/hooks/mode.ts:20</code></td></tr>
+<tr data-sev="baixa"><td>100</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Sem XDG_RUNTIME_DIR o arquivo de modo vai para um caminho compartilhado em /tmp</td><td><code>mods/ec-studio/hooks/ui-kit.ts:117-119</code></td></tr>
+<tr data-sev="baixa"><td>101</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Código sem uso e comentários desatualizados</td><td><code>mods/ec-studio/hooks/ui-kit.ts:95</code></td></tr>
+<tr data-sev="baixa"><td>102</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/01-nucleo-painel.html#resumo">01</a></td><td>Spec de teclado diverge do código: Backspace não volta nível e [ ] vale também no Projeto</td><td><code>openspec/specs/studio-modal-keyboard/spec.md</code></td></tr>
+<tr data-sev="baixa"><td>103</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>No Workbench, h fecha o preview antes de subir de pasta</td><td><code>mods/ec-studio/hooks/pane/cursor.ts:76-79</code></td></tr>
+<tr data-sev="baixa"><td>104</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Não rastreados além do 50º mostram +0 -0</td><td><code>mods/ec-studio/hooks/repo.ts:19</code></td></tr>
+<tr data-sev="baixa"><td>105</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Linhas começadas por -- ou ++ no diff são pintadas como cabeçalho</td><td><code>mods/ec-studio/hooks/pane/diff.tsx:18-25</code></td></tr>
+<tr data-sev="baixa"><td>106</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Falha do terminal externo ao abrir o Helix é silenciosa</td><td><code>mods/ec-studio/hooks/helix.ts:54-65</code></td></tr>
+<tr data-sev="baixa"><td>107</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Preview e diff relidos a cada 6 s mesmo sem mudança</td><td><code>mods/ec-studio/hooks/repo.ts:216-231</code></td></tr>
+<tr data-sev="baixa"><td>108</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Nome de arquivo com controles é digitado no shell do herdr (inferência)</td><td><code>mods/ec-studio/hooks/helix.ts:88</code></td></tr>
+<tr data-sev="baixa"><td>109</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>isConflict e tecla @ duplicados, marcas de status divergem entre abas</td><td><code>mods/ec-studio/hooks/badges.ts:22-23</code></td></tr>
+<tr data-sev="baixa"><td>110</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/02-arquivos-diffs.html#resumo">02</a></td><td>Sem testes para CRLF, acentos, renomeação, links e falhas do herdr</td><td><code>mods/ec-studio/tests/modal.test.tsx:369-483</code></td></tr>
+<tr data-sev="baixa"><td>111</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Contagem de linhas some em arquivo com acento no nome</td><td><code>mods/ec-studio/hooks/repo.ts:155; mods/ec-studio/hooks/repo.ts:179-185</code></td></tr>
+<tr data-sev="baixa"><td>112</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Renomeação só na árvore ( R) gera uma entrada fantasma</td><td><code>mods/ec-studio/hooks/git.ts:78-81</code></td></tr>
+<tr data-sev="baixa"><td>113</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Descartar um repositório aninhado diz apagado sem apagar</td><td><code>mods/ec-studio/hooks/git.ts:408; mods/ec-studio/hooks/pane/git.tsx:186-195</code></td></tr>
+<tr data-sev="baixa"><td>114</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Histórico e blame recusam arquivo renomeado em stage como se não tivesse commits</td><td><code>mods/ec-studio/hooks/git.ts:902-906</code></td></tr>
+<tr data-sev="baixa"><td>115</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>O rascunho da mensagem é uma variável do módulo, que não se limpa ao trocar de repositório; c num merge sem mensagem gera a de um commit comum</td><td><code>mods/ec-studio/hooks/pane/git.tsx:32; mods/ec-studio/hooks/pane/git.tsx:104-153</code></td></tr>
+<tr data-sev="baixa"><td>116</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>O filtro da mensagem gerada só remove Co-Authored-By</td><td><code>mods/ec-studio/hooks/git.ts:181-188</code></td></tr>
+<tr data-sev="baixa"><td>117</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Clone aceita http://, sem criptografia</td><td><code>mods/ec-studio/hooks/git.ts:690</code></td></tr>
+<tr data-sev="baixa"><td>118</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Sem XDG_RUNTIME_DIR, histórico e blame vão para /tmp/claude-mods</td><td><code>mods/ec-studio/hooks/ui-kit.ts:118-119; mods/ec-studio/hooks/pane/history.tsx:46-49</code></td></tr>
+<tr data-sev="baixa"><td>119</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>Comandos de rede e commit têm tempo fixo e não desativam o pedido de senha</td><td><code>mods/ec-studio/hooks/git.ts:220; mods/ec-studio/hooks/git.ts:223-228</code></td></tr>
+<tr data-sev="baixa"><td>120</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/03-git.html#resumo">03</a></td><td>git.ts reúne git, chamadas ao modelo, clone e parsers em 932 linhas; comentário duplicado e chamada ao modelo repetida</td><td><code>mods/ec-studio/hooks/git.ts:308-309; mods/ec-studio/hooks/git.ts:190-212; mods/ec-studio/hooks/git.ts:848-869</code></td></tr>
+<tr data-sev="baixa"><td>121</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>worktree add que falha deixa o branch criado para trás</td><td><code>mods/ec-studio/hooks/git.ts:300-305</code></td></tr>
+<tr data-sev="baixa"><td>122</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Rebase de branch já publicado não avisa</td><td><code>mods/ec-studio/hooks/pane/branches.tsx:190-209</code></td></tr>
+<tr data-sev="baixa"><td>123</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>resolvido aceita o arquivo quando a leitura dele falha</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:119-128</code></td></tr>
+<tr data-sev="baixa"><td>124</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>Remoto com barra no nome duplica a linha do branch e erra o nome no toast</td><td><code>mods/ec-studio/hooks/git.ts:386</code></td></tr>
+<tr data-sev="baixa"><td>125</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>A limpeza conta &quot;recusadas&quot; sem dizer o motivo, inclusive branches em uso por outra worktree</td><td><code>mods/ec-studio/hooks/pane/cleanup.tsx:79-86</code></td></tr>
+<tr data-sev="baixa"><td>126</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/04-branches-worktrees.html#resumo">04</a></td><td>JSDoc duplicado e contraditório em removeWorktree</td><td><code>mods/ec-studio/hooks/git.ts:308-309</code></td></tr>
+<tr data-sev="baixa"><td>127</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Detecção de atividade incompleta: openspec new change, validate e archive com nome posicional não são vistos; openspec/changes/archive sem barra vira uma change «archive»; Grep e Glob aparecem como «editando»</td><td><code>mods/ec-studio/hooks/spec/parse.ts:259-290</code></td></tr>
+<tr data-sev="baixa"><td>128</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>O aviso de ciclo lista também quem só depende do ciclo</td><td><code>mods/ec-studio/hooks/spec/parse.ts:160-180</code></td></tr>
+<tr data-sev="baixa"><td>129</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>No Workbench, o documento que segue o cursor é escolhido por outra ordem (só lastModified, sem a change em execução na frente)</td><td><code>mods/ec-studio/hooks/workbench/workbench.tsx:37-39</code></td></tr>
+<tr data-sev="baixa"><td>130</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>O Detalhe só vê os 8 branches mais recentes</td><td><code>mods/ec-studio/hooks/spec/detail.tsx:80; mods/ec-studio/hooks/repo.ts:169</code></td></tr>
+<tr data-sev="baixa"><td>131</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>reconciliar apaga a pendência antes de saber se o prompt foi enviado</td><td><code>mods/ec-studio/hooks/spec/tab.tsx:161-168</code></td></tr>
+<tr data-sev="baixa"><td>132</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Falha do openspec status --all é silenciosa</td><td><code>mods/ec-studio/hooks/spec/state.ts:191-199</code></td></tr>
+<tr data-sev="baixa"><td>133</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>O cache das issues de changes arquivadas usa só o nome da pasta, sem a raiz, e guarda vazio mesmo quando a leitura falhou</td><td><code>mods/ec-studio/hooks/spec/state.ts:104-122</code></td></tr>
+<tr data-sev="baixa"><td>134</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/05-specs.html#resumo">05</a></td><td>Três leitores de seção markdown com regras diferentes, auxiliares repetidos e sem teste direto de parseIntent, parseDependsOn, changeOfCall, buildOrder</td><td><code>mods/ec-studio/hooks/spec/parse.ts:100; mods/ec-studio/hooks/spec/parse.ts:296; mods/ec-studio/hooks/spec/context.ts:13</code></td></tr>
+<tr data-sev="baixa"><td>135</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Os campos de comentário e de nova issue não se fecham sem publicar; comentar outra issue descarta o texto sem confirmar</td><td><code>mods/ec-studio/hooks/issues/pane.tsx:142</code></td></tr>
+<tr data-sev="baixa"><td>136</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>A faixa pronta para fechar não sai após fechar pelo x, ignora a regra de reabertura e se perde se o gh repo view falhar</td><td><code>mods/ec-studio/hooks/issues/state.ts:197</code></td></tr>
+<tr data-sev="baixa"><td>137</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>canClose compara o dia em UTC do GitHub com o dia do nome da pasta arquivada</td><td><code>mods/ec-studio/hooks/issues/state.ts:84</code></td></tr>
+<tr data-sev="baixa"><td>138</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Issues vinculadas fora da lista são relidas a cada 60 s, só 10 por vez, e qualquer falha vira não encontrada</td><td><code>mods/ec-studio/hooks/issues/state.ts:117</code></td></tr>
+<tr data-sev="baixa"><td>139</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Menção a time (@org/time) não entra no aviso de pessoas mencionadas</td><td><code>mods/ec-studio/hooks/issues/gh.ts:252</code></td></tr>
+<tr data-sev="baixa"><td>140</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/06-issues.html#resumo">06</a></td><td>Sem XDG_RUNTIME_DIR, o Markdown da issue vai para /tmp</td><td><code>mods/ec-studio/hooks/issues/pane.tsx:210</code></td></tr>
+<tr data-sev="baixa"><td>141</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Nome digitado em n ou b se perde quando o prompt tem rascunho</td><td><code>mods/ec-studio/hooks/project/manual-tab.tsx:259-260</code></td></tr>
+<tr data-sev="baixa"><td>142</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Cursor de críticos e validação é por posição</td><td><code>mods/ec-studio/hooks/project/manual-tab.tsx:405, mods/ec-studio/hooks/project/manual-tab.tsx:487</code></td></tr>
+<tr data-sev="baixa"><td>143</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Contagem de novos difere da aba Git</td><td><code>mods/ec-studio/hooks/project/collect.ts:169, mods/ec-studio/hooks/repo.ts:154</code></td></tr>
+<tr data-sev="baixa"><td>144</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Versão pode ser lida do lugar errado em composer.json, pyproject.toml e Cargo.toml</td><td><code>mods/ec-studio/hooks/project/collect.ts:127, mods/ec-studio/hooks/project/collect.ts:131, mods/ec-studio/hooks/project/collect.ts:138</code></td></tr>
+<tr data-sev="baixa"><td>145</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Campo de benchmark aceita um arquivo de openspec/changes/ como change</td><td><code>mods/ec-studio/hooks/project/manual.ts:298</code></td></tr>
+<tr data-sev="baixa"><td>146</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Faltam testes para subpasta, troca de pasta com o Manual lido, formatos de remoto e saída 2 sem manual ausente</td><td><code>mods/ec-studio/tests/project.test.tsx:63, mods/ec-studio/tests/manual.test.tsx:256</code></td></tr>
+<tr data-sev="baixa"><td>147</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/07-projeto-manual.html#resumo">07</a></td><td>Comentário órfão e reserva sem uso no desenho do Resumo</td><td><code>mods/ec-studio/hooks/project/tab.tsx:8-9, mods/ec-studio/hooks/project/tab.tsx:84</code></td></tr>
+<tr data-sev="baixa"><td>148</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>painel termina em traceback com manifesto sem num ou repositório sem commit</td><td><code>scripts/manual.py:366</code></td></tr>
+<tr data-sev="baixa"><td>149</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Modelo legado distribui no plugin a descrição interna de outra empresa</td><td><code>assets/legado/index_template.html:76</code></td></tr>
+<tr data-sev="baixa"><td>150</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Prompt genérico ainda pede endpoints, controllers e jobs</td><td><code>references/prompt-modulo.md:29</code></td></tr>
+<tr data-sev="baixa"><td>151</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/08-skill-manual-tecnico.html#resumo">08</a></td><td>Higiene: Fluxo 2 inexistente, --do-zero sem documentação, corte mudo em 200 arquivos, manifesto não atômico</td><td><code>references/consolidado.md:3</code></td></tr>
+<tr data-sev="baixa"><td>152</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>A extensão do update manda escrever INTENT.md e REVIEW.md, fora do que a skill do OpenSpec permite editar</td><td><code>mods/ec-studio/hooks/spec/skill-ext.ts:39</code></td></tr>
+<tr data-sev="baixa"><td>153</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Extensão do propose cita números de passos da skill externa, sem verificação</td><td><code>mods/ec-studio/hooks/spec/skill-ext.ts:15</code></td></tr>
+<tr data-sev="baixa"><td>154</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Detalhe mostra só a primeira linha do Objetivo; comentário HTML na primeira linha faz cair no título</td><td><code>mods/ec-studio/hooks/spec/parse.ts:101</code></td></tr>
+<tr data-sev="baixa"><td>155</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Spec diz “reler e atualizar o INTENT.md” nas demais skills, mas apply só lê e archive nem relê</td><td><code>openspec/specs/spec-workflow-skills/spec.md:19</code></td></tr>
+<tr data-sev="baixa"><td>156</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Revisão ignora --store e usa nomes de artefatos fixos</td><td><code>mods/ec-studio/skills/review/SKILL.md:19</code></td></tr>
+<tr data-sev="baixa"><td>157</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>README do plugin não descreve as extensões automáticas nem o goldfish</td><td><code>mods/ec-studio/README.md:91</code></td></tr>
+<tr data-sev="baixa"><td>158</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/09-skills-planejamento.html#resumo">09</a></td><td>Só o texto anexado é testado; skills, agente e formato prescrito do REVIEW.md não têm checagem</td><td><code>mods/ec-studio/tests/spec.test.tsx:898</code></td></tr>
+<tr data-sev="baixa"><td>159</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Com dois blocos Global no keybindings.json, os atalhos do ec-studio entram em todos e podem encobrir uma tecla personalizada</td><td><code>scripts/install-keybindings.sh:117-118</code></td></tr>
+<tr data-sev="baixa"><td>160</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>A versão mínima do Node para os dois scripts .mts não é declarada nem conferida</td><td><code>scripts/check-docs.mts:9, scripts/check-merge-preview.mts:8</code></td></tr>
+<tr data-sev="baixa"><td>161</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Falha da migração dentro do teste encerra o test-scripts.sh sem mostrar a saída</td><td><code>scripts/test-scripts.sh:53, scripts/test-scripts.sh:10</code></td></tr>
+<tr data-sev="baixa"><td>162</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/10-distribuicao.html#resumo">10</a></td><td>Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts</td><td><code>mods/ec-studio/hooks/tabs.ts:4, mods/ec-studio/tests/tabs.test.tsx:112-113</code></td></tr>
+<tr data-sev="baixa"><td>163</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>A varredura não procura tokens nem outros formatos de caminho, e os testes cobrem só e-mail, /home/ e um nome permitido.</td><td><code>media/capturas/varredura.mjs:22-36; media/capturas/testar-varredura.mjs:9-13</code></td></tr>
+<tr data-sev="baixa"><td>164</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>O shotlist.py calcula a célula sem descontar a faixa de 190 px das legendas, e a tabela do roteiro traz valores maiores que os do filme.</td><td><code>media/shotlist.py:18; media/lancamento/film.js:35-39</code></td></tr>
+<tr data-sev="baixa"><td>165</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>A tomada 18 declara a captura chat-com-painel, mas o cartão final desenha agente-03. A chat-com-painel é carregada sem uso, e a chat-sem-painel não é usada.</td><td><code>media/lancamento/docs/tomadas.json:473; media/lancamento/film.js:128</code></td></tr>
+<tr data-sev="baixa"><td>166</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>O README manda passar DEMO_REMOTE ao capturar, mas o script sempre o sobrescreve com o repo do cenas.json.</td><td><code>media/README.md:67; media/capturas/capturar.mjs:130</code></td></tr>
+<tr data-sev="baixa"><td>167</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>A sessão do tmux é aberta fora do try, e as pastas temporárias das configurações não são removidas.</td><td><code>media/capturas/capturar.mjs:132; media/capturas/capturar.mjs:160-163</code></td></tr>
+<tr data-sev="baixa"><td>168</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>O storyboard.mjs tem um remendo de texto morto (IMGW) e enquadra sem a faixa das legendas.</td><td><code>media/storyboard.mjs:14; media/storyboard.mjs:20-21</code></td></tr>
+<tr data-sev="baixa"><td>169</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>O conferir-cores.mjs não está no package.json nem no README, e o CAPTURA_ANSI grava a tela inteira sem varredura.</td><td><code>media/capturas/conferir-cores.mjs:1-6; media/capturas/capturar.mjs:171</code></td></tr>
+<tr data-sev="baixa"><td>170</td><td><span class="sev sev-baixa">Baixa</span></td><td><a href="modulos/11-video-lancamento.html#resumo">11</a></td><td>Os documentos do filme divergem entre si: o guia fala em 124 bpm (a grade tem 128), e o maior intervalo sem evento é 4 batidas no roteiro e 2 na crítica.</td><td><code>media/lancamento/docs/style_guide.md:9; media/shotlist.py:26; media/lancamento/docs/critique.md:65</code></td></tr>
       </tbody>
     </table></div>
   </main>

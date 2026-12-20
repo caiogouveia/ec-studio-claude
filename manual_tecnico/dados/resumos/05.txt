@@ -1,0 +1,35 @@
+MODULO: 05 · Aba Specs (OpenSpec)
+ARQUIVO: 05-specs.html
+DESCRICAO: Acompanha e conduz as changes do OpenSpec pelo painel, com dependências, revisão, documentos e ações que pedem as skills ao Claude.
+SUBMODULOS: Changes, Detalhe, Docs, Deps, leitura e estado, ações e branch, contexto do commit
+ACERTOS:
+- Parsing em funções puras, sem motor, fácil de testar.
+- Edição segura: hash contra sobrescrita, CRLF preservado, sem edição de texto cortado.
+- Escrita restrita a uma lista de arquivos, sem links simbólicos.
+- Leituras nunca concorrem e o polling para quando a aba não aparece.
+- Dependências visíveis, com dois toques antes de executar change bloqueada.
+ERROS:
+- Falha do CLI é confundida com pasta sem OpenSpec ou CLI ausente.
+- Parser artesanal de frontmatter e seções ignora dados sem avisar.
+- Workbench sem doca não se atualiza sozinho.
+- Atalho de arquivar ausente no Detalhe.
+- Estado de edição e de «em execução» frágil diante de falhas, reload e tempo.
+PROBLEMAS:
+- Alta | Erro do openspec list aparece como «esta pasta não usa OpenSpec»: o CLI 2.2.0 responde ao erro com JSON e root: null, que o painel lê como pasta sem OpenSpec | mods/ec-studio/hooks/spec/state.ts:184-202
+- Alta | depends_on e issues com comentário na linha, ou lista inline em várias linhas, viram lista vazia sem aviso | mods/ec-studio/hooks/spec/parse.ts:40-60
+- Alta | Com a doca recolhida e o Workbench aberto, a releitura de 8 s não roda: tickSpec só procura o pane ec-studio | mods/ec-studio/hooks/spec/state.ts:304-312
+- Média | z não está armada na sub-aba Detalhe da doca, mas o botão pede «arquivar? z de novo» e o README promete a tecla em Changes e Detalhe | mods/ec-studio/hooks/spec/changes.tsx:63-65; mods/ec-studio/hooks/spec/tab.tsx:295
+- Média | Tempo esgotado do openspec (20 s) é classificado como missing | mods/ec-studio/hooks/spec/parse.ts:22-27
+- Média | O objetivo mostrado é só a primeira linha da seção; se ela for um comentário HTML, aparece o título | mods/ec-studio/hooks/spec/parse.ts:100-111
+- Média | Se o openspec falhar durante a edição rápida, o editor deixa de ser desenhado (nem «cancelar» aparece) e a navegação continua travada | mods/ec-studio/hooks/spec/tab.tsx:359-361
+- Média | «sobrescrever» usa a variável de módulo typing, que um reload do mod zera enquanto editing e editConflict persistem (inferência, não reproduzido) | mods/ec-studio/hooks/spec/docs.tsx:25; mods/ec-studio/hooks/spec/docs.tsx:175
+- Média | O nome da pasta da change entra sem validação em prompts enviados como se fossem da pessoa | mods/ec-studio/hooks/spec/actions.ts:40-57
+- Média | A change «em execução» usada na mensagem de commit nunca expira, e basta ter lido um arquivo dela | mods/ec-studio/hooks/spec/running.ts:5-11; mods/ec-studio/hooks/spec/context.ts:59-67
+- Baixa | Detecção de atividade incompleta: openspec new change, validate e archive com nome posicional não são vistos; openspec/changes/archive sem barra vira uma change «archive»; Grep e Glob aparecem como «editando» | mods/ec-studio/hooks/spec/parse.ts:259-290
+- Baixa | O aviso de ciclo lista também quem só depende do ciclo | mods/ec-studio/hooks/spec/parse.ts:160-180
+- Baixa | No Workbench, o documento que segue o cursor é escolhido por outra ordem (só lastModified, sem a change em execução na frente) | mods/ec-studio/hooks/workbench/workbench.tsx:37-39
+- Baixa | O Detalhe só vê os 8 branches mais recentes | mods/ec-studio/hooks/spec/detail.tsx:80; mods/ec-studio/hooks/repo.ts:169
+- Baixa | reconciliar apaga a pendência antes de saber se o prompt foi enviado | mods/ec-studio/hooks/spec/tab.tsx:161-168
+- Baixa | Falha do openspec status --all é silenciosa | mods/ec-studio/hooks/spec/state.ts:191-199
+- Baixa | O cache das issues de changes arquivadas usa só o nome da pasta, sem a raiz, e guarda vazio mesmo quando a leitura falhou | mods/ec-studio/hooks/spec/state.ts:104-122
+- Baixa | Três leitores de seção markdown com regras diferentes, auxiliares repetidos e sem teste direto de parseIntent, parseDependsOn, changeOfCall, buildOrder | mods/ec-studio/hooks/spec/parse.ts:100; mods/ec-studio/hooks/spec/parse.ts:296; mods/ec-studio/hooks/spec/context.ts:13

@@ -1,0 +1,31 @@
+MODULO: 06 · Issues do GitHub
+ARQUIVO: 06-issues.html
+DESCRICAO: Lista e trata as issues do GitHub no painel pelo gh, ligando-as às changes do OpenSpec.
+SUBMODULOS: Ponte com o gh, Estado e leitura, Sub-aba Issues, Nova issue
+ACERTOS:
+- Tudo passa pelo gh da pessoa, por argv e sem shell; o mod não pede, lê nem guarda token.
+- Toda escrita no GitHub (criar, comentar, fechar) exige dois toques; Enter no campo só guarda o texto.
+- Criação de issue protegida contra toque repetido e com checagem de falha ambígua antes de declarar erro.
+- A lógica que interpreta a saída do gh e monta textos é de funções puras, cobertas por testes em tests/spec.test.tsx.
+- O corpo da issue vai ao prompt em bloco rotulado, com o delimitador neutralizado, e nada é enviado sozinho.
+ERROS:
+- Falha de rede no gh repo view apaga o nome do repositório e deixa a lista antiga com ações sem destino.
+- Acima de 100 issues, o recorte é pela ordem padrão do gh e não pela data de atualização.
+- O título da issue, escrito por terceiros, fica fora do bloco de dados no pedido posto no prompt.
+- Releitura depois de uma escrita pode se juntar a uma leitura antiga e não mostrar o resultado.
+- Falhas parciais (corpo ilegível, busca sem indexação, repetição do fechamento) geram pedido vazio ou conteúdo duplicado.
+PROBLEMAS:
+- Alta | Falha no gh repo view (queda de rede) apaga o nome do repositório, mas mantém a lista antiga acionável | mods/ec-studio/hooks/issues/state.ts:104
+- Média | Com mais de 100 issues, as listadas não são as 100 atualizadas mais recentemente | mods/ec-studio/hooks/issues/gh.ts:108
+- Média | O título da issue (texto de terceiros) entra na linha de instrução, fora do bloco issue-data | mods/ec-studio/hooks/issues/gh.ts:216
+- Média | Se o corpo não puder ser lido, n monta o pedido com corpo vazio e sem aviso | mods/ec-studio/hooks/issues/gh.ts:134
+- Média | A checagem de falha ambígua depende da busca do GitHub com o título cru | mods/ec-studio/hooks/issues/gh.ts:294
+- Média | A releitura após criar ou comentar reaproveita uma leitura já em andamento | mods/ec-studio/hooks/issues/state.ts:141
+- Média | Comentar e fechar podem publicar comentário repetido ao tentar de novo | mods/ec-studio/hooks/issues/gh.ts:200
+- Média | Em fork sem gh repo set-default, o repositório escolhido pode ser o upstream, não o origin | mods/ec-studio/hooks/issues/gh.ts:98
+- Baixa | Os campos de comentário e de nova issue não se fecham sem publicar; comentar outra issue descarta o texto sem confirmar | mods/ec-studio/hooks/issues/pane.tsx:142
+- Baixa | A faixa pronta para fechar não sai após fechar pelo x, ignora a regra de reabertura e se perde se o gh repo view falhar | mods/ec-studio/hooks/issues/state.ts:197
+- Baixa | canClose compara o dia em UTC do GitHub com o dia do nome da pasta arquivada | mods/ec-studio/hooks/issues/state.ts:84
+- Baixa | Issues vinculadas fora da lista são relidas a cada 60 s, só 10 por vez, e qualquer falha vira não encontrada | mods/ec-studio/hooks/issues/state.ts:117
+- Baixa | Menção a time (@org/time) não entra no aviso de pessoas mencionadas | mods/ec-studio/hooks/issues/gh.ts:252
+- Baixa | Sem XDG_RUNTIME_DIR, o Markdown da issue vai para /tmp | mods/ec-studio/hooks/issues/pane.tsx:210

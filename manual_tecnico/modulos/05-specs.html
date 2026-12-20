@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>05 · Aba Specs (OpenSpec) — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 05</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+<h1>05 · Aba Specs (OpenSpec)</h1>
+<p class="lead">Acompanha e conduz as changes do OpenSpec de dentro do painel do Claude Code: o que está em andamento, o que bloqueia o quê, o que falta revisar, e os botões que pedem ao Claude o próximo passo do fluxo.</p>
+<p class="meta">Escopo: <code>mods/ec-studio/hooks/spec/*</code>, exceto <code>skill-ext.ts</code> (módulo 09)</p>
+<h2 id="visao-geral">1. Visão geral</h2>
+<p><strong>Problema que resolve:</strong> num fluxo spec-driven, o estado de cada change fica espalhado em vários arquivos e na saída do CLI <code>openspec</code>. A aba junta isso numa tela e transforma as ações do fluxo em uma tecla, sem a pessoa digitar o nome da change.</p>
+<p><strong>Usuário:</strong> quem desenvolve no Claude Code com OpenSpec, pelo teclado (modo CODE) ou pelo mouse.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>Arquivo</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td>Leitura e parsing</td><td><code>parse.ts</code></td><td>Funções puras: frontmatter, REVIEW.md, tasks.md, ordem de execução, arquivos de planejamento, edição do <code>issues</code></td></tr>
+<tr><td>Estado</td><td><code>state.ts</code></td><td>Chama o CLI, lê os arquivos, mantém os atoms <code>spec</code>, <code>doc</code> e <code>activity</code></td></tr>
+<tr><td>Aba e ações comuns</td><td><code>tab.tsx</code></td><td>Ordenação, change corrente, teclas, linha de ações, telas de falha</td></tr>
+<tr><td>Changes</td><td><code>changes.tsx</code></td><td>Lista com barra de tarefas, chips, revisão, cadeado, issues e campo de nova change</td></tr>
+<tr><td>Detalhe</td><td><code>detail.tsx</code></td><td>Objetivo, dependências, issues, branch, artefatos, perguntas abertas, tarefas</td></tr>
+<tr><td>Docs</td><td><code>docs.tsx</code></td><td>Lê, edita (rápido ou no Helix) e pede reconciliação</td></tr>
+<tr><td>Deps</td><td><code>deps.tsx</code></td><td>Dependências, ordem sugerida, capabilities em comum, grafo de artefatos</td></tr>
+<tr><td>Ações</td><td><code>actions.ts</code></td><td>Prompts enviados ao Claude, <code>openspec validate</code>, branch <code>feat/&lt;change&gt;</code></td></tr>
+<tr><td>Contexto do commit</td><td><code>context.ts</code>, <code>running.ts</code></td><td>Diz à mensagem de commit qual change e qual objetivo</td></tr>
+</tbody>
+</table></div>
+<p><strong>Fronteiras:</strong> teclado, confirmação em dois toques, tema e Workbench são do módulo 01. Helix é do 02, git do 03, branches do 04. A sub-aba Issues e o rascunho de issue (<code>issues/*</code>) são do 06. A extensão das skills <code>openspec-*</code> (<code>skill-ext.ts</code>) e as skills <code>intent</code> e <code>review</code> são do 09.</p>
+<h2 id="componentes">2. Componentes</h2>
+<p>Não há servidor HTTP, rotas, controllers, permissões, banco, models, tabelas, jobs nem commands próprios deste módulo. O que corresponde a eles está abaixo.</p>
+<h3>Chamadas externas</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Chamada</th><th>Onde</th><th>Quando</th><th>Limite</th></tr></thead>
+<tbody>
+<tr><td><code>openspec list --json</code></td><td><code>state.ts:180</code></td><td>Cada leitura</td><td>20 s</td></tr>
+<tr><td><code>openspec status --all --json</code></td><td><code>state.ts:192</code></td><td>Cada leitura num projeto OpenSpec</td><td>20 s</td></tr>
+<tr><td><code>openspec validate &lt;change&gt; --json</code></td><td><code>actions.ts:61-75</code></td><td>Tecla <code>y</code></td><td>30 s</td></tr>
+<tr><td><code>git check-ref-format</code>, <code>show-ref</code>, <code>switch [-c] feat/&lt;change&gt;</code></td><td><code>actions.ts:82-114</code>, via <code>git.ts</code></td><td>Tecla <code>b</code></td><td>até 60 s</td></tr>
+<tr><td><code>$.prompt.submit</code> com <code>asUser: true</code></td><td><code>actions.ts:49-56</code></td><td><code>x</code>, <code>v</code>, <code>z</code>, <code>s</code>, campo de nova change</td><td>—</td></tr>
+<tr><td><code>$.fs.list</code>, <code>$.fs.read</code>, <code>$.fs.write</code></td><td><code>state.ts</code>, <code>docs.tsx</code>, <code>context.ts</code></td><td>Leitura e edição rápida</td><td>—</td></tr>
+</tbody>
+</table></div>
+<h3>Ligações com o motor (registradas em register.tsx, módulo 01)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Gatilho</th><th>Efeito</th><th>Onde</th></tr></thead>
+<tbody>
+<tr><td><code>session.start</code></td><td><code>refreshSpec</code> uma vez e relógio <code>tickSpec</code></td><td><code>register.tsx:135-136</code></td></tr>
+<tr><td>Relógio de 8 s (<code>SPEC_REFRESH_MS</code>)</td><td>Relê só se a aba Specs está na doca</td><td><code>state.ts:304-312</code></td></tr>
+<tr><td><code>tool.call</code></td><td>Se a chamada cita uma change: grava a atividade, executa e relê</td><td><code>register.tsx:173-183</code></td></tr>
+<tr><td><code>ui.render</code> do pane</td><td>Lê os atoms e chama <code>specTab</code></td><td><code>register.tsx:399-418</code></td></tr>
+</tbody>
+</table></div>
+<h3>Estado (no lugar de models)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Atom ou variável</th><th>Conteúdo</th></tr></thead>
+<tbody>
+<tr><td><code>spec</code> (<code>SpecProject</code>)</td><td><code>isProject</code>, <code>root</code>, <code>changes[]</code>, <code>archived[]</code>, <code>error</code>, <code>errorKind</code></td></tr>
+<tr><td><code>doc</code></td><td>Arquivo aberto em Docs: <code>change</code>, <code>file</code>, <code>text</code>, <code>hash</code></td></tr>
+<tr><td><code>activity</code></td><td>Última change tocada: <code>change</code>, <code>what</code>, <code>at</code>. «Em execução» por 5 minutos (<code>RUNNING_MS</code>)</td></tr>
+<tr><td><code>view</code> (módulo 01)</td><td><code>specSelected</code>, <code>specFile</code>, <code>subtab</code>, <code>editing</code>, <code>editBase</code>, <code>editConflict</code>, <code>draft</code>, <code>reconcile</code></td></tr>
+<tr><td><code>running</code> (memória)</td><td>Nome da change para a mensagem de commit</td></tr>
+<tr><td><code>archivedIssues</code> (memória)</td><td>Issues por pasta arquivada</td></tr>
+</tbody>
+</table></div>
+<h3>Telas e teclas (no lugar de páginas frontend)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Sub-aba</th><th>Teclas próprias</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td>Changes</td><td><code>x v y b n z f i a s</code></td><td><code>a</code> é do módulo 06; <code>s</code> só com pendência</td></tr>
+<tr><td>Detalhe</td><td><code>x v y b n a s</code></td><td>Sem <code>z</code> (ver problema 4). Até 40 linhas de tarefas</td></tr>
+<tr><td>Docs</td><td><code>e i s</code></td><td><code>i</code> some acima de 90 000 caracteres</td></tr>
+<tr><td>Deps</td><td>—</td><td>Só leitura</td></tr>
+<tr><td>Issues</td><td>módulo 06</td><td>Funciona mesmo sem OpenSpec</td></tr>
+</tbody>
+</table></div>
+<p>Não há agendamento além do relógio de 8 s.</p>
+<h2 id="fluxos">3. Fluxos</h2>
+<h3>Leitura do estado</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Inicio da sessao, tick, tecla r ou tool call] --> B{Leitura em curso}
+  B -- sim --> C[Pede mais uma rodada]
+  B -- nao --> D[openspec list]
+  D --> E{Saida e JSON}
+  E -- nao --> F[Falha ou CLI ausente]
+  E -- sim --> G{root preenchido}
+  G -- nao --> H[Pasta sem OpenSpec]
+  G -- sim --> I[openspec status e pasta archive]
+  I --> J[Le INTENT, REVIEW, tasks e lista arquivos]
+  J --> K[Grava o atom se mudou]
+  K --> L[Sincroniza doc aberto e avisa issues arquivadas]
+</pre>
+<p><code>refreshSpec</code> nunca roda duas leituras ao mesmo tempo: quem chega durante uma marca <code>isRefreshAgain</code> e espera a mesma promessa (<code>state.ts:215-237</code>).</p>
+<h3>Executar uma change com dependência</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant P as Pessoa
+  participant A as Aba Specs
+  participant C as Claude
+  P->>A: tecla x
+  A->>A: calcula bloqueios pelo depends_on
+  alt ha bloqueio
+    A-->>P: aviso e rotulo pede x de novo
+    P->>A: tecla x em ate 5 segundos
+  end
+  A->>C: pedido da skill openspec-apply-change
+  C-->>A: tool calls que citam a change
+  A-->>P: change no topo como em execucao
+</pre>
+<h3>Edição rápida e reconciliação</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Arquivo aberto em Docs] --> B[Tecla i guarda texto e hash]
+  B --> C[Enter]
+  C --> D{Hash do disco igual}
+  D -- nao --> E[Conflito: sobrescrever, recarregar ou cancelar]
+  D -- sim --> F{Texto mudou}
+  E -- sobrescrever --> F
+  F -- nao --> G[Volta a leitura]
+  F -- sim --> H[Grava mantendo CRLF e quebra final]
+  H --> I[Marca pendencia da change]
+  I --> J[Tecla s pede openspec-update-change]
+</pre>
+<p>No Helix, o hash é capturado antes de abrir; ao fechar, só há pendência se o texto mudou, e ela vai para a change de origem mesmo que a pessoa já esteja em outra (<code>docs.tsx:117-134</code>).</p>
+<h3>Contexto para a mensagem de commit</h3>
+<pre class="mermaid">
+flowchart LR
+  A[Gerar mensagem] --> B{Branch feat change com pasta}
+  B -- sim --> D[Objetivo do INTENT]
+  B -- nao --> C{Ha change tocada na sessao}
+  C -- sim --> D
+  C -- nao --> E[Sem contexto]
+  D --> F{Tem objetivo}
+  F -- nao --> G[Por que do proposal]
+  F -- sim --> H[Vai no pedido ao modelo]
+  G --> H
+</pre>
+<h2 id="regras">4. Regras de negócio</h2>
+<ul><li>Ordem das changes: as em execução (tocadas há menos de 5 min) primeiro, depois por <code>lastModified</code> decrescente (<code>tab.tsx:107-111</code>).</li><li>Change corrente: a do cursor em Changes, senão a escolhida, senão a primeira visível (<code>tab.tsx:117</code>).</li><li>Estado de uma dependência: <code>done</code> (ativa com todas as tarefas marcadas), <code>pending</code>, <code>archived</code> (pelo nome, com ou sem data) ou <code>missing</code>. Só <code>pending</code> e <code>missing</code> bloqueiam (<code>actions.ts:18-34</code>).</li><li>Executar com bloqueio e arquivar (sempre) pedem dois toques. Executar sem bloqueio pede um.</li><li>REVIEW.md: só linhas <code>- [ ]</code> e <code>- [x]</code> sem recuo contam; até 4 perguntas abertas aparecem (<code>parse.ts:114-137</code>).</li><li>tasks.md: títulos <code>##</code> viram seções; seção toda marcada é recolhida no Detalhe.</li><li><code>issues</code>: inteiros positivos, <code>#12</code> vale 12, sem repetição; o resto vira aviso «ignorou».</li><li>Arquivos de planejamento, nesta ordem: INTENT, proposal, specs por capability, design, tasks, REVIEW. Links simbólicos e capabilities com nome estranho ficam de fora (<code>parse.ts:197-214</code>).</li><li>O painel só lê, grava e abre arquivo que está nessa lista (<code>resolveFile</code>). Arquivadas e <code>openspec/specs/</code> não são editáveis.</li><li>Acima de 90 000 caracteres não há edição rápida, para nunca gravar texto cortado.</li><li>Durante a edição rápida, trocar de aba, sub-aba, change ou arquivo é recusado.</li><li>Branch da change é sempre <code>feat/&lt;change&gt;</code>; se o git recusar a troca, nada muda.</li><li>INTENT.md só ganha um número de issue se a forma do frontmatter for reconhecida (<code>addIssue</code>); senão nada é escrito.</li></ul>
+<h2 id="exemplos">5. Exemplos práticos</h2>
+<h3>INTENT.md que a aba entende</h3>
+<pre><code>---
+change: add-export
+depends_on: [fix-login]
+issues: [12, "#15"]
+---
+
+# Intent: Exportar relatório
+
+## Objetivo
+
+Exportar o relatório em CSV.</code></pre>
+<p>Resultado: cadeado enquanto <code>fix-login</code> não terminar, <code>#12 #15</code> na linha e o objetivo no Detalhe. Evite comentários nas linhas do frontmatter e mantenha o objetivo em uma linha (problemas 2 e 6).</p>
+<h3>Pedidos enviados ao Claude</h3>
+<pre><code>x  Use a skill openspec-apply-change para implementar a change "add-export".
+v  Use a skill ec-studio:review para fazer a revisão elephant-goldfish da change "add-export".
+z  Use a skill openspec-archive-change para arquivar a change "add-export".
+s  Use a skill openspec-update-change na change "add-export": editei à mão design.md, tasks.md. Reconcilie os outros artefatos e o INTENT.md com essa edição.
+n  Use a skill openspec-propose para propor uma nova change: exportar em csv</code></pre>
+<h3>Comandos equivalentes no terminal</h3>
+<pre><code>openspec list --json
+openspec status --all --json
+openspec validate add-export --json
+git switch -c feat/add-export</code></pre>
+<h3>Cenários do dia a dia</h3>
+<ul><li><b>Retomar o trabalho:</b> <code>ctrl+x 4</code>, <code>j</code> até a change, <code>l</code> abre o Detalhe, <code>b</code> vai ao branch, <code>x</code> pede a implementação.</li><li><b>Revisar antes de implementar:</b> o chip mostra 2 perguntas abertas; o Detalhe as lista; <code>v</code> pede nova rodada.</li><li><b>Ajustar o design à mão:</b> Docs, <code>e</code> (Helix), salvar, sair, <code>s</code> para o Claude alinhar os outros artefatos.</li><li><b>Planejar a ordem:</b> em Deps, a ordem sugerida e as capabilities em comum mostram changes que não convém tocar em paralelo.</li></ul>
+<h2 id="decisoes">6. Por que está implementado assim</h2>
+<p>A aba é um porte do mod <code>ec-spec</code> (change arquivada <code>2026-12-18-port-ec-studio-claude-code</code>, commit <code>6c1d71b</code>); o commit <code>609f6f1</code> acrescentou a issue nova a partir da change.</p>
+<div class="callout why"><strong>Pedir ao Claude em vez de executar o fluxo.</strong> Implementar, revisar e arquivar são skills: o painel só envia o pedido como se a pessoa o tivesse digitado. O custo é não saber se a ação terminou; o estado vem de reler os arquivos.</div>
+<div class="callout why"><strong>CLI como fonte do estado, arquivos para o resto.</strong> Esquema e grafo de artefatos vêm do <code>openspec</code>; INTENT, REVIEW e tasks são lidos direto porque são convenções do ec-studio ou detalhes que a lista não traz. Trade-off: o painel depende do formato JSON do CLI (problema 1).</div>
+<div class="callout why"><strong>Polling só quando visível.</strong> Cada leitura abre dois processos Node; por isso o relógio só age com a aba à mostra, e as tool calls cobrem o resto.</div>
+<div class="callout why"><strong>Hash e recusa em vez de merge.</strong> O Claude pode reescrever o arquivo enquanto a pessoa edita. Comparar um djb2 é barato e deixa a decisão com a pessoa.</div>
+<div class="callout why"><strong>Edição cirúrgica do frontmatter (D6 da change create-github-issue, segundo o comentário do código).</strong> <code>addIssue</code> preserva a forma da lista e as quebras de linha, e desiste diante de formas desconhecidas em vez de reescrever o YAML.</div>
+<div class="callout why"><strong>running.ts separado do atom.</strong> O gerador da mensagem de commit precisa do nome sem depender da aba (D9 do porte: branch primeiro, depois a tool call mais recente). Custo: a variável não expira e se perde num reload.</div>
+<div class="callout why"><strong>Links simbólicos fora da lista.</strong> Assim nada que o painel grava sai da pasta da change (inferido do comentário de <code>planningFiles</code> e da spec change-artifact-files).</div>
+<h2 id="analise">7. Análise crítica</h2>
+<h3>Segurança</h3>
+<p>Bom: todos os comandos vão como argv, sem shell; o caminho gravado sai de uma lista fechada (<code>parse.ts:217</code>); o Markdown tem caracteres de controle removidos (<code>docs.tsx</code>). Fraco: o nome da pasta da change chega a um prompt com autoridade de usuário (problema 9); o <code>openspec list</code> 2.2.0 lista qualquer diretório de <code>changes/</code> exceto <code>archive</code>. A checagem de symlink usa a lista da última leitura, então há uma janela curta entre listar e gravar (inferência, risco muito baixo).</p>
+<h3>Desempenho</h3>
+<p>A cada 8 s há dois processos <code>openspec</code>, leitura de três arquivos e listagem por change, mais a listagem de <code>archive/</code>. As issues arquivadas são cacheadas e o atom só muda quando o JSON muda. Para poucas changes é aceitável; o custo não foi medido.</p>
+<h3>Consistência com as specs</h3>
+<p>Divergem do código os requisitos de falhas do CLI (problema 1), de atualização com o Workbench (problema 3) e o cenário de change recém-criada aparecer logo após a tool call quando ela é <code>openspec new change</code> (problema 11).</p>
+<h3>Testes</h3>
+<p><code>mods/ec-studio/tests/spec.test.tsx</code> cobre lista, sub-abas, detalhe, ações, Docs (conflito, CRLF, 90 000) e o relógio; <code>commit-message.test.ts</code> cobre <code>context.ts</code>. A suíte não foi executada nesta análise. O stub de falha devolve texto puro (<code>spec.test.tsx:217</code>), diferente do CLI real, e por isso o problema 1 passa.</p>
+<h3>Como foi verificado</h3>
+<p>Os problemas 2, 5, 6, 11 e 12 foram confirmados executando as funções puras de <code>parse.ts</code> com entradas de exemplo. O problema 1 foi confirmado rodando <code>openspec list --json</code> em pastas temporárias sem OpenSpec e com <code>changes</code> inválido. O problema 4 e os demais vêm de leitura do código; o 8 é inferência sobre o reload.</p>
+<h3>Acoplamento, código morto e duplicação</h3>
+<p><code>state.ts</code> importa <code>issues/state.ts</code>, que importa <code>readSpec</code> de volta (ciclo entre os módulos 05 e 06). <code>tab.tsx</code> e as sub-abas também se importam mutuamente. <code>isPlanningComplete</code> é preenchido e não é lido por nenhuma tela (<code>state.ts:163</code>). <code>readPlanning</code> só repassa <code>readText</code> (<code>state.ts:68-78</code>). <code>basename</code> e <code>firstLine</code> repetem <code>paths.ts</code>.</p>
+<h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list"><li>Parsing em funções puras, sem motor, fácil de testar.</li><li>Edição segura: hash contra sobrescrita, CRLF preservado, sem edição de texto cortado.</li><li>Escrita restrita a uma lista de arquivos, sem links simbólicos.</li><li>Leituras nunca concorrem e o polling para quando a aba não aparece.</li><li>Dependências visíveis, com dois toques antes de executar change bloqueada.</li></ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list"><li>Falha do CLI é confundida com pasta sem OpenSpec ou CLI ausente.</li><li>Parser artesanal de frontmatter e seções ignora dados sem avisar.</li><li>Workbench sem doca não se atualiza sozinho.</li><li>Atalho de arquivar ausente no Detalhe.</li><li>Estado de edição e de «em execução» frágil diante de falhas, reload e tempo.</li></ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Erro do <code>openspec list</code> aparece como «esta pasta não usa OpenSpec»: o CLI 2.2.0 responde ao erro com JSON e <code>root: null</code>, que o painel lê como pasta sem OpenSpec</td><td><code>mods/ec-studio/hooks/spec/state.ts:184-202</code></td><td>A causa real e a sugestão de <code>openspec doctor</code> não aparecem, e as changes somem. Contraria o requisito «Falhas do CLI openspec»</td><td>Ler <code>status[].code</code> do JSON (ou o código de saída): só <code>no_openspec_root</code> é pasta sem OpenSpec; o resto é <code>failed</code> com <code>status[0].message</code>. Trocar o stub do teste (<code>mods/ec-studio/tests/spec.test.tsx:217</code>), que devolve texto puro</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>2</td><td><code>depends_on</code> e <code>issues</code> com comentário na linha, ou lista inline em várias linhas, viram lista vazia sem aviso</td><td><code>mods/ec-studio/hooks/spec/parse.ts:40-60</code></td><td>O cadeado some, <code>x</code> executa com um toque só uma change bloqueada, e as issues ligadas desaparecem</td><td>Aceitar comentário e quebra de linha na lista (ou usar um parser YAML) e avisar no Detalhe quando a chave existe e não foi entendida</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>3</td><td>Com a doca recolhida e o Workbench aberto, a releitura de 8 s não roda: <code>tickSpec</code> só procura o pane <code>ec-studio</code></td><td><code>mods/ec-studio/hooks/spec/state.ts:304-312</code></td><td>O Workbench mostra estado velho até <code>r</code> ou uma tool call que toque a change. Contraria o requisito «Atualização da aba Specs»</td><td>Aceitar também <code>WB_PANE</code> na checagem, com teste</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>4</td><td><code>z</code> não está armada na sub-aba Detalhe da doca, mas o botão pede «arquivar? z de novo» e o README promete a tecla em Changes e Detalhe</td><td><code>mods/ec-studio/hooks/spec/changes.tsx:63-65</code><br><code>mods/ec-studio/hooks/spec/tab.tsx:295</code></td><td>Pelo teclado não se arquiva no Detalhe; só com dois cliques</td><td>Registrar <code>archive</code> em <code>changeKeys</code> e tirar o registro avulso de <code>changes.tsx</code></td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>Tempo esgotado do <code>openspec</code> (20 s) é classificado como <code>missing</code></td><td><code>mods/ec-studio/hooks/spec/parse.ts:22-27</code></td><td>A aba manda instalar um CLI que está instalado e esconde as changes até a próxima leitura boa</td><td>Tratar como <code>missing</code> só o 127 ou o ENOENT; o resto é <code>failed</code></td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>O objetivo mostrado é só a primeira linha da seção; se ela for um comentário HTML, aparece o título</td><td><code>mods/ec-studio/hooks/spec/parse.ts:100-111</code></td><td>Frase cortada no meio no Detalhe quando o INTENT.md quebra linhas</td><td>Reusar um único leitor de seção que junte o parágrafo e remova comentários</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>Se o <code>openspec</code> falhar durante a edição rápida, o editor deixa de ser desenhado (nem «cancelar» aparece) e a navegação continua travada</td><td><code>mods/ec-studio/hooks/spec/tab.tsx:359-361</code></td><td>A pessoa fica presa até uma leitura boa; com falha persistente, <code>editing</code> continua ligado, porque o <code>session.start</code> não o zera</td><td>Desenhar Docs enquanto <code>chosen.editing</code>, ou oferecer «cancelar» na tela de falha</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>«sobrescrever» usa a variável de módulo <code>typing</code>, que um reload do mod zera enquanto <code>editing</code> e <code>editConflict</code> persistem (inferência, não reproduzido)</td><td><code>mods/ec-studio/hooks/spec/docs.tsx:25</code><br><code>mods/ec-studio/hooks/spec/docs.tsx:175</code></td><td>Depois de um conflito seguido de reload, «sobrescrever» gravaria o arquivo vazio</td><td>Cair em <code>chosen.draft</code> quando <code>typing</code> não foi carregado e zerar <code>editing</code> no <code>session.start</code></td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>O nome da pasta da change entra sem validação em prompts enviados como se fossem da pessoa</td><td><code>mods/ec-studio/hooks/spec/actions.ts:40-57</code></td><td>Num repositório hostil, um nome de pasta com frases vira instrução quando a pessoa tecla <code>x</code>, <code>v</code>, <code>z</code> ou <code>s</code></td><td>Exigir <code>[a-z0-9][a-z0-9._-]*</code> (como nas capabilities) antes de montar o prompt</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>10</td><td>A change «em execução» usada na mensagem de commit nunca expira, e basta ter lido um arquivo dela</td><td><code>mods/ec-studio/hooks/spec/running.ts:5-11</code><br><code>mods/ec-studio/hooks/spec/context.ts:59-67</code></td><td>Fora de um branch <code>feat/*</code>, a mensagem pode levar o objetivo de uma change sem relação com o diff</td><td>Guardar o horário e aplicar <code>RUNNING_MS</code>, contando só escrita e comandos</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>11</td><td>Detecção de atividade incompleta: <code>openspec new change</code>, <code>validate</code> e <code>archive</code> com nome posicional não são vistos; <code>openspec/changes/archive</code> sem barra vira uma change «archive»; Grep e Glob aparecem como «editando»</td><td><code>mods/ec-studio/hooks/spec/parse.ts:259-290</code></td><td>Rótulo de atividade errado ou ausente; a change nova só aparece no próximo tick</td><td>Reconhecer o nome posicional, excluir <code>archive</code> e mapear por ferramenta</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>O aviso de ciclo lista também quem só depende do ciclo</td><td><code>mods/ec-studio/hooks/spec/parse.ts:160-180</code></td><td>Com <code>a⇄b</code> e <code>c→a</code>, o painel diz que <code>c</code> faz parte do ciclo</td><td>Separar os nós do ciclo dos bloqueados por ele</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>13</td><td>No Workbench, o documento que segue o cursor é escolhido por outra ordem (só <code>lastModified</code>, sem a change em execução na frente)</td><td><code>mods/ec-studio/hooks/workbench/workbench.tsx:37-39</code></td><td>Sem change escolhida, a coluna direita pode abrir arquivo de outra change</td><td>Compartilhar a função de ordenação e seleção</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>14</td><td>O Detalhe só vê os 8 branches mais recentes</td><td><code>mods/ec-studio/hooks/spec/detail.tsx:80</code><br><code>mods/ec-studio/hooks/repo.ts:169</code></td><td>A linha <code>feat/&lt;change&gt;</code> some em repositórios com muitos branches</td><td>Consultar o branch específico</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>15</td><td><code>reconciliar</code> apaga a pendência antes de saber se o prompt foi enviado</td><td><code>mods/ec-studio/hooks/spec/tab.tsx:161-168</code></td><td>Se o envio falhar, a lista de arquivos editados se perde</td><td>Limpar só depois do envio bem-sucedido</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>16</td><td>Falha do <code>openspec status --all</code> é silenciosa</td><td><code>mods/ec-studio/hooks/spec/state.ts:191-199</code></td><td>Changes aparecem sem chips, esquema nem grafo de artefatos, sem explicação</td><td>Mostrar um aviso com a primeira linha do erro</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>17</td><td>O cache das issues de changes arquivadas usa só o nome da pasta, sem a raiz, e guarda vazio mesmo quando a leitura falhou</td><td><code>mods/ec-studio/hooks/spec/state.ts:104-122</code></td><td>Lista velha ao trocar de projeto ou depois de editar um arquivo arquivado</td><td>Usar o caminho completo na chave e não guardar falha</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>18</td><td>Três leitores de seção markdown com regras diferentes, auxiliares repetidos e sem teste direto de <code>parseIntent</code>, <code>parseDependsOn</code>, <code>changeOfCall</code>, <code>buildOrder</code></td><td><code>mods/ec-studio/hooks/spec/parse.ts:100</code><br><code>mods/ec-studio/hooks/spec/parse.ts:296</code><br><code>mods/ec-studio/hooks/spec/context.ts:13</code></td><td>Correções precisam ser feitas em vários lugares e os defeitos acima passam</td><td>Unificar em <code>parse.ts</code> e testar as funções puras</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody>
+</table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

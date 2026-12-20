@@ -1,0 +1,28 @@
+MODULO: 09 · Skills de planejamento e agente goldfish
+ARQUIVO: 09-skills-planejamento.html
+DESCRICAO: Registra a intenção de cada change do OpenSpec e a submete a uma revisão por agentes sem contexto antes da implementação.
+SUBMODULOS: skill intent, skill review, agente goldfish, extensões das skills openspec
+ACERTOS:
+- Separação clara entre quem pergunta sem contexto e quem responde com contexto, com limite de duas rodadas
+- Goldfish restrito à ferramenta Read
+- Extensões por hook, sem copiar as skills do OpenSpec, e com .catch que preserva a skill
+- Planejamento em Markdown versionado, que o painel lê e que vai junto no arquivamento
+- Nenhuma ação externa automática: issues só são fechadas pela pessoa
+ERROS:
+- Parser não acompanha variações dos arquivos (CRLF, comentários no frontmatter) e falha em silêncio
+- Proteção contra texto de terceiros depende de uma linha de aviso
+- Skill de intent mais estreita que a spec quanto a #12
+- Extensões acopladas à numeração e às regras das skills externas
+- Pouca checagem automática dos textos que são o próprio produto do módulo
+PROBLEMAS:
+- Média | REVIEW.md com quebras CRLF aparece como revisado e sem perguntas abertas; tasks.md em CRLF fica sem tarefas | mods/ec-studio/hooks/spec/parse.ts:123
+- Média | Comentário na linha (ou na lista) de depends_on ou issues faz o valor sumir sem aviso | mods/ec-studio/hooks/spec/parse.ts:43
+- Média | Texto de issue de terceiros chega aos goldfish e ao elephant com proteção fraca | mods/ec-studio/skills/review/SKILL.md:21
+- Média | A skill de intent não manda registrar issues citadas só como #12, que a spec exige | mods/ec-studio/skills/intent/SKILL.md:17
+- Baixa | A extensão do update manda escrever INTENT.md e REVIEW.md, fora do que a skill do OpenSpec permite editar | mods/ec-studio/hooks/spec/skill-ext.ts:39
+- Baixa | Extensão do propose cita números de passos da skill externa, sem verificação | mods/ec-studio/hooks/spec/skill-ext.ts:15
+- Baixa | Detalhe mostra só a primeira linha do Objetivo; comentário HTML na primeira linha faz cair no título | mods/ec-studio/hooks/spec/parse.ts:101
+- Baixa | Spec diz “reler e atualizar o INTENT.md” nas demais skills, mas apply só lê e archive nem relê | openspec/specs/spec-workflow-skills/spec.md:19
+- Baixa | Revisão ignora --store e usa nomes de artefatos fixos | mods/ec-studio/skills/review/SKILL.md:19
+- Baixa | README do plugin não descreve as extensões automáticas nem o goldfish | mods/ec-studio/README.md:91
+- Baixa | Só o texto anexado é testado; skills, agente e formato prescrito do REVIEW.md não têm checagem | mods/ec-studio/tests/spec.test.tsx:898

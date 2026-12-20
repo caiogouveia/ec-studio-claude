@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>08 · Skill manual-tecnico — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 08</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <h1>Skill manual-tecnico</h1>
+    <p class="lead">Cria e mantém o Manual Técnico de um projeto: subagentes analisam cada módulo e um script determinístico cuida do que é mecânico (o que mudou, prompt, índice, validação e marca de análise).</p>
+    <p class="meta">Escopo: <code>mods/ec-studio/skills/manual-tecnico/*</code>. Os caminhos sem prefixo nesta página são relativos a essa pasta.</p>
+
+    <h2 id="visao-geral">1. Visão geral</h2>
+    <p><strong>Problema resolvido:</strong> a documentação funcional envelhece sem que ninguém perceba. A skill liga cada página a um escopo de código (globs) e ao commit analisado; o que mudou depois disso vira "desatualizado".</p>
+    <p><strong>Usuários:</strong> quem desenvolve o projeto, pelo comando <code>/ec-studio:manual-tecnico</code>; o agente principal, que orquestra; os subagentes, que escrevem as páginas; e o painel do ec-studio, que lê o JSON de <code>painel</code> (módulo 07).</p>
+    <div class="grid">
+      <div class="card"><strong>Instruções</strong><p><code>SKILL.md</code>: seis modos (status, atualizar, indice, novo-modulo, benchmark, criar) e regras gerais.</p></div>
+      <div class="card"><strong>Script</strong><p><code>scripts/manual.py</code> (1.159 linhas, só biblioteca padrão): sete subcomandos.</p></div>
+      <div class="card"><strong>Referências</strong><p>Prompt do subagente, modo criar, revisão do consolidado e verificação visual dos diagramas.</p></div>
+      <div class="card"><strong>Temas</strong><p><code>assets/novo/</code> (tema neutro) e <code>assets/legado/</code> (índice dos manuais anteriores ao <code>config.json</code>).</p></div>
+      <div class="card"><strong>Testes</strong><p><code>tests/</code>: 35 testes <code>unittest</code> com fixtures que viram repositórios git temporários.</p></div>
+    </div>
+    <p><strong>Fronteiras:</strong> a sub-aba Manual e o que ela envia ao prompt são do módulo 07; o <code>scripts/test-scripts.sh</code> e o release são do módulo 10.</p>
+
+    <h2 id="componentes">2. Componentes</h2>
+    <p>Não há endpoints HTTP, controllers, models, banco, jobs, agendamentos nem páginas de frontend de aplicação neste módulo. Os equivalentes são os subcomandos da linha de comando, os arquivos do manual e os modelos HTML.</p>
+
+    <h3>Subcomandos do <code>manual.py</code></h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Comando</th><th>Função</th><th>Grava?</th><th>Saída</th></tr></thead>
+      <tbody>
+        <tr><td><code>status [NN…] [--detalhe] [--json] [--limiar N]</code></td><td><code>cmd_status</code> (<code>scripts/manual.py:374</code>)</td><td>Não</td><td>Tabela ou JSON de alterações por módulo</td></tr>
+        <tr><td><code>cobertura [--profundidade 4] [--detalhe] [--json]</code></td><td><code>cmd_cobertura</code> (<code>:444</code>)</td><td>Não</td><td>Arquivos de domínio sem módulo</td></tr>
+        <tr><td><code>painel [--json] [--profundidade 2]</code></td><td><code>cmd_painel</code> (<code>:927</code>)</td><td>Não</td><td>JSON único para o painel</td></tr>
+        <tr><td><code>indice</code></td><td><code>cmd_indice</code> (<code>:607</code>)</td><td><code>index.html</code></td><td>Contagem por urgência</td></tr>
+        <tr><td><code>validar [NN…]</code></td><td><code>cmd_validar</code> (<code>:909</code>)</td><td>Não</td><td>Avisos e erros; sai 1 se houver erro</td></tr>
+        <tr><td><code>marcar NN…|todos</code></td><td><code>cmd_marcar</code> (<code>:1022</code>)</td><td><code>dados/modulos.json</code></td><td>Uma linha por módulo</td></tr>
+        <tr><td><code>prompt NN [--do-zero]</code></td><td><code>cmd_prompt</code> (<code>:1069</code>)</td><td>Não</td><td>Prompt do subagente</td></tr>
+      </tbody>
+    </table></div>
+    <p>Todos aceitam <code>--raiz &lt;pasta&gt;</code>. Códigos de saída: 2 para manual não encontrado, 3 para <code>config.json</code> inválido.</p>
+
+    <h3>Blocos internos (os "services")</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Bloco</th><th>Responsabilidade</th><th>Linha</th></tr></thead>
+      <tbody>
+        <tr><td><code>Contexto</code></td><td>Lê o <code>config.json</code>, aplica padrões, compila padrões de segredo</td><td><code>scripts/manual.py:108</code></td></tr>
+        <tr><td><code>achar_raiz</code></td><td>Acha <code>manual_tecnico/</code> na base ou numa subpasta de primeiro nível</td><td><code>:166</code></td></tr>
+        <tr><td><code>caminho_repo</code>, <code>relativo_seguro</code>, <code>analisado_de</code></td><td>Barreiras para caminhos, globs e hashes</td><td><code>:221</code>, <code>:199</code>, <code>:286</code></td></tr>
+        <tr><td><code>arquivos_alterados</code></td><td>Commits desde o analisado mais a árvore de trabalho</td><td><code>:253</code></td></tr>
+        <tr><td><code>ler_resumo</code></td><td>Interpreta o texto puro dos resumos</td><td><code>:464</code></td></tr>
+        <tr><td><code>gravar_atomico</code></td><td>Temporário e <code>os.replace</code> para o índice</td><td><code>:596</code></td></tr>
+        <tr><td><code>Balanco</code>, <code>coletar_validacao</code></td><td>Estrutura HTML, formato, links e segredos</td><td><code>:758</code>, <code>:805</code></td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Dados (no projeto documentado)</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Arquivo</th><th>Quem escreve</th><th>Conteúdo</th></tr></thead>
+      <tbody>
+        <tr><td><code>dados/config.json</code></td><td>Modo criar</td><td>repositorios, raizes_dominio, stack, proibidos, metricas, segredos, limiar</td></tr>
+        <tr><td><code>dados/modulos.json</code></td><td>Agente e <code>marcar</code></td><td>num, arquivo, titulo, escopo, analisado</td></tr>
+        <tr><td><code>dados/resumos/NN.txt</code></td><td>Subagente</td><td>Descrição, acertos, erros, problemas, corrigidos</td></tr>
+        <tr><td><code>dados/consolidado.html</code></td><td>Agente principal</td><td>Análise transversal</td></tr>
+        <tr><td><code>modulos/*.html</code>, <code>docs/*.html</code></td><td>Subagente; agente no benchmark</td><td>Páginas; benchmarks com metadados <code>manual:*</code></td></tr>
+        <tr><td><code>index.html</code></td><td><code>indice</code></td><td>Cartões, estatísticas e tabela de problemas</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Modelos e referências</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Arquivo</th><th>Uso</th></tr></thead>
+      <tbody>
+        <tr><td><code>assets/novo/style.css</code>, <code>diagramas.js</code></td><td>Tema neutro claro e escuro; zoom dos diagramas e menu ativo</td></tr>
+        <tr><td><code>assets/novo/_template_modulo.html</code>, <code>_template_benchmark.html</code>, <code>_template_indice.html</code></td><td>Modelos de página</td></tr>
+        <tr><td><code>assets/legado/index_template.html</code></td><td>Índice usado quando não há <code>config.json</code> nem modelo próprio</td></tr>
+        <tr><td><code>references/prompt-modulo.md</code></td><td>Modelo do prompt, a partir do marcador PROMPT</td></tr>
+        <tr><td><code>references/criar.md</code>, <code>consolidado.md</code>, <code>verificacao.md</code></td><td>Roteiros do agente</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="fluxos">3. Fluxos</h2>
+    <h3>Atualizar módulos</h3>
+    <pre class="mermaid">flowchart TD
+  A[Pedido de atualizar] --&gt; B[Escolher modulos pelo status]
+  B --&gt; C{Mais de 4 sem nomes}
+  C --&gt;|Sim| D[Confirmar com o usuario]
+  C --&gt;|Nao| E[Gerar prompt por modulo]
+  D --&gt; E
+  E --&gt; F[Subagentes em paralelo]
+  F --&gt; G[Pagina e resumo gravados]
+  G --&gt; H[validar]
+  H --&gt; I[Revisar consolidado]
+  I --&gt; J[marcar]
+  J --&gt; K[indice]
+  K --&gt; L[validar e relatar]</pre>
+    <ol>
+      <li>Passo 0: num manual montado à mão, copia de <code>assets/novo/</code> os arquivos que faltarem, sem sobrescrever.</li>
+      <li>O prompt sai em modo CRIAÇÃO se a página não existe (ou com <code>--do-zero</code>), senão ATUALIZAÇÃO, com a lista de arquivos alterados.</li>
+      <li>Só os módulos realmente atualizados são marcados.</li>
+    </ol>
+
+    <h3>Detecção de desatualização</h3>
+    <pre class="mermaid">flowchart TD
+  A[Modulo e commit analisado] --&gt; B[git diff analisado ate HEAD]
+  A --&gt; C[git status da arvore]
+  B --&gt; D[Uniao dos arquivos]
+  C --&gt; D
+  D --&gt; E[Filtrar por escopo e exclusoes]
+  E --&gt; F{Quantidade maior ou igual ao limiar}
+  F --&gt;|Sim| G[DESATUALIZADO]
+  F --&gt;|Nao| H[leve ou ok]</pre>
+
+    <h3>Criar um manual</h3>
+    <pre class="mermaid">sequenceDiagram
+  participant U as Usuario
+  participant A as Agente
+  participant S as manual py
+  U-&gt;&gt;A: criar
+  A-&gt;&gt;A: Le arvore, manifestos e specs
+  A-&gt;&gt;U: Propoe config e modulos com custo
+  U-&gt;&gt;A: Confirma
+  A-&gt;&gt;A: Grava config, manifesto, consolidado e tema
+  A-&gt;&gt;S: indice e validar
+  A-&gt;&gt;U: Para sem gerar paginas</pre>
+
+    <h3>Geração do índice</h3>
+    <pre class="mermaid">flowchart LR
+  R[Resumos] --&gt; I[cmd indice]
+  M[modulos json] --&gt; I
+  C[consolidado html] --&gt; I
+  B[Benchmarks em docs] --&gt; I
+  T[Modelo do indice] --&gt; I
+  I --&gt; S[Substituir marcadores]
+  S --&gt; W[Gravacao atomica de index html]</pre>
+
+    <h2 id="regras">4. Regras de negócio</h2>
+    <ul>
+      <li>Só ler código: nunca migrations, seeders, testes ou comandos de banco. É instrução ao agente, não bloqueio técnico.</li>
+      <li>O manual cita <code>arquivo:linha</code>, nunca o valor de um segredo; <code>validar</code> acusa e <code>painel</code> troca por <code>[segredo omitido]</code>.</li>
+      <li>Desatualizado: alterações no escopo maiores ou iguais ao limiar (padrão 3, do <code>config.json</code> ou de <code>--limiar</code>).</li>
+      <li>Escopos em fnmatch, em que <code>*</code> atravessa <code>/</code>; <code>excluir</code> retira o que pertence a outro módulo.</li>
+      <li>Urgências válidas: Crítica, Alta, Média, Baixa, exatamente com essa grafia.</li>
+      <li>Módulo pendente (com <code>config.json</code>, sem página, resumo nem <code>analisado</code>) aparece no índice sem link e não é erro.</li>
+      <li>Sem <code>config.json</code> valem os padrões do corePlatform, inteiros; com ele, o que faltar vem do padrão neutro.</li>
+      <li>Críticos repetidos são agrupados no <code>painel</code> por texto idêntico após normalizar caixa e espaços (<code>scripts/manual.py:966-973</code>). Redações diferentes do mesmo problema não se agrupam.</li>
+      <li>O <code>style.css</code> e o modelo de índice do projeto nunca são sobrescritos pelo script.</li>
+      <li>Cada módulo custa cerca de 15 minutos e 250 mil tokens; acima de 4 módulos não nomeados, confirmar.</li>
+      <li>Benchmark sem medição registrada não entra no manual.</li>
+    </ul>
+
+    <h2 id="exemplos">5. Exemplos práticos</h2>
+    <h3>Ver o que envelheceu</h3>
+<pre><code>python3 &lt;pasta da skill&gt;/scripts/manual.py status --detalhe
+python3 &lt;pasta da skill&gt;/scripts/manual.py cobertura --detalhe</code></pre>
+    <h3>Atualizar dois módulos</h3>
+<pre><code>/ec-studio:manual-tecnico atualizar 03 05
+
+# o agente executa, nesta ordem
+manual.py prompt 03        # e prompt 05
+manual.py validar 03 05
+manual.py marcar 03 05
+manual.py indice &amp;&amp; manual.py validar</code></pre>
+    <h3>Configuração mínima de um projeto Python</h3>
+<pre><code>{
+  "repositorios": { "app": "." },
+  "raizes_dominio": ["src/app/"],
+  "stack": "Python 3.13, FastAPI",
+  "proibidos": ["alembic upgrade"],
+  "limiar": 3
+}</code></pre>
+    <h3>Resumo que o índice entende</h3>
+<pre><code>MODULO: 03 · Pagamentos
+ARQUIVO: 03-pagamentos.html
+DESCRICAO: Cobrança e estorno.
+SUBMODULOS: cobrança, estorno
+PROBLEMAS:
+- Alta | Estorno sem idempotência | src/app/pag.py:40</code></pre>
+    <h3>Cenários do dia a dia</h3>
+    <ul>
+      <li>Depois de uma change grande: <code>status</code> aponta os módulos e <code>atualizar alterados</code> os refaz.</li>
+      <li>Depois de editar o consolidado à mão: <code>indice &amp;&amp; validar</code>, sem subagentes.</li>
+      <li>Depois de medir uma otimização: <code>benchmark &lt;change&gt;</code> cria a página em <code>docs/</code>.</li>
+    </ul>
+
+    <h2 id="decisoes">6. Por que está implementado assim</h2>
+    <div class="callout why"><strong>Script determinístico e julgamento no agente.</strong> Dito em <code>SKILL.md:21</code>: o que é mecânico não varia entre atualizações.</div>
+    <div class="callout why"><strong>Resumos em texto puro.</strong> Inferência: é fácil para um subagente escrever e para o script ler sem dependências. O preço é a fragilidade do formato.</div>
+    <div class="callout why"><strong>Padrões do corePlatform embutidos.</strong> A spec <code>openspec/specs/tech-manual</code> exige, sem <code>config.json</code>, saída igual byte a byte à do script original. O teste <code>test_manual_do_coreplatform</code> compara com a cópia em <code>tests/fixtures/original/</code>. O preço é carregar código específico de outro projeto.</div>
+    <div class="callout why"><strong>Prompt como arquivo editável.</strong> Mudar o comportamento de todos os módulos é editar um só lugar; o que varia por projeto vem da configuração.</div>
+    <div class="callout why"><strong>Criar não gera páginas.</strong> O custo por página é alto; a pessoa decide o que gerar.</div>
+    <div class="callout why"><strong>Índice atômico e tema do projeto.</strong> Uma interrupção não trunca o índice, e trocar o visual é trocar arquivos do manual.</div>
+    <p>Pelo git log, a pasta chegou ao repositório no commit <code>99fcd42</code> (versão 0.4.0), da change <code>project-tech-manual</code>, arquivada em <code>openspec/changes/archive/</code>.</p>
+
+    <h2 id="analise">7. Análise crítica</h2>
+    <h3>Método</h3>
+    <p>Leitura do código, mais execuções do <code>manual.py</code> em repositórios git temporários fora do projeto, depois apagados. A suíte de testes não foi executada.</p>
+
+    <h3>Pontos fortes</h3>
+    <ul>
+      <li>Hashes, caminhos e globs são filtrados no ponto de uso antes de chegar ao git (<code>scripts/manual.py:199-289</code>), e há teste para hash malicioso (<code>tests/test_manual.py:238</code> em diante).</li>
+      <li>Git chamado com lista de argumentos, sem shell.</li>
+      <li>Valores dos resumos escapados no índice; só o consolidado entra como HTML, por desenho.</li>
+      <li><code>painel</code> não grava nada e tolera manifesto ilegível, commit sumido e resumo ilegível.</li>
+    </ul>
+
+    <h3>Confiabilidade da detecção</h3>
+    <p>É o coração da skill e tem três furos, todos reproduzidos:</p>
+    <ul>
+      <li><strong>Acentos:</strong> o git, por padrão (<code>core.quotePath</code>), devolve <code>"src/a/cobran\303\247a.py"</code> entre aspas. O script usa o texto como veio (<code>:261</code>, <code>:426-427</code>) ou só tira as aspas (<code>:269</code>), então o glob não casa. Um <code>cobrança.py</code> novo não apareceu no <code>status</code> nem na <code>cobertura</code>.</li>
+      <li><strong>Commit sumido ou hash inválido:</strong> <code>status</code> mostra <code>0 [ok]</code>; o tratamento de "desconhecido" só vale para o <code>painel</code> (<code>:368</code>). Pelo código, <code>prompt</code> em modo ATUALIZAÇÃO diria "nenhuma alteração detectada" (<code>:1080-1084</code>).</li>
+      <li><strong>Renomeação:</strong> só o nome novo entra (<code>:261</code>, <code>:269</code>); o módulo que perdeu o arquivo não é avisado.</li>
+    </ul>
+    <p>Além disso, <code>marcar</code> grava o <code>HEAD</code> do fechamento (<code>:1024</code>), não o do início da análise. Um commit feito enquanto os subagentes rodam passa a contar como analisado.</p>
+
+    <h3>Segurança</h3>
+    <ul>
+      <li><code>arquivo</code> do manifesto só é conferido por <code>validar</code> e <code>painel</code>. Com <code>../../../../fora.html</code>, o <code>prompt</code> mandou o subagente gravar nesse caminho (<code>:1074</code>, <code>:1087</code>).</li>
+      <li><code>titulo</code>, <code>stack</code> e <code>proibidos</code> entram crus no prompt, e o modelo não manda tratar o conteúdo do repositório como dado. Inferência: num repositório não confiável há superfície de injeção de instruções num subagente com todas as ferramentas. Não foi testado.</li>
+      <li>Os padrões fixos de segredo não incluem tokens do GitHub, Slack ou Google (<code>:44-50</code>). Segredos além da coluna 10.000 não são vistos, por desenho e com teste.</li>
+    </ul>
+
+    <h3>Consistência, manutenção e desempenho</h3>
+    <ul>
+      <li>Os marcadores do índice são trocados em sequência (<code>:745-749</code>): texto de resumo com chaves duplas é substituído ou derruba o <code>indice</code>.</li>
+      <li><code>salvar_manifesto</code> não é atômico (<code>:195-196</code>), ao contrário do índice.</li>
+      <li>Há dois conjuntos de padrões e dois modelos de índice, mais a cópia do script original nas fixtures.</li>
+      <li>Desempenho adequado: o diff é reaproveitado por par de lado e commit (<code>:341-357</code>). Inferência: manuais muito grandes podem pesar no <code>painel</code>, que relê todas as páginas.</li>
+    </ul>
+
+    <h3>Testes</h3>
+    <p>Boa cobertura de configuração, segredos, raiz, índice atômico e tema. Não vi teste que rode <code>marcar</code>, nem com nomes acentuados, renomeação ou commit sumido pelo <code>status</code>.</p>
+
+    <h2 id="resumo">8. Resumo e urgências</h2>
+    <h3>Acertos</h3>
+    <ul class="ok-list">
+      <li>Separação clara entre o trabalho mecânico (script) e o julgamento (agente).</li>
+      <li>Valores do projeto filtrados antes de chegar ao git.</li>
+      <li>Segredos acusados no <code>validar</code> e omitidos no <code>painel</code>.</li>
+      <li>Índice com gravação atômica e tema do projeto preservado.</li>
+      <li>Só biblioteca padrão, com 35 testes sobre fixtures reproduzíveis.</li>
+    </ul>
+    <h3>Erros / fragilidades</h3>
+    <ul class="bad-list">
+      <li>Alterações reais podem aparecer como "ok": acentos, commit sumido, renomeação.</li>
+      <li><code>marcar</code> confia no momento errado e aceita módulo sem análise.</li>
+      <li>O formato texto descarta linhas e quebra o índice com facilidade.</li>
+      <li>Conferência de valores incompleta em <code>prompt</code> e <code>indice</code>.</li>
+      <li>Herança do corePlatform dentro de um plugin genérico.</li>
+    </ul>
+    <h3>Problemas a corrigir</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Arquivos com acento no nome ficam invisíveis para status, cobertura e prompt</td><td><code>scripts/manual.py:261</code>, <code>:268-269</code>, <code>:426-427</code></td><td>Página desatualizada aparece como ok; código sem dono não é listado</td><td>Usar <code>-z</code> em diff, status e ls-files (ou <code>-c core.quotePath=false</code>) e testar</td><td><span class="sev sev-alta">Alta</span></td></tr>
+        <tr><td>2</td><td>Com commit analisado sumido ou inválido, status diz ok e o prompt diz que nada mudou</td><td><code>scripts/manual.py:346-364</code>, <code>:390</code>, <code>:1080-1084</code></td><td>Após rebase ou squash, o módulo nunca é atualizado por <code>alterados</code></td><td>Marcar como desconhecido também no status e no prompt, e pedir revisão completa</td><td><span class="sev sev-alta">Alta</span></td></tr>
+        <tr><td>3</td><td>marcar grava o HEAD do fechamento, não o commit analisado</td><td><code>scripts/manual.py:1024-1028</code>, <code>SKILL.md:81</code></td><td>Commits feitos durante a análise são dados como documentados</td><td><code>prompt</code> informar o SHA e <code>marcar</code> recebê-lo</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>4</td><td>Renomeação só conta o nome novo</td><td><code>scripts/manual.py:261</code>, <code>:269</code></td><td>O módulo que perdeu o arquivo continua ok</td><td>Usar <code>--no-renames</code> no diff e considerar os dois lados no status</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>5</td><td>Chaves duplas em resumo ou consolidado são substituídas ou derrubam o indice</td><td><code>scripts/manual.py:745-749</code></td><td>Índice não regenera, ou o texto sai trocado</td><td>Substituir numa única passada sobre o modelo</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>6</td><td>marcar aceita módulo sem página nem resumo</td><td><code>scripts/manual.py:1022-1029</code>, <code>:491-511</code></td><td>Deixa de ser pendente e o indice sai com "Resumo ausente"</td><td>Recusar quando faltar página ou resumo</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>7</td><td>Linha de problema fora do formato é descartada e validar só avisa</td><td><code>scripts/manual.py:476-482</code>, <code>:852-853</code></td><td>Um crítico escrito sem acento some do índice com saída 0</td><td>Tratar como erro</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>8</td><td>arquivo do manifesto não é conferido em prompt e indice</td><td><code>scripts/manual.py:303-327</code>, <code>:1074</code>, <code>:1087</code></td><td>Subagente orientado a gravar fora do manual; contraria a spec</td><td>Conferir os valores em todos os subcomandos que os usam</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>9</td><td>Varredura de segredos sem tokens do GitHub, Slack e Google</td><td><code>scripts/manual.py:44-50</code></td><td>Um token desses passa pelo validar</td><td>Acrescentar os padrões</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>10</td><td>Manual sem config.json é tratado como o corePlatform</td><td><code>scripts/manual.py:79-101</code>, <code>:119-121</code></td><td>Prompt fala em Laravel e cobertura só olha PHP em projeto de outra stack</td><td>Detectar o formato antigo de forma explícita ou avisar</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>11</td><td>marcar, acentos, renomeação e commit sumido no status sem teste</td><td><code>tests/test_manual.py:108-110</code></td><td>Os defeitos 1 a 6 passam na suíte</td><td>Criar testes para esses cenários</td><td><span class="sev sev-media">Média</span></td></tr>
+        <tr><td>12</td><td>painel termina em traceback com manifesto sem num ou repositório sem commit</td><td><code>scripts/manual.py:366</code>, <code>:1004</code></td><td>A sub-aba mostra falha em vez de um erro de validação</td><td>Validar o formato e tratar a falha do <code>head</code></td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+        <tr><td>13</td><td>Modelo legado distribui no plugin a descrição interna de outra empresa</td><td><code>assets/legado/index_template.html:76</code></td><td>Quem instala o plugin lê dados alheios; o repositório é privado hoje</td><td>Neutralizar o texto ou movê-lo para o projeto dono</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+        <tr><td>14</td><td>Prompt genérico ainda pede endpoints, controllers e jobs</td><td><code>references/prompt-modulo.md:29</code></td><td>Seções sem sentido em CLIs, mods e bibliotecas</td><td>Condicionar a lista à stack</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+        <tr><td>15</td><td>Higiene: referência a um Fluxo 2 inexistente, --do-zero sem documentação, corte mudo em 200 arquivos e manifesto não atômico</td><td><code>references/consolidado.md:3</code>, <code>scripts/manual.py:1084</code>, <code>:195-196</code></td><td>Confusão e risco pequeno de arquivo truncado</td><td>Ajustar o texto, avisar o corte e usar <code>gravar_atomico</code></td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+      </tbody>
+    </table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

@@ -1,0 +1,35 @@
+MODULO: 04 · Branches, merge e worktrees
+ARQUIVO: 04-branches-worktrees.html
+DESCRICAO: Trocar, juntar, limpar e apagar branches, resolver operações interrompidas, clonar e usar worktrees pela aba Git do painel.
+SUBMODULOS: Branches, Merge e rebase, Limpeza de branches, Conflitos, Clonar, Worktrees
+ACERTOS:
+- Confirmação de dois toques com rótulo que nomeia o alvo
+- Limpeza de branches que não perde commit sem forçar explícito
+- Previsão de conflitos antes do merge, sem tocar na árvore
+- Clone com alvos filtrados e sem shell
+- Conflitos com saída assistida pelo agente, sem commit nem envio automático
+ERROS:
+- pular do rebase destrói trabalho com um toque
+- Avisos de erro escondem a causa real
+- Worktree de branch remoto nasce da base errada
+- Estados sem saída no painel: cherry-pick vazio e conflito de squash ou stash
+- A tela afirma "limpa" e corta listas sem avisar
+PROBLEMAS:
+- Alta | O botão pular do rebase executa com um toque só e apaga a resolução de conflitos em andamento | mods/ec-studio/hooks/pane/conflicts.tsx:242
+- Alta | Qualquer falha com uma operação à espera vira o aviso "parou em conflitos", e o erro real do git se perde | mods/ec-studio/hooks/pane/conflicts.tsx:30
+- Alta | O aviso de falha mostra a primeira linha da saída, que em vários comandos é só progresso | mods/ec-studio/hooks/repo.ts:307
+- Alta | Nova worktree com o nome de um branch que só existe no remoto cria um branch novo a partir do HEAD | mods/ec-studio/hooks/git.ts:299-303
+- Média | Cherry-pick que fica vazio deixa a operação presa, sem pular | mods/ec-studio/hooks/pane/conflicts.tsx:241
+- Média | d não oferece -D para branch mesclado no HEAD, mas não no upstream dele | mods/ec-studio/hooks/git.ts:361
+- Média | Conflito de merge --squash, stash pop ou apply não tem abortar nem outra saída no painel | mods/ec-studio/hooks/pane/conflicts.tsx:257-265
+- Média | Worktree além da décima, ou cujo status falhou, aparece como "limpa" | mods/ec-studio/hooks/repo.ts:204-213
+- Média | Remover worktree "limpa" apaga arquivos ignorados (como .env) sem avisar | mods/ec-studio/hooks/pane/trees.tsx:71
+- Média | Só 8 branches locais e 8 remotos aparecem, sem aviso de corte | mods/ec-studio/hooks/repo.ts:169-170
+- Média | d apaga o branch principal no remoto como qualquer outro | mods/ec-studio/hooks/git.ts:564-577
+- Média | No rebase, nosso e deles se invertem e os botões não dizem isso | mods/ec-studio/hooks/pane/conflicts.tsx:185
+- Baixa | worktree add que falha deixa o branch criado para trás | mods/ec-studio/hooks/git.ts:300-305
+- Baixa | Rebase de branch já publicado não avisa | mods/ec-studio/hooks/pane/branches.tsx:190-209
+- Baixa | resolvido aceita o arquivo quando a leitura dele falha | mods/ec-studio/hooks/pane/conflicts.tsx:119-128
+- Baixa | Remoto com barra no nome duplica a linha do branch e erra o nome no toast | mods/ec-studio/hooks/git.ts:386
+- Baixa | A limpeza conta "recusadas" sem dizer o motivo, inclusive branches em uso por outra worktree | mods/ec-studio/hooks/pane/cleanup.tsx:79-86
+- Baixa | JSDoc duplicado e contraditório em removeWorktree | mods/ec-studio/hooks/git.ts:308-309

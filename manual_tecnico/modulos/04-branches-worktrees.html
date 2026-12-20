@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 · Branches, merge e worktrees — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 04</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+<h1>Branches, merge e worktrees</h1>
+<p class="lead">Permite trocar, criar, juntar, limpar e apagar branches, resolver merges interrompidos, clonar repositórios e usar worktrees sem sair do Claude Code.</p>
+<p class="meta">Escopo: <code>mods/ec-studio/hooks/pane/{branches,conflicts,cleanup,clone,trees}.tsx</code>, com o que eles usam de <code>git.ts</code>, <code>repo.ts</code>, <code>confirm.ts</code> e <code>agent.ts</code></p>
+<h2 id="visao-geral">1. Visão geral</h2>
+<p>O módulo é a parte da aba Git do ec-studio que mexe na <strong>história e nas pastas</strong> do repositório. O usuário é quem desenvolve dentro do Claude Code, em especial quem segue o fluxo de uma change do OpenSpec por branch (<code>feat/&lt;change&gt;</code>). O problema resolvido é não precisar de um segundo terminal para operações que costumam dar errado, com confirmação nas destrutivas e o agente à mão nos conflitos.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>Arquivo</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td>Branches, merge e rebase</td><td><code>pane/branches.tsx</code></td><td>Lista, troca, cria, renomeia, upstream, apaga local e remoto, menu <code>v</code> com merge, rebase, previsão de conflitos e cherry-pick</td></tr>
+<tr><td>Limpeza</td><td><code>pane/cleanup.tsx</code></td><td>Lista e apaga branches mesclados no principal ou <code>[gone]</code></td></tr>
+<tr><td>Operação interrompida e conflitos</td><td><code>pane/conflicts.tsx</code></td><td>Faixa de merge, rebase, cherry-pick e revert, e ações por arquivo em conflito</td></tr>
+<tr><td>Clonar</td><td><code>pane/clone.tsx</code></td><td>Clona por URL ou <code>dono/repo</code> ao lado do repositório principal</td></tr>
+<tr><td>Worktrees</td><td><code>pane/trees.tsx</code></td><td>Lista, cria e remove worktrees</td></tr>
+</tbody></table></div>
+<div class="callout why"><strong>Fronteiras.</strong> Stage, mensagem, commit, push, fetch, pull, stash, últimos commits (reverter e emendar) e tags são do módulo 03. O desenho do painel, o mapa de teclas, o cursor e os modos são do módulo 01. A leitura de changes do OpenSpec é do módulo 05, e a detecção do <code>gh</code> é do módulo 06.</div>
+<h2 id="componentes">2. Componentes</h2>
+<p>Não há endpoints HTTP, controllers, models, tabelas, jobs nem comandos de console neste módulo. O equivalente de "rota" é uma ação do painel, e o de "permissão" é o nível de confirmação.</p>
+<h3 id="acoes">Ações do painel</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Ação (tecla)</th><th>Comando git ou gh</th><th>Função</th><th>Confirmação</th></tr></thead>
+<tbody>
+<tr><td>Trocar (<code>l</code>, <code>b</code>)</td><td><code>switch &lt;b&gt;</code> ou <code>switch --track &lt;r&gt;/&lt;b&gt;</code></td><td><code>switchBranch</code>, <code>trackBranch</code></td><td>um toque</td></tr>
+<tr><td>Nova branch (<code>n</code>)</td><td><code>check-ref-format</code>, <code>switch -c</code></td><td><code>createBranch</code></td><td>campo</td></tr>
+<tr><td>Renomear</td><td><code>branch -m</code></td><td><code>renameBranch</code></td><td>campo</td></tr>
+<tr><td>Upstream</td><td><code>ls-remote</code>, <code>fetch</code>, <code>branch --set-upstream-to</code> ou <code>push -u</code></td><td><code>setUpstream</code></td><td>campo (pode publicar)</td></tr>
+<tr><td>Apagar local (<code>d</code>)</td><td><code>branch -d</code>, depois <code>-D</code></td><td><code>deleteBranch</code></td><td>dois toques, e de novo para forçar</td></tr>
+<tr><td>Apagar remoto (<code>d</code>)</td><td><code>push &lt;remoto&gt; --delete refs/heads/&lt;b&gt;</code></td><td><code>deleteRemoteBranch</code></td><td>dois toques</td></tr>
+<tr><td>Menu (<code>v</code>)</td><td><code>merge-tree --write-tree --name-only</code></td><td><code>previewMerge</code></td><td>nenhuma (só lê)</td></tr>
+<tr><td>Merge</td><td><code>merge</code> com <code>--no-edit</code>, <code>--no-ff</code>, <code>--squash</code>, <code>--ff-only</code> ou <code>--no-commit --no-ff</code></td><td><code>merge</code></td><td>dois toques</td></tr>
+<tr><td>Rebase</td><td><code>rebase &lt;b&gt;</code></td><td><code>rebase</code></td><td>dois toques</td></tr>
+<tr><td>Cherry-pick</td><td><code>log HEAD..&lt;b&gt;</code>, <code>cherry-pick &lt;hash&gt;</code></td><td><code>branchOnlyCommits</code>, <code>cherryPick</code></td><td>dois toques</td></tr>
+<tr><td>Continuar (<code>o</code>)</td><td><code>commit --no-edit</code>, <code>commit -m</code> ou <code>&lt;op&gt; --continue</code></td><td><code>proceed</code></td><td>um toque</td></tr>
+<tr><td>Pular</td><td><code>rebase --skip</code></td><td><code>skip</code></td><td><strong>um toque</strong> (ver 7)</td></tr>
+<tr><td>Abortar (<code>z</code>)</td><td><code>&lt;op&gt; --abort</code></td><td><code>abort</code></td><td>dois toques</td></tr>
+<tr><td>Nosso, deles</td><td><code>checkout --ours/--theirs</code> e <code>add</code>, ou <code>rm</code></td><td><code>keepSide</code></td><td>dois toques</td></tr>
+<tr><td>Resolvido</td><td><code>add -A -- &lt;arquivo&gt;</code></td><td><code>markResolved</code></td><td>recusa com marcadores</td></tr>
+<tr><td>Limpar mescladas</td><td><code>branch --merged</code>, <code>merge-base --is-ancestor</code>, <code>branch -D</code></td><td><code>readCleanup</code>, <code>isContainedIn</code></td><td>dois toques por linha ou <code>todas</code></td></tr>
+<tr><td>Clonar</td><td><code>gh repo clone</code> ou <code>git clone --</code></td><td><code>cloneTarget</code></td><td>campo</td></tr>
+<tr><td>Nova worktree (<code>n</code>)</td><td><code>worktree add [-b]</code></td><td><code>addWorktree</code></td><td>campo</td></tr>
+<tr><td>Remover worktree (<code>z</code>)</td><td><code>worktree remove [--force]</code></td><td><code>removeWorktree</code></td><td>dois toques, e mais um se suja</td></tr>
+</tbody></table></div>
+<h3 id="servicos">Serviços de apoio</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Peça</th><th>Papel</th></tr></thead>
+<tbody>
+<tr><td><code>git.ts</code></td><td>Operações puras sobre um executor <code>Git</code> injetável; devolve <code>{exitCode, stdout, stderr}</code></td></tr>
+<tr><td><code>repo.ts</code></td><td>Lê o repositório, grava os átomos <code>repo</code> e <code>view</code>; <code>busy</code> e <code>fail</code></td></tr>
+<tr><td><code>confirm.ts</code></td><td>Dois toques: <code>CONFIRM_MS</code> = 5 s; outra tecla desarma</td></tr>
+<tr><td><code>agent.ts</code></td><td><code>conflictAsk</code>, <code>resolveAllAsk</code>, <code>mergeReviewAsk</code>: preenchem o prompt sem enviar</td></tr>
+</tbody></table></div>
+<h3 id="estado">Estado (o que faz as vezes de models)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Átomo</th><th>Campos do módulo</th></tr></thead>
+<tbody>
+<tr><td><code>repo</code></td><td><code>branch</code>, <code>branches</code>, <code>remotes</code>, <code>remoteNames</code>, <code>upstream</code>, <code>upstreamRemote</code>, <code>gone</code>, <code>mainBranch</code>, <code>worktrees</code>, <code>operation</code>, <code>changes</code></td></tr>
+<tr><td><code>view</code></td><td><code>mergeMenu</code>, <code>mergePreview</code>, <code>rowMenu</code>, <code>cherryList</code>, <code>cleanup</code>, <code>cleanupList</code>, <code>naming</code>, <code>cloned</code>, <code>armed</code>, <code>busy</code>, <code>messageOp</code></td></tr>
+</tbody></table></div>
+<h3 id="agendamentos">Agendamentos, limites e telas</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Valor</th></tr></thead>
+<tbody>
+<tr><td>Releitura do repositório</td><td>a cada 6 s (<code>REFRESH_MS</code>) e depois de toda ação</td></tr>
+<tr><td>Tempos limite</td><td>20 s padrão e previsão; 60 s troca e remoção; 120 s merge, rebase, push; 10 min clone</td></tr>
+<tr><td>Cortes</td><td>8 branches locais, 8 remotos, 10 worktrees com estado verificado, 20 commits no cherry-pick</td></tr>
+<tr><td>"Páginas"</td><td>seções Branches e Worktrees da aba Git, faixa da operação, lista de conflitos, botão <code>clonar</code> em Sincronizar e na pasta sem repositório</td></tr>
+</tbody></table></div>
+<h2 id="fluxos">3. Fluxos</h2>
+<h3 id="fluxo-merge">Merge ou rebase pelo menu v</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Tecla v num branch] --> B[Abre o menu e prevê o merge]
+  B --> C[Primeiro toque arma a escolha]
+  C --> D{Segundo toque em 5 s}
+  D -- nao --> E[Desarma]
+  D -- sim --> F[Roda merge ou rebase]
+  F --> G{Saiu com zero}
+  G -- sim --> H[Avisa o resultado]
+  G -- nao --> I{Ha operacao a espera}
+  I -- sim --> J[Aviso de conflitos e faixa]
+  I -- nao --> K[Aviso de falha]
+</pre>
+<ol><li>A previsão roda no aperto, nunca no desenho, e a resposta só vale se o menu e o HEAD forem os mesmos (<code>branches.tsx:131-146</code>).</li><li>Com uma operação em andamento, o <code>v</code> não é registrado.</li><li>O <code>squash</code> com conflito cai em "Aviso de falha", pois não deixa <code>MERGE_HEAD</code>.</li></ol>
+<h3 id="fluxo-operacao">Operação interrompida</h3>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --> Livre
+  Livre --> Parada : conflito ou no-commit
+  Parada --> Resolvendo : helix agente nosso deles
+  Resolvendo --> Parada : resolvido
+  Parada --> Livre : continuar
+  Parada --> Livre : abortar com dois toques
+  Parada --> Parada : pular no rebase
+  Parada --> Livre : pular no ultimo commit
+</pre>
+<p>A operação é deduzida das marcas que o git deixa (<code>MERGE_HEAD</code>, <code>rebase-merge</code>, <code>rebase-apply</code>, <code>CHERRY_PICK_HEAD</code>, <code>REVERT_HEAD</code>), por <code>readOperation</code> (<code>git.ts:116</code>). Funciona também para operações iniciadas no terminal.</p>
+<h3 id="fluxo-apagar">Apagar um branch local</h3>
+<pre class="mermaid">
+flowchart TD
+  A[d no branch] --> B[d de novo]
+  B --> C[git branch -d]
+  C -- ok --> D[Deletado]
+  C -- recusado --> E{Contido no HEAD}
+  E -- nao --> F[Arma forcar]
+  F --> G[d mais uma vez usa -D]
+  E -- sim --> H[Mostra a falha sem opcao de forcar]
+</pre>
+<h3 id="fluxo-limpeza">Limpar mescladas</h3>
+<pre class="mermaid">
+flowchart TD
+  A[limpar mescladas] --> B{Ha branch principal}
+  B -- nao --> C[Recusa]
+  B -- sim --> D[Lista mescladas e gone]
+  D --> E[Linha com dois toques]
+  E --> F{Contida no principal}
+  F -- sim --> G[branch -D]
+  F -- nao --> H[Arma forcar]
+  D --> I[todas]
+  I --> J{Lista igual a armada}
+  J -- nao --> K[Desarma e avisa]
+  J -- sim --> L[Apaga so as contidas]
+</pre>
+<h3 id="fluxo-clone">Clonar e criar worktree</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Texto do campo] --> B{Alvo aceito}
+  B -- nao --> C[Recusa sem rodar nada]
+  B -- sim --> D{Pasta existe}
+  D -- sim --> C
+  D -- nao --> E[gh ou git clone]
+  W[Nome do branch] --> X{Nome valido}
+  X -- nao --> Y[Recusa]
+  X -- sim --> Z{Branch local existe}
+  Z -- sim --> Z1[worktree add]
+  Z -- nao --> Z2[worktree add -b a partir do HEAD]
+</pre>
+<h2 id="regras">4. Regras de negócio</h2>
+<h3 id="regras-branches">Branches</h3>
+<ul><li>O branch atual não é apagado. Com HEAD solto ou sem branch, não há <code>renomear</code> nem <code>upstream</code>.</li><li>Trocar para um remoto cria o local que o acompanha.</li><li>Um remoto que já tem cópia local não é listado em separado.</li><li>O nome <code>HEAD</code> nunca é apagado no remoto. O remoto é separado pelo maior prefixo presente em <code>git remote</code> (<code>git.ts:564</code>).</li><li>O toast de exclusão remota guarda o hash curto que o branch tinha.</li><li>Upstream: se o remoto tem o branch, faz <code>fetch</code> e passa a acompanhar; se responde que não tem (código 2), faz <code>push -u</code>; qualquer outra resposta é falha. Remoto desconhecido é recusado antes de ir à rede.</li></ul>
+<h3 id="regras-limpeza">Limpeza</h3>
+<ul><li>Principal: o HEAD do remoto, senão <code>main</code>, senão <code>master</code>. Nunca o branch atual por omissão.</li><li>Ficam fora o atual, o principal e os que estão no mesmo commit do principal.</li><li>Sem <code>-D</code> confirmado na própria linha, só se apaga o que o principal contém. <code>todas</code> nunca força.</li><li>A chave armada de <code>todas</code> é a lista ordenada de nomes: se mudar, o segundo toque não vale.</li></ul>
+<h3 id="regras-conflitos">Conflitos</h3>
+<ul><li><code>continuar</code> recusa enquanto houver arquivo em conflito e nunca abre editor.</li><li>No merge, a mensagem do campo só é usada se escrita ou gerada enquanto o merge esperava.</li><li>Manter o lado que apagou o arquivo significa apagar (<code>git rm</code>). Em conflito de renomeação dupla (<code>AU</code>, <code>UA</code>), o lado sem versão falha com o erro do git.</li><li><code>resolvido</code> procura linhas que começam com sete <code>&lt;</code> ou <code>&gt;</code>.</li><li><code>y</code> fora das linhas de arquivo: com conflitos, pede ao agente para resolver tudo; num merge sem conflitos, pede revisão. Os pedidos proíbem commit e <code>continuar</code>.</li><li><code>z</code> numa linha de worktree remove a worktree; em qualquer outra, aborta.</li></ul>
+<h3 id="regras-worktrees">Worktrees e clone</h3>
+<ul><li>A nova worktree fica em <code>&lt;pasta principal&gt;-&lt;branch&gt;</code>, com <code>/</code> trocado por <code>-</code>.</li><li>A principal e a da sessão nunca são removidas. A suja exige um toque extra, que roda <code>--force</code>.</li><li>Alvos aceitos no clone: <code>https://</code>, <code>http://</code>, <code>ssh://</code>, <code>git@host:caminho</code> e <code>dono/repo</code>. São recusados opções (<code>-…</code>), <code>ext::</code>, caminhos locais e nomes finais <code>.</code> ou <code>..</code>.</li><li>O destino é vizinho do repositório principal (sem repositório, dentro da pasta da sessão). Pasta existente é recusada, e o painel não muda de sessão.</li></ul>
+<h2 id="exemplos">5. Exemplos práticos</h2>
+<h3 id="ex-merge">Juntar uma change pronta</h3>
+<p>No <code>main</code>, com o cursor em <code>feat/add-export</code>, <code>v</code> mostra a previsão; <code>j</code> até <code>--no-commit</code> e <code>l</code> duas vezes. A faixa fica à espera, <code>m</code> gera a mensagem e <code>o</code> conclui.</p>
+<pre><code>git merge-tree --write-tree --name-only --no-messages HEAD feat/add-export
+git merge --no-commit --no-ff feat/add-export
+git commit -m "feat(export): junta a exportação"</code></pre>
+<h3 id="ex-worktree">Trabalhar em paralelo numa worktree</h3>
+<p>Na seção Worktrees, <code>n</code>, digitar <code>feat/y</code>, Enter. Com o repositório em <code>~/p/app</code>:</p>
+<pre><code>git check-ref-format --branch feat/y
+git show-ref --verify --quiet refs/heads/feat/y
+git worktree add -b feat/y /home/&lt;usuario&gt;/p/app-feat-y</code></pre>
+<h3 id="ex-clone">Clonar pelo nome curto</h3>
+<pre><code>gh repo clone acme/lib /home/&lt;usuario&gt;/p/lib        # campo: acme/lib
+git clone -- https://gitlab.com/acme/lib.git /home/&lt;usuario&gt;/p/lib</code></pre>
+<h3 id="ex-rebase">Conflito num rebase</h3>
+<p><code>y</code> na faixa põe no prompt um pedido como este, sem enviar (<code>agent.ts</code>):</p>
+<pre><code>Resolva todos os conflitos do rebase de feat/x sobre main, no commit c4d5e6f fix: login: @a.ts. No rebase os lados se invertem: o de cima (HEAD, "nosso") é main com o que já foi reaplicado, e o de baixo ("deles") é o commit da vez de feat/x. …</code></pre>
+<h3 id="ex-limpeza">Faxina depois de vários PRs</h3>
+<p><code>t</code> (fetch com prune, módulo 03), depois <code>limpar mescladas</code> e <code>todas</code> duas vezes. O toast diz, por exemplo, <code>2 apagadas, 1 recusada</code>; a recusada é um <code>[gone]</code> com commits fora do principal, como acontece em PR mesclado por squash.</p>
+<h2 id="decisoes">6. Por que está implementado assim</h2>
+<p>Fontes: <code>openspec/changes/archive/2026-12-19-git-tab-more-features/design.md</code>, <code>openspec/specs/git-workflow/spec.md</code>, <code>openspec/specs/git-worktrees/spec.md</code> e o commit <code>c60f3ba</code>.</p>
+<div class="callout why"><strong>Nenhuma letra nova na aba Git.</strong> Só <code>f</code> estava livre, então as ações reaproveitam letras conforme a linha do cursor ou moram em menus de linha (D1). Custo: a mesma tecla muda de sentido.</div>
+<div class="callout why"><strong>Git fora do desenho.</strong> A leitura é de <code>repo.ts</code> e das ações; o render só lê estado. Evita processos a cada quadro.</div>
+<div class="callout why"><strong>Operações como funções sobre um executor.</strong> Permite testar sem repositório real. Custo: os testes com saída falsa não pegam o formato real do git (ver 7).</div>
+<div class="callout why"><strong>Previsão com <code>merge-tree</code>.</strong> Não toca em árvore, índice, HEAD nem refs; grava objetos soltos. Git anterior ao 2.38 é reconhecido pelo código 129, porque as mensagens podem vir em português (D6).</div>
+<div class="callout why"><strong>Limpeza decide por <code>merge-base</code> e apaga com <code>-D</code>.</strong> O <code>-d</code> confere o upstream ou o HEAD, não o principal. A conferência própria garante que nenhum commit se perde (D3).</div>
+<div class="callout why"><strong>Agente recebe o pedido, mas não é disparado.</strong> A pessoa revisa antes de enviar, e o pedido proíbe commit (D7).</div>
+<div class="callout why"><strong>Clone com lista de formas aceitas e <code>--</code>.</strong> Barra injeção de opção e o transporte <code>ext::</code>, que executa comandos (D5).</div>
+<div class="callout why"><strong>Continuar com <code>core.editor=true</code>.</strong> Um editor interativo travaria o painel.</div>
+<h2 id="analise">7. Análise crítica</h2>
+<h3 id="fortes">Pontos fortes</h3>
+<ul class="ok-list"><li>Entradas de usuário passam por <code>check-ref-format</code> ou por lista de formas aceitas, e os comandos vão como vetor de argumentos, sem shell (<code>git.ts:26-38</code>).</li><li>Destrutivas com dois toques e rótulo que diz o alvo; exclusão remota guarda o hash.</li><li>A limpeza não perde commit sem um "forçar" explícito e detecta lista alterada.</li><li>O <code>spec</code> pede e o teste cobre teclas únicas por posição do cursor.</li></ul>
+<h3 id="seg">Segurança e perda de dados</h3>
+<p>Não achei injeção de comando. Os riscos são de perda de trabalho: <code>pular</code> com um toque (<code>conflicts.tsx:242</code>), arquivos ignorados levados pela remoção de worktree (<code>trees.tsx:71</code>) e o principal remoto sem proteção (<code>git.ts:564</code>). No forçar de worktree e de branch, três toques seguidos da mesma tecla bastam (<code>trees.tsx:58-68</code>); o rótulo muda, mas uma tecla repetida rápido passa por ele (inferência).</p>
+<h3 id="desempenho">Desempenho</h3>
+<p>A cada 6 s são lidos worktrees, branches e operação, mais um <code>status</code> por worktree, até 10 (<code>repo.ts:203-207</code>). Com a lista de limpeza aberta, somam-se três comandos (<code>repo.ts:246</code>). Em repositório grande com várias worktrees o custo cresce (inferência, sem medição).</p>
+<h3 id="consistencia">Consistência</h3>
+<p><code>pular</code> foge da regra dos dois toques; o rebase não avisa sobre commit publicado, mas o <code>emendar</code> recusa; o clone confere a pasta antes e a worktree não. O requisito "Falhas das ações novas" supõe que a primeira linha é a causa, o que não vale para <code>clone</code>.</p>
+<h3 id="testes">Testes</h3>
+<p>Há boa cobertura em <code>tests/git.test.ts</code>, <code>tests/modal.test.tsx</code> e <code>tests/git-more.test.tsx</code>. O <code>pular</code> é testado como um toque (<code>tests/modal.test.tsx:962</code>). Não encontrei, na busca por nome nos testes, caso para cherry-pick vazio, worktree de branch só remoto, mais de 10 worktrees ou <code>-d</code> recusado por upstream. <strong>A suíte não foi executada nesta análise.</strong> Os itens marcados "Reproduzido" foram conferidos só com o git, num repositório temporário descartável, e não pela interface.</p>
+<h3 id="acoplamento">Acoplamento, duplicação e código morto</h3>
+<p><code>branches.tsx</code> importa de <code>cleanup</code>, <code>conflicts</code> e <code>trees</code>, e <code>toldConflicts</code> é usado também por commit, pull e stash (módulo 03): mudá-lo afeta os dois. <code>branchRow</code> e o menu de merge concentram a maior parte de um arquivo de 401 linhas. O padrão "arma, confirma, <code>busy</code>, <code>fail</code>" se repete nos cinco arquivos. O par <code>isBranchMerged</code> e <code>isContainedIn</code> é a mesma consulta com alvo diferente (<code>git.ts:349</code>). Não achei código morto relevante.</p>
+<h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list"><li>Confirmação de dois toques com rótulo que nomeia o alvo</li><li>Limpeza de branches que não perde commit sem forçar explícito</li><li>Previsão de conflitos antes do merge, sem tocar na árvore</li><li>Clone com alvos filtrados e sem shell</li><li>Conflitos com saída assistida pelo agente, sem commit nem envio automático</li></ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list"><li><code>pular</code> do rebase destrói trabalho com um toque</li><li>Avisos de erro escondem a causa real</li><li>Worktree de branch remoto nasce da base errada</li><li>Estados sem saída no painel: cherry-pick vazio e conflito de squash ou stash</li><li>A tela afirma "limpa" e corta listas sem avisar</li></ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>O botão <code>pular</code> do rebase executa com um toque só e apaga a resolução de conflitos em andamento</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:242</code></td><td><code>git rebase --skip</code> tira o commit do branch reaplicado e descarta o que foi resolvido na árvore. O commit antigo volta pelo reflog; a resolução não commitada, não. <code>abortar</code>, ao lado, pede dois toques.</td><td>Passar <code>skipCommit</code> por <code>confirmed($, chosen, "skip")</code>, com o rótulo <code>pular? l de novo</code>.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>2</td><td>Qualquer falha com uma operação à espera vira o aviso "parou em conflitos", e o erro real do git se perde</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:30</code></td><td>Um <code>continuar</code> recusado por hook, por identidade não configurada ou por commit vazio manda a pessoa resolver conflitos que não existem. O mesmo vale para um merge que o git recusa começar com outra operação aberta. Contraria o requisito "Falhas das ações novas".</td><td>Só dizer "parou em conflitos" quando <code>git diff --name-only --diff-filter=U</code> trouxer arquivos; senão, chamar <code>fail</code> com o <code>Ran</code>.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>3</td><td>O aviso de falha mostra a primeira linha da saída, que em vários comandos é só progresso</td><td><code>mods/ec-studio/hooks/repo.ts:307</code></td><td>Reproduzido: <code>git clone</code> falho mostra <code>Cloning into …</code>; <code>worktree add</code> falho mostra <code>Preparing worktree …</code>; <code>merge --squash</code> em conflito mostra <code>Auto-merging a</code>. A causa (<code>fatal:</code>, <code>CONFLICT</code>) nunca aparece. Os testes usam um stderr que já começa em <code>fatal:</code>.</td><td>Em <code>fail</code>, preferir a primeira linha que casa com <code>^(fatal|error|CONFLICT|remote: error)</code> e só então cair na primeira linha.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>4</td><td>Nova worktree com o nome de um branch que só existe no remoto cria um branch novo a partir do HEAD</td><td><code>mods/ec-studio/hooks/git.ts:299-303</code></td><td>Reproduzido: <code>worktree add -b &lt;nome&gt;</code> parte do commit atual e ignora <code>origin/&lt;nome&gt;</code>, sem aviso. A pessoa trabalha sobre a base errada, e o push depois é rejeitado ou publica outra história.</td><td>Antes do <code>-b</code>, procurar <code>refs/remotes/&lt;remoto&gt;/&lt;nome&gt;</code> e usar <code>worktree add --track -b &lt;nome&gt; &lt;pasta&gt; &lt;remoto&gt;/&lt;nome&gt;</code>.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>5</td><td>Cherry-pick que fica vazio deixa a operação presa, sem <code>pular</code></td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:241</code></td><td>Reproduzido: o git para com "The previous cherry-pick is now empty", a aba fala em conflitos e <code>continuar</code> repete a parada. Só <code>abortar</code> sai. Acontece ao trazer de novo um commit, pois a lista usa <code>HEAD..branch</code> e continua a oferecer o que já veio com outro hash.</td><td>Mostrar <code>pular</code> também em cherry-pick e revert, e listar com <code>git log --cherry-pick --right-only --no-merges HEAD...&lt;branch&gt;</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td><code>d</code> não oferece <code>-D</code> para branch mesclado no HEAD, mas não no upstream dele</td><td><code>mods/ec-studio/hooks/git.ts:361</code></td><td>Reproduzido: <code>git branch -d</code> recusa ("not yet merged to refs/remotes/origin/f, even though it is merged to HEAD"), <code>merge-base</code> diz que está contido e o painel devolve <code>failed</code>. A mensagem mostrada é um aviso do git e não há como forçar.</td><td>Tratar como <code>unmerged</code> toda recusa cujo stderr contenha <code>not fully merged</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>Conflito de <code>merge --squash</code>, <code>stash pop</code> ou <code>apply</code> não tem <code>abortar</code> nem outra saída no painel</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:257-265</code></td><td>Não há <code>MERGE_HEAD</code>, então a faixa da operação não aparece: só as linhas soltas por arquivo. Desfazer o squash exige o terminal.</td><td>Nas linhas soltas, oferecer <code>desfazer</code> com dois toques (<code>git reset --merge</code>), ou ao menos dizer como sair.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Worktree além da décima, ou cujo <code>status</code> falhou, aparece como "limpa"</td><td><code>mods/ec-studio/hooks/repo.ts:204-213</code></td><td>O painel afirma algo que não verificou. A remoção sem <code>--force</code> ainda é barrada pelo git, mas a informação na tela é falsa.</td><td>Deixar <code>isDirty</code> indefinido nesses casos e mostrar "não verificada".</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>Remover worktree "limpa" apaga arquivos ignorados (como <code>.env</code>) sem avisar</td><td><code>mods/ec-studio/hooks/pane/trees.tsx:71</code></td><td>Reproduzido: <code>git worktree remove</code> sem <code>--force</code> leva junto os ignorados. Configurações locais e bancos de arquivo daquela pasta se perdem.</td><td>Olhar <code>status --ignored</code> antes de armar e dizer no rótulo que há arquivos ignorados.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>10</td><td>Só 8 branches locais e 8 remotos aparecem, sem aviso de corte</td><td><code>mods/ec-studio/hooks/repo.ts:169-170</code></td><td>Os demais não podem ser trocados, mesclados nem apagados pela seção, e a pessoa não sabe que existem.</td><td>Mostrar "mais N" e permitir expandir ou filtrar.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>11</td><td><code>d</code> apaga o branch principal no remoto como qualquer outro</td><td><code>mods/ec-studio/hooks/git.ts:564-577</code></td><td>Sem proteção no servidor, dois toques apagam <code>origin/main</code>. O toast guarda o hash, o que permite recriar.</td><td>Recusar o branch principal (<code>state.mainBranch</code>) ou pedir um passo extra com texto próprio.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>12</td><td>No rebase, <code>nosso</code> e <code>deles</code> se invertem e os botões não dizem isso</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:185</code></td><td>Quem escolhe <code>nosso</code> pensando no próprio trabalho descarta o lado do commit reaplicado. O README avisa; a tela, não.</td><td>Durante o rebase, rotular com os lados reais (<code>destino</code> e <code>meu commit</code>).</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>13</td><td><code>worktree add</code> que falha deixa o branch criado para trás</td><td><code>mods/ec-studio/hooks/git.ts:300-305</code></td><td>Reproduzido com a pasta de destino já ocupada: o branch novo fica no repositório, preso ao HEAD daquele momento.</td><td>Conferir a pasta antes, como o clone já faz.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>14</td><td>Rebase de branch já publicado não avisa</td><td><code>mods/ec-studio/hooks/pane/branches.tsx:190-209</code></td><td>O push seguinte é rejeitado e o painel não tem <code>push --force-with-lease</code>. O <code>emendar</code> já recusa commit publicado; o rebase, não (inferência de uso).</td><td>Avisar no rótulo armado quando houver commits do branch num remoto.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>15</td><td><code>resolvido</code> aceita o arquivo quando a leitura dele falha</td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:119-128</code></td><td>O <code>catch</code> troca o conteúdo por vazio, que não tem marcadores, e roda <code>git add</code>. Em que casos <code>$.fs.read</code> falha é inferência.</td><td>No <code>catch</code>, recusar e avisar que não foi possível conferir.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>16</td><td>Remoto com barra no nome duplica a linha do branch e erra o nome no toast</td><td><code>mods/ec-studio/hooks/git.ts:386</code></td><td>O corte no primeiro <code>/</code> não esconde o remoto que já tem cópia local, e o toast mostra parte do nome do remoto (<code>branches.tsx:57</code>).</td><td>Usar <code>splitRemoteRef</code> nos dois pontos.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>17</td><td>A limpeza conta "recusadas" sem dizer o motivo, inclusive branches em uso por outra worktree</td><td><code>mods/ec-studio/hooks/pane/cleanup.tsx:79-86</code></td><td>O git recusa apagar o branch em uso, e a pessoa só vê o número.</td><td>Guardar a causa por branch e excluir da lista os que estão em alguma worktree.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>18</td><td>JSDoc duplicado e contraditório em <code>removeWorktree</code></td><td><code>mods/ec-studio/hooks/git.ts:308-309</code></td><td>Há dois comentários seguidos, e o primeiro diz que nunca há <code>--force</code>, o que já não vale.</td><td>Apagar o primeiro.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody></table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

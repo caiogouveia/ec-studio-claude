@@ -30,6 +30,10 @@
           "mods/ec-studio/hooks/workbench/*",
           "mods/ec-studio/types/*"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -43,6 +47,10 @@
           "mods/ec-studio/hooks/preview.ts",
           "mods/ec-studio/hooks/helix.ts"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -59,6 +67,10 @@
           "mods/ec-studio/hooks/pane/stash.tsx",
           "mods/ec-studio/hooks/pane/tags.tsx"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -73,6 +85,10 @@
           "mods/ec-studio/hooks/pane/clone.tsx",
           "mods/ec-studio/hooks/pane/trees.tsx"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -86,6 +102,10 @@
         "excluir": [
           "mods/ec-studio/hooks/spec/skill-ext.ts"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -96,6 +116,10 @@
         "app": [
           "mods/ec-studio/hooks/issues/*"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -106,6 +130,10 @@
         "app": [
           "mods/ec-studio/hooks/project/*"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -116,6 +144,10 @@
         "app": [
           "mods/ec-studio/skills/manual-tecnico/*"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -129,6 +161,10 @@
           "mods/ec-studio/agents/*",
           "mods/ec-studio/hooks/spec/skill-ext.ts"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -143,6 +179,10 @@
           "mods/ec-studio/hooks/hooks.json",
           "mods/ec-studio/keybindings.example.json"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     },
     {
@@ -153,6 +193,10 @@
         "app": [
           "media/*"
         ]
+      },
+      "analisado": {
+        "app": "f299ede",
+        "data": "2026-12-19"
       }
     }
   ]

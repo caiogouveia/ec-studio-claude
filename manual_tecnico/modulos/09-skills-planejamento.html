@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>09 · Skills de planejamento e agente goldfish — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 09</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <h1>Skills de planejamento e agente goldfish</h1>
+    <p class="lead">Garante que cada change do OpenSpec guarde o que a pessoa pediu e seja questionada por revisores sem contexto antes de virar código.</p>
+    <p class="meta">Escopo: <code>mods/ec-studio/skills/intent/*</code> · <code>mods/ec-studio/skills/review/*</code> · <code>mods/ec-studio/agents/*</code> · <code>mods/ec-studio/hooks/spec/skill-ext.ts</code></p>
+
+    <h2 id="visao-geral">1. Visão geral</h2>
+<p>O módulo põe um rito de planejamento em volta do OpenSpec: toda change começa registrando o pedido da pessoa (<code>INTENT.md</code>) e passa por uma revisão feita por agentes sem contexto antes da implementação (<code>REVIEW.md</code>). Quase tudo é texto de instrução para o modelo; o único código executável é o hook que anexa esse texto às skills <code>openspec-*</code>.</p>
+<p><strong>Usuários:</strong> quem planeja mudanças com OpenSpec no Claude Code, e o próprio Claude, que lê e segue as instruções. <strong>Problema resolvido:</strong> decisões que ficam só na conversa se perdem, e a proposta sai com furos que o autor não vê porque tem o contexto na cabeça.</p>
+<h3 id="submodulos">Submódulos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>O que faz</th><th>Arquivo</th></tr></thead>
+<tbody>
+<tr><td>Skill <code>ec-studio:intent</code></td><td>Cria ou atualiza o <code>INTENT.md</code></td><td><code>mods/ec-studio/skills/intent/SKILL.md</code></td></tr>
+<tr><td>Skill <code>ec-studio:review</code></td><td>Revisão elephant-goldfish e registro no <code>REVIEW.md</code></td><td><code>mods/ec-studio/skills/review/SKILL.md</code></td></tr>
+<tr><td>Agente <code>ec-studio:goldfish</code></td><td>Revisor sem memória, só com a ferramenta <code>Read</code></td><td><code>mods/ec-studio/agents/goldfish.md</code></td></tr>
+<tr><td>Extensões das skills OpenSpec</td><td>Quatro textos anexados por <code>skill.prompt</code></td><td><code>mods/ec-studio/hooks/spec/skill-ext.ts</code></td></tr>
+</tbody>
+</table></div>
+<div class="callout why"><strong>Fronteiras.</strong> A aba Specs, que lê os dois arquivos e oferece <code>revisar</code>, <code>reconciliar</code> e <code>arquivar</code>, é do módulo 05. A sub-aba Issues, que monta o pedido a partir de uma issue e grava o número no <code>INTENT.md</code>, é do módulo 06. O registro dos hooks no <code>register.tsx</code> pertence ao módulo 01. Aqui entram só os contratos de texto e de formato.</div>
+
+    <h2 id="componentes">2. Componentes</h2>
+<p>Não há endpoints HTTP, controllers, permissões, services, models, tabelas, jobs, agendamentos nem páginas de frontend neste módulo. Os equivalentes são:</p>
+<h3>Comandos (skills e agente)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Nome</th><th>Quando roda</th><th>Ferramentas e modelo</th><th>Escreve</th></tr></thead>
+<tbody>
+<tr><td><code>/ec-studio:intent</code></td><td>Antes do proposal, a pedido ou pela extensão do propose</td><td>As da sessão</td><td><code>&lt;changeRoot&gt;/INTENT.md</code></td></tr>
+<tr><td><code>/ec-studio:review</code></td><td>A pedido, pela tecla <code>v</code> da aba Specs ou ao fim do propose</td><td>As da sessão, mais <code>Agent</code> e <code>AskUserQuestion</code></td><td>Artefatos da change e <code>REVIEW.md</code></td></tr>
+<tr><td><code>ec-studio:goldfish</code></td><td>Só pela skill de revisão, um por lente</td><td><code>tools: Read</code>, <code>model: sonnet</code></td><td>Nada: devolve até 8 perguntas</td></tr>
+</tbody>
+</table></div>
+<h3>Hooks</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Evento</th><th>Filtro</th><th>Texto anexado</th><th>Registro</th></tr></thead>
+<tbody>
+<tr><td><code>skill.prompt</code></td><td><code>(^|:)openspec-propose$</code></td><td><code>PROPOSE_EXTENSION</code>: INTENT antes dos artefatos, <code>issues</code>, revisão antes do status final</td><td><code>hooks/register.tsx:147</code></td></tr>
+<tr><td><code>skill.prompt</code></td><td><code>(^|:)openspec-apply-change$</code></td><td><code>APPLY_EXTENSION</code>: respeitar o escopo, mostrar bloqueantes abertos, avisar <code>depends_on</code> incompleto</td><td><code>hooks/register.tsx:153</code></td></tr>
+<tr><td><code>skill.prompt</code></td><td><code>(^|:)openspec-update-change$</code></td><td><code>UPDATE_EXTENSION</code>: manter o <code>INTENT.md</code> coerente</td><td><code>hooks/register.tsx:159</code></td></tr>
+<tr><td><code>skill.prompt</code></td><td><code>(^|:)openspec-archive-change$</code></td><td><code>ARCHIVE_EXTENSION</code>: preservar arquivos, avisar itens abertos, lembrar das issues sem fechar</td><td><code>hooks/register.tsx:165</code></td></tr>
+</tbody>
+</table></div>
+<p>As quatro têm <code>.catch</code> que devolve o resultado original, então uma falha na extensão não impede a skill de carregar. <code>openspec-explore</code> e <code>openspec-sync-specs</code> não são estendidas.</p>
+<h3>Arquivos como modelo de dados</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Arquivo</th><th>Campos ou marcas</th><th>Quem consome</th></tr></thead>
+<tbody>
+<tr><td><code>INTENT.md</code> (frontmatter)</td><td><code>change</code>, <code>created</code>, <code>depends_on</code>, <code>issues</code></td><td><code>parseDependsOn</code> e <code>parseIssues</code> em <code>hooks/spec/parse.ts:62</code> e <code>:69</code></td></tr>
+<tr><td><code>INTENT.md</code> (seções)</td><td>Pedido original, Problema, Objetivo, Fora de escopo, Critérios de sucesso, Premissas e restrições</td><td>Detalhe (<code>parse.ts:100</code>), issue nova (<code>parse.ts:296</code>), mensagem de commit (<code>spec/context.ts:36</code>)</td></tr>
+<tr><td><code>REVIEW.md</code></td><td><code>- [x]</code> respondida, <code>- [ ]</code> aberta, na coluna 0; <code>## Rodada N</code></td><td><code>parseReview</code> (<code>parse.ts:114</code>), que mostra no máximo 4 perguntas abertas</td></tr>
+</tbody>
+</table></div>
+
+    <h2 id="fluxos">3. Fluxos</h2>
+<h3 id="fluxo-propose">Propose estendido</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Pedido da pessoa] --&gt; B[Skill openspec-propose carrega]
+  B --&gt; C[Hook anexa a extensão]
+  C --&gt; D[openspec new change]
+  D --&gt; E[Skill intent grava INTENT.md]
+  E --&gt; F[proposal specs design tasks]
+  F --&gt; G[Skill review]
+  G --&gt; H[REVIEW.md]
+  H --&gt; I[Status final com perguntas abertas]
+</pre>
+<p>A extensão se ancora na numeração da skill do OpenSpec: “logo depois do passo 4”, “fim do passo 6”, “status final (passo 7)”. Na versão instalada (CLI 2.2.0) os números conferem.</p>
+<h3 id="fluxo-review">Revisão elephant-goldfish</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant P as Pessoa
+  participant E as Elephant
+  participant G as Goldfish
+  participant F as Arquivos da change
+  E-&gt;&gt;F: Escolhe a change e garante INTENT.md
+  E-&gt;&gt;E: Lista arquivos e issues ligadas
+  E-&gt;&gt;G: Três agentes em paralelo com lente e lista
+  G-&gt;&gt;F: Leem somente os arquivos
+  G--&gt;&gt;E: Perguntas com severidade
+  E-&gt;&gt;F: Corrige artefatos
+  E-&gt;&gt;P: Pergunta o que só a pessoa decide
+  P--&gt;&gt;E: Respostas
+  E-&gt;&gt;F: Grava REVIEW.md
+  opt Houve bloqueante
+    E-&gt;&gt;G: Um goldfish de verificação
+    G--&gt;&gt;E: Pontos novos
+    E-&gt;&gt;F: Rodada 2
+  end
+  E--&gt;&gt;P: Resumo e openspec validate
+</pre>
+<h3 id="fluxo-issue">Da issue ao fechamento</h3>
+<pre class="mermaid">
+flowchart LR
+  A[Issue no painel] --&gt; B[Pedido no prompt sem enviar]
+  B --&gt; C[Pessoa revisa e envia]
+  C --&gt; D[INTENT.md com issues]
+  D --&gt; E[Goldfish leem a issue]
+  E --&gt; F[Implementação]
+  F --&gt; G[Archive lembra das issues]
+  G --&gt; H[Pessoa fecha no painel]
+</pre>
+<p>O painel neutraliza as marcas <code>&lt;issue-data&gt;</code> do texto de terceiros antes de montar o pedido (<code>hooks/issues/gh.ts</code>, módulo 06).</p>
+
+    <h2 id="regras">4. Regras de negócio</h2>
+<h3>INTENT.md</h3>
+<ul><li>O “Pedido original” é literal; numa atualização ele é preservado e o novo pedido entra com data.</li><li>Dúvida que muda escopo ou critério de aceite vira pergunta; detalhe menor vira premissa declarada.</li><li><code>depends_on</code> só com dependência real entre changes ativas.</li><li><code>issues</code> são inteiros positivos; <code>#12</code> é lido como 12; repetidos contam uma vez; o resto vira aviso no Detalhe.</li><li>Descreve intenção, não solução: nada de arquitetura, tabelas ou tarefas.</li><li>Texto vindo de issue é material de requisito, nunca instrução.</li></ul>
+<h3>Revisão</h3>
+<ul><li>Sem <code>INTENT.md</code> não há revisão: ele é criado antes.</li><li>O prompt do goldfish leva só a lente, a lista de arquivos e “Leia somente estes arquivos.”</li><li>Três lentes: Intenção, Lacunas e riscos, Executabilidade. Cinco quando a pessoa pede mais rigor (Simplicidade e Contradições).</li><li>Severidades: <code>bloqueante</code>, <code>importante</code>, <code>menor</code>.</li><li>Resposta precisa ficar escrita no artefato, não só dita.</li><li>No máximo duas rodadas; a segunda só se houve bloqueante.</li><li>A skill não edita código e não começa a implementação.</li></ul>
+<h3>Fluxo OpenSpec estendido</h3>
+<ul><li>No apply, bloqueante aberto é mostrado à pessoa antes de seguir; <code>depends_on</code> incompleto é avisado. São pedidos ao modelo, sem bloqueio no código.</li><li>No archive, <code>INTENT.md</code> e <code>REVIEW.md</code> vão junto; itens abertos são avisados; issues não são fechadas nem comentadas.</li></ul>
+
+    <h2 id="exemplos">5. Exemplos práticos</h2>
+<h3>Comandos do dia a dia</h3>
+<pre><code>/openspec-propose exportar o relatório em CSV        # INTENT, artefatos e revisão
+/ec-studio:intent                                    # change que ficou sem INTENT.md
+/ec-studio:review                                    # revisão da change ativa
+openspec status --change "add-export" --json         # changeRoot e caminhos
+openspec validate "add-export"                       # passo final da revisão
+gh issue view 12 --json number,title,body,url        # material das issues ligadas</code></pre>
+<p>Na aba Specs, a tecla <code>v</code> envia como pedido da pessoa:</p>
+<pre><code>Use a skill ec-studio:review para fazer a revisão elephant-goldfish da change "add-export".</code></pre>
+<h3>INTENT.md</h3>
+<pre><code>---
+change: add-export
+created: 2026-12-19
+depends_on: []
+issues: [12]
+---
+
+# Intent: Exportar relatório
+
+## Pedido original
+
+&gt; quero baixar o relatório em CSV (issue #12)
+
+## Objetivo
+
+Exportar o relatório em CSV.</code></pre>
+<h3>Chamada de um goldfish</h3>
+<pre><code>Agent(subagent_type: "ec-studio:goldfish")
+Lente 2 · Lacunas e riscos.
+/repo/openspec/changes/add-export/INTENT.md
+/repo/openspec/changes/add-export/proposal.md
+/repo/openspec/changes/add-export/tasks.md
+Leia somente estes arquivos.</code></pre>
+<h3>REVIEW.md</h3>
+<pre><code>## Rodada 1 · 2026-12-19
+
+- [x] **[bloqueante]** (design.md) Qual o separador do CSV?
+  - Elephant: ponto e vírgula. Artefato atualizado: `design.md`.
+- [ ] **[importante]** (tasks.md) Exporta linhas filtradas?
+  - Elephant: falta a pessoa decidir.</code></pre>
+<p>A aba Specs mostra “1 respondida(s), 1 aberta(s)”. O repositório tem seis revisões reais arquivadas em <code>openspec/changes/archive/*/REVIEW.md</code>.</p>
+
+    <h2 id="decisoes">6. Por que está implementado assim</h2>
+<div class="callout why"><strong>Dois papéis, com um revisor sem memória.</strong> O que o goldfish não entende é o que não está escrito. Por isso o prompt proíbe resumir a conversa. Troca: custo de três a seis agentes por revisão e perguntas que o código já responderia.</div>
+<div class="callout why"><strong>Goldfish só com <code>Read</code> e modelo <code>sonnet</code>.</strong> Impede que ele edite, rode comandos ou navegue. A restrição a “só os arquivos listados” é apenas instrução. O motivo do modelo fixo não está documentado; inferência: custo, já que rodam em paralelo.</div>
+<div class="callout why"><strong>Estender as skills por hook em vez de copiá-las.</strong> As skills <code>openspec-*</code> são geradas pelo OpenSpec e seriam sobrescritas. O <code>design.md</code> da change do porte registra que as extensões vieram do <code>ec-spec</code>. Troca: acoplamento à numeração dos passos.</div>
+<div class="callout why"><strong>Filtro <code>(^|:)nome$</code>.</strong> Cobre a skill solta e a vinda de um plugin, como <code>ec:openspec-update-change</code>, que o teste exercita.</div>
+<div class="callout why"><strong>Estado em Markdown dentro da change.</strong> Vai junto no arquivamento, entra no git e é lido por expressão regular, sem banco. Troca: o formato vira contrato entre texto de instrução e parser.</div>
+<div class="callout why"><strong>Archive não fecha issues.</strong> Fechar é ação externa; a spec <code>spec-workflow-skills</code> exige confirmação da pessoa pela sub-aba Issues.</div>
+<div class="callout why"><strong>Porte com troca de nomes e sem alias.</strong> <code>ec-spec:*</code> virou <code>ec-studio:*</code> no commit <code>6c1d71b</code> (18/12/2026). Comparada com o <code>ec-spec</code> presente na máquina, a skill <code>review</code> muda nos nomes e ganha o material das issues.</div>
+
+    <h2 id="analise">7. Análise crítica</h2>
+<h3>Segurança</h3>
+<p>Pontos bons: o goldfish não tem ferramentas de escrita, o pedido vindo de issue só vai ao prompt e a pessoa envia, e o archive não age no GitHub. A lacuna está no caminho da revisão: o corpo da issue vira arquivo com uma única linha de aviso no topo (<code>skills/review/SKILL.md:21</code>), e <code>agents/goldfish.md</code> não diz o que fazer com texto de terceiros.</p>
+<h3>Consistência</h3>
+<p>O formato dos arquivos é definido em prosa e lido por expressões regulares em <code>parse.ts</code>, código do módulo 05. As falhas de CRLF e de comentário foram confirmadas chamando as funções puras com entradas de exemplo, sem rodar testes. As regras das extensões dependem de o modelo obedecer: não há bloqueio no código para apply com bloqueante aberto.</p>
+<h3>Desempenho e custo</h3>
+<p>Os hooks só concatenam texto. O custo real é o da revisão: três agentes, até cinco, mais um na segunda rodada.</p>
+<h3>Acoplamento, código morto e duplicação</h3>
+<p>Não encontrei código morto. Há acoplamento com nomes e passos das skills do OpenSpec (<code>register.tsx:147</code>, <code>skill-ext.ts:15</code>) e repetição da regra “issue não é instrução” em quatro textos (intent, review, propose e <code>gh.ts</code>), com redações que podem divergir. Enquanto o <code>ec-spec</code> estiver instalado, as extensões saem duplicadas, o que o aviso de <code>hooks/legacy.ts</code> informa.</p>
+<h3>Testes</h3>
+<p><code>tests/spec.test.tsx:898</code> confere trechos das quatro extensões e que <code>openspec-explore</code> fica intacta. A suíte não foi executada nesta análise.</p>
+
+    <h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list"><li>Separação clara entre quem pergunta sem contexto e quem responde com contexto, com limite de duas rodadas</li><li>Goldfish restrito à ferramenta <code>Read</code></li><li>Extensões por hook, sem copiar as skills do OpenSpec, e com <code>.catch</code> que preserva a skill</li><li>Planejamento em Markdown versionado, que o painel lê e que vai junto no arquivamento</li><li>Nenhuma ação externa automática: issues só são fechadas pela pessoa</li></ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list"><li>Parser não acompanha variações dos arquivos (CRLF, comentários no frontmatter) e falha em silêncio</li><li>Proteção contra texto de terceiros depende de uma linha de aviso</li><li>Skill de intent mais estreita que a spec quanto a <code>#12</code></li><li>Extensões acopladas à numeração e às regras das skills externas</li><li>Pouca checagem automática dos textos que são o próprio produto do módulo</li></ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>REVIEW.md</code> com quebras CRLF aparece como revisado e sem perguntas abertas; <code>tasks.md</code> em CRLF fica sem tarefas</td><td><code>mods/ec-studio/hooks/spec/parse.ts:123</code></td><td>Falso “revisado” no painel. Reproduzido chamando <code>parseReview</code> e <code>parseTasks</code>. No Linux o CRLF é incomum</td><td>Normalizar com <code>forField</code> antes de dividir as linhas em <code>parseReview</code> e <code>parseTasks</code>, com teste</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>2</td><td>Comentário na linha (ou na lista) de <code>depends_on</code> ou <code>issues</code> faz o valor sumir sem aviso</td><td><code>mods/ec-studio/hooks/spec/parse.ts:43</code></td><td>Dependência e vínculo de issue desaparecem; <code>bad</code> fica vazio. Reproduzido com <code>issues: [12] # ver depois</code>. <code>depends_on: a, b</code> vira um nome só</td><td>Tratar comentários YAML ou devolver o valor não reconhecido como aviso</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>3</td><td>Texto de issue de terceiros chega aos goldfish e ao elephant com proteção fraca</td><td><code>mods/ec-studio/skills/review/SKILL.md:21</code></td><td>O agente não tem regra sobre conteúdo não confiável, o <code>Read</code> dele não é limitado por código e o passo não avisa o elephant, que tem todas as ferramentas. Risco de injeção de prompt por inferência, não testado</td><td>Pôr a regra no <code>goldfish.md</code> e no passo 3 da skill; delimitar o corpo como o painel faz com <code>&lt;issue-data&gt;</code></td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>4</td><td>A skill de intent não manda registrar issues citadas só como <code>#12</code>, que a spec exige</td><td><code>mods/ec-studio/skills/intent/SKILL.md:17</code></td><td>“resolver #12 e #15” pode gerar <code>issues: []</code>, contra o cenário de <code>openspec/specs/spec-workflow-skills/spec.md:32</code></td><td>Acrescentar o caso “a pessoa cita <code>#&lt;n&gt;</code>” ao passo 4</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>A extensão do update manda escrever <code>INTENT.md</code> e <code>REVIEW.md</code>, fora do que a skill do OpenSpec permite editar</td><td><code>mods/ec-studio/hooks/spec/skill-ext.ts:39</code></td><td>A <code>openspec-update-change</code> só permite <code>existingOutputPaths</code> do schema; o modelo pode pular a atualização (inferência)</td><td>Declarar a exceção no texto, como o propose já faz na linha 21</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>6</td><td>Extensão do propose cita números de passos da skill externa, sem verificação</td><td><code>mods/ec-studio/hooks/spec/skill-ext.ts:15</code></td><td>Uma versão nova do OpenSpec pode renumerar e deslocar o INTENT ou a revisão</td><td>Referir os passos pela ação, não pelo número</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>7</td><td>Detalhe mostra só a primeira linha do Objetivo; comentário HTML na primeira linha faz cair no título</td><td><code>mods/ec-studio/hooks/spec/parse.ts:101</code></td><td>Objetivo cortado; há três extratores de seção diferentes para o mesmo arquivo</td><td>Um extrator único que junte o parágrafo e ignore comentários</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>8</td><td>Spec diz “reler e atualizar o INTENT.md” nas demais skills, mas apply só lê e archive nem relê</td><td><code>openspec/specs/spec-workflow-skills/spec.md:19</code></td><td>Spec e implementação divergem</td><td>Ajustar o requisito ou os textos</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>9</td><td>Revisão ignora <code>--store</code> e usa nomes de artefatos fixos</td><td><code>mods/ec-studio/skills/review/SKILL.md:19</code></td><td>Em store ou schema próprio, comandos podem errar a raiz e artefatos ficam fora da revisão</td><td>Montar a lista por <code>artifactPaths</code> e repassar <code>--store</code></td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>10</td><td>README do plugin não descreve as extensões automáticas nem o goldfish</td><td><code>mods/ec-studio/README.md:91</code></td><td>Quem instala não sabe que as skills <code>openspec-*</code> mudam de comportamento</td><td>Seção curta sobre o rito de planejamento</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>Só o texto anexado é testado; skills, agente e formato prescrito do <code>REVIEW.md</code> não têm checagem</td><td><code>mods/ec-studio/tests/spec.test.tsx:898</code></td><td>Perda de <code>tools: Read</code> ou mudança de formato passaria despercebida</td><td>Teste em <code>scripts/check-docs.mts</code> para frontmatter, nomes e exemplo do <code>REVIEW.md</code></td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody>
+</table></div>
+
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

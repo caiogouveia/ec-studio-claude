@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03 · Git: status, commit e sincronização — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 03</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+<h1>Git: status, commit e sincronização</h1>
+<p class="lead">A aba Git do painel: ver o que mudou, preparar e gravar commits (com mensagem gerada por IA) e sincronizar com o remoto sem sair do Claude Code.</p>
+<p class="meta">Escopo: <code>mods/ec-studio/hooks/{git,repo,agent}.ts</code> e <code>pane/{git,history,stash,tags}.tsx</code></p>
+<h2 id="visao-geral">1. Visão geral</h2>
+<p>Quem usa é a pessoa que desenvolve numa sessão do Claude Code. O módulo evita trocar de terminal para versionar e liga o commit à change do OpenSpec em curso. O agente entra como apoio: recebe no prompt pedidos de revisão ou de resolução de conflito, que só a pessoa envia.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>Arquivo</th><th>Faz</th></tr></thead>
+<tbody>
+<tr><td>Leitura do repositório</td><td><code>repo.ts</code></td><td>Lê git e disco, grava os átomos <code>repo</code> e <code>view</code>, roda ações com linha de ocupado.</td></tr>
+<tr><td>Operações de git</td><td><code>git.ts</code></td><td>Parsers, comandos, mensagem de commit, clone, previsão de merge, histórico.</td></tr>
+<tr><td>Aba Git</td><td><code>pane/git.tsx</code></td><td>Stage, mensagem, commit, push, fetch, pull, descarte.</td></tr>
+<tr><td>Stash e commits</td><td><code>pane/stash.tsx</code></td><td>Guardar e recuperar; reverter e emendar.</td></tr>
+<tr><td>Tags</td><td><code>pane/tags.tsx</code></td><td>Listar, criar e enviar.</td></tr>
+<tr><td>Histórico e blame</td><td><code>pane/history.tsx</code></td><td>Menu do arquivo, aberto no Helix.</td></tr>
+<tr><td>Ponte com o agente</td><td><code>agent.ts</code></td><td>Textos dos pedidos e preenchimento do prompt.</td></tr>
+</tbody></table></div>
+<div class="callout warn"><strong>Fronteiras</strong>Branches, merge, rebase, conflitos, limpeza e worktrees são do módulo 04 (<code>pane/branches.tsx</code>, <code>conflicts.tsx</code>, <code>cleanup.tsx</code>, <code>trees.tsx</code>), embora as funções de git deles morem em <code>git.ts</code>. Abrir no Helix e a aba Diffs são do módulo 02; teclado, cursor e confirmação, do 01; <code>spec/context.ts</code>, do 05.</div>
+<h2 id="componentes">2. Componentes</h2>
+<p>Não há endpoints HTTP, controllers, permissões, banco de dados nem tabelas: o mod roda dentro do Claude Code e fala com o <code>git</code> (e com o <code>gh</code> no clone) por <code>$.process.run</code>. As equivalências estão abaixo.</p>
+<h3 id="acoes">Ações da aba (o que seriam as rotas)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Tecla ou botão</th><th>Ação</th><th>Comando</th><th>Toques</th></tr></thead>
+<tbody>
+<tr><td><code>l</code> numa linha de arquivo</td><td>stage ou unstage</td><td><code>git add -- &lt;p&gt;</code> / <code>git restore --staged -- &lt;p&gt;</code></td><td>1</td></tr>
+<tr><td><code>a</code> / <code>u</code></td><td>stage ou unstage de tudo</td><td><code>git add -A</code> / <code>git restore --staged -- .</code></td><td>1</td></tr>
+<tr><td><code>x</code> fora do stage</td><td>descartar</td><td><code>git restore --worktree -- &lt;p&gt;</code> ou <code>git clean -f -- &lt;p&gt;</code></td><td>2</td></tr>
+<tr><td><code>m</code></td><td>gerar mensagem</td><td><code>git diff --cached</code> e modelo <code>haiku</code></td><td>1</td></tr>
+<tr><td><code>c</code> ou Enter no campo</td><td>commit</td><td><code>git commit -m &lt;msg&gt;</code></td><td>1</td></tr>
+<tr><td><code>s</code></td><td>push</td><td><code>git push</code> ou <code>git push -u origin &lt;branch&gt;</code></td><td>1</td></tr>
+<tr><td><code>t</code></td><td>fetch</td><td><code>git fetch --all --prune</code></td><td>1</td></tr>
+<tr><td><code>p</code></td><td>pull</td><td><code>git pull --no-rebase --no-edit</code></td><td>1</td></tr>
+<tr><td><code>w</code></td><td>stash ou pop</td><td><code>git stash push -u</code> / <code>git stash pop</code></td><td>1</td></tr>
+<tr><td><code>aplicar</code>, <code>pop</code>, <code>descartar</code></td><td>entrada do stash</td><td><code>git stash apply/pop/drop stash@{n}</code></td><td>1, 1, 2</td></tr>
+<tr><td><code>reverter</code></td><td>desfazer commit</td><td><code>git revert --no-edit &lt;h&gt;</code></td><td>2</td></tr>
+<tr><td><code>emendar</code></td><td>juntar ao último</td><td><code>git commit --amend [--no-edit ou -m]</code></td><td>2</td></tr>
+<tr><td><code>nova tag</code>, <code>enviar</code></td><td>tags</td><td><code>git tag &lt;n&gt;</code> / <code>git push &lt;remoto&gt; refs/tags/&lt;n&gt;</code></td><td>1</td></tr>
+<tr><td><code>v</code> num arquivo</td><td>histórico e blame</td><td><code>git log --follow -p</code> / <code>git blame</code></td><td>1</td></tr>
+<tr><td><code>e</code>, <code>y</code>, <code>@</code></td><td>Helix ou agente</td><td>sem git; <code>$.prompt.fill</code></td><td>1</td></tr>
+</tbody></table></div>
+<h3>Serviços</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Função</th><th>Onde</th><th>Papel</th></tr></thead>
+<tbody>
+<tr><td><code>run</code>, <code>git</code>, <code>gitIn</code></td><td><code>git.ts:24-44</code></td><td>Executor; exceção vira <code>exitCode -1</code>; tempo padrão de 20 s.</td></tr>
+<tr><td><code>parseStatus</code></td><td><code>git.ts:54</code></td><td>Lê <code>status --porcelain=v1 -b -z</code>.</td></tr>
+<tr><td><code>readDiff</code></td><td><code>git.ts:135</code></td><td>Diff de um arquivo, até 400 linhas.</td></tr>
+<tr><td><code>generateMessage</code>, <code>generateMergeMessage</code></td><td><code>git.ts:190</code>, <code>git.ts:848</code></td><td>Mensagem em Conventional Commits, diff cortado em 14 000 caracteres.</td></tr>
+<tr><td><code>defaultRemote</code>, <code>splitRemoteRef</code>, <code>setUpstream</code></td><td><code>git.ts</code></td><td>Escolha do remoto e upstream.</td></tr>
+<tr><td><code>cloneTarget</code></td><td><code>git.ts:698</code></td><td>Valida o alvo e monta o comando de clone (tela em <code>pane/clone.tsx</code>).</td></tr>
+<tr><td><code>createTag</code>, <code>fileHistory</code>, <code>fileBlame</code></td><td><code>git.ts</code></td><td>Tags, histórico (50 commits, 5000 linhas) e blame.</td></tr>
+<tr><td><code>refresh</code>, <code>busy</code>, <code>fail</code>, <code>patch</code></td><td><code>repo.ts</code></td><td>Releitura, linha de ocupado, aviso de falha, estado da visão.</td></tr>
+<tr><td><code>specContextOf</code></td><td><code>spec/context.ts</code></td><td>Nome e objetivo da change para a mensagem.</td></tr>
+<tr><td><code>toPrompt</code>, <code>conflictAsk</code>, <code>resolveAllAsk</code>, <code>mergeReviewAsk</code></td><td><code>agent.ts</code></td><td>Pedidos ao agente.</td></tr>
+</tbody></table></div>
+<h3>Modelos de estado</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Átomo</th><th>Campos principais</th><th>Onde</th></tr></thead>
+<tbody>
+<tr><td><code>repo</code> (shape <code>repo-7</code>)</td><td>root, branch, ahead, behind, changes, stashes, commits, tags, remoteNames, operation, gitError</td><td><code>repo.ts:62-95</code></td></tr>
+<tr><td><code>view</code> (shape <code>view-11</code>)</td><td>message, messageOp, busy, armed, cursor, rowMenu, naming, diffPath</td><td><code>repo.ts:23-92</code></td></tr>
+<tr><td>variável <code>draft</code></td><td>texto digitado no campo, fora de <code>$.state</code></td><td><code>pane/git.tsx:32</code></td></tr>
+</tbody></table></div>
+<h3>Jobs, agendamentos, comandos e páginas</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Detalhe</th></tr></thead>
+<tbody>
+<tr><td>Releitura periódica</td><td>a cada 6 s (<code>REFRESH_MS</code>, <code>register.tsx:133</code>) e depois de cada ação (<code>busy</code>).</td></tr>
+<tr><td>Expiração da confirmação</td><td>5 s (<code>confirm.ts</code>).</td></tr>
+<tr><td>Vigia do pane do Helix</td><td>a cada 1,5 s com <code>herdr</code> (<code>helix.ts</code>, módulo 02).</td></tr>
+<tr><td>Comandos de barra</td><td>nenhum próprio deste módulo; o painel abre por <code>/ec-studio</code>.</td></tr>
+<tr><td>Telas</td><td><code>gitTab</code> compõe: operação e conflitos, Em stage, Alterações, mensagem, Sincronizar, branches, Stash, Últimos commits, Tags, worktrees.</td></tr>
+</tbody></table></div>
+<h2 id="fluxos">3. Fluxos</h2>
+<h3>Releitura do repositório</h3>
+<pre class="mermaid">
+flowchart TD
+  T[Relogio ou fim de acao] --&gt; R{Ja ha releitura}
+  R -- sim --&gt; M[Pede mais uma volta]
+  R -- nao --&gt; P[rev-parse da raiz]
+  P --&gt; G{E repositorio}
+  G -- nao --&gt; E[Marca git ausente ou sem repo]
+  G -- sim --&gt; L[Leituras git em paralelo]
+  L --&gt; N[Contagem e estado das worktrees]
+  E --&gt; D{Mudou algo}
+  N --&gt; D
+  D -- sim --&gt; A[Grava atomo repo]
+  D -- nao --&gt; F[Nada]
+</pre>
+<p><code>refresh</code> junta chamadas concorrentes: quem pede durante uma leitura marca mais uma volta e espera por ela (<code>repo.ts:123-139</code>). O estado só é gravado quando o JSON muda, o que evita redesenhar à toa.</p>
+<h3>Do stage ao commit</h3>
+<pre class="mermaid">
+flowchart TD
+  C[Tecla c ou Enter] --&gt; M{Merge em espera}
+  M -- com conflitos --&gt; X[Avisa e para]
+  M -- sem conflitos e com mensagem --&gt; K[git commit com a mensagem]
+  M -- nao --&gt; S{Ha stage}
+  S -- nao --&gt; Y[Avisa nada em stage]
+  S -- sim --&gt; V{Campo vazio}
+  V -- sim --&gt; G[Gera mensagem e espera revisao]
+  V -- nao --&gt; K
+  K --&gt; F{Saiu com zero}
+  F -- sim --&gt; L[Limpa campo e avisa]
+  F -- nao --&gt; Z[Mostra a falha]
+</pre>
+<h3>Geração da mensagem</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant U as Pessoa
+  participant A as Aba Git
+  participant G as git
+  participant O as OpenSpec
+  participant H as Modelo haiku
+  U-&gt;&gt;A: tecla m
+  A-&gt;&gt;G: diff em stage e resumo
+  A-&gt;&gt;O: change do branch ou em curso
+  A-&gt;&gt;H: prompt com diff e objetivo
+  H--&gt;&gt;A: texto
+  A-&gt;&gt;A: remove cercas e coautoria
+  A--&gt;&gt;U: mensagem no campo para revisar
+</pre>
+<h3>Sincronização</h3>
+<pre class="mermaid">
+flowchart LR
+  S[s] --&gt; U{Tem upstream}
+  U -- sim --&gt; P1[git push]
+  U -- nao --&gt; P2[git push -u origin branch]
+  T[t] --&gt; F[fetch all com prune]
+  P[p] --&gt; H{Tem upstream}
+  H -- nao --&gt; W[Pede push antes]
+  H -- sim --&gt; Q[pull com merge]
+  Q --&gt; C{Parou em conflito}
+  C -- sim --&gt; B[Faixa de conflitos]
+  C -- nao --&gt; D[Aviso de resultado]
+</pre>
+<h3>Pedido ao agente</h3>
+<pre class="mermaid">
+flowchart TD
+  Y[y ou arroba no arquivo] --&gt; Q{Arquivo em conflito}
+  Q -- sim --&gt; C[Pedido de resolver conflito]
+  Q -- nao --&gt; R[Pedido de revisar o diff]
+  C --&gt; F[Preenche o prompt sem enviar]
+  R --&gt; F
+  F --&gt; K[Fecha ou reabre o painel para devolver as teclas]
+</pre>
+<h2 id="regras">4. Regras de negócio</h2>
+<ul>
+<li>Arquivo em conflito (pares <code>DD AU UD UA DU AA UU</code>) não conta como em stage nem como pendente (<code>git.ts:46-51</code>).</li>
+<li><code>m</code> e <code>c</code> exigem algo em stage. <code>c</code> com campo vazio só gera a mensagem; o commit pede um segundo acionamento.</li>
+<li>Com merge em espera, <code>c</code> ou Enter com mensagem cria o commit de merge; com conflitos, recusa.</li>
+<li>A mensagem do modelo nunca deve citar Claude, IA ou coautoria; cercas de código e linhas <code>Co-Authored-By</code> são removidas.</li>
+<li>Na change, vale o branch <code>feat/&lt;change&gt;</code>; senão, a change em execução; o objetivo vem do <code>INTENT.md</code> ou do <code>Por quê</code> da proposta.</li>
+<li>O descarte não toca no índice; em arquivo não rastreado, apaga.</li>
+<li>Pull é sempre com merge; sem upstream, pede push antes.</li>
+<li>Os commits mais novos que o upstream (<code>ahead</code>) aparecem com <code>↑</code>; sem upstream, nenhum é marcado.</li>
+<li>Emendar recusa: operação em andamento, HEAD solto, nada a emendar ou commit já em branch remoto.</li>
+<li>Reverter recusa commit de merge e operação em andamento.</li>
+<li>Tag é leve e no HEAD; nome inválido ou repetido é recusado e o campo guarda o texto. Enviar usa o remoto do upstream, senão <code>origin</code>, senão o único.</li>
+<li>Arquivo sem commit não tem histórico nem blame.</li>
+<li>Destrutivas pedem a mesma tecla duas vezes em até 5 s; outra tecla desarma.</li>
+</ul>
+<h2 id="exemplos">5. Exemplos práticos</h2>
+<h3>Commit de uma correção no branch de uma change</h3>
+<pre><code># na aba Git, branch feat/add-export
+l        # src/export.ts vai para o stage
+m        # git diff --cached + objetivo da change -&gt; mensagem no campo
+i        # vai ao campo, ajusta, Enter commita
+s        # git push -u origin feat/add-export   (branch sem upstream)</code></pre>
+<h3>O que o painel roda na leitura</h3>
+<pre><code>git status --porcelain=v1 -b -z -uall --ignored=matching
+git diff --numstat HEAD
+git stash list --format=%gd%x09%gs
+git log -n 10 --format=%h%x09%ar%x09%s</code></pre>
+<h3>Pedido que chega ao prompt (conflito em rebase)</h3>
+<pre><code>Resolva o conflito de @src/a.ts deixado pelo rebase. Os dois lados estão entre &lt;&lt;&lt;&lt;&lt;&lt;&lt; e &gt;&gt;&gt;&gt;&gt;&gt;&gt;: ... Junte o que cada lado tem de certo, tire os marcadores e não faça commit nem continue o rebase.</code></pre>
+<h3>Reproduzir o problema 1 num diretório descartável</h3>
+<pre><code>cd "$(mktemp -d)" &amp;&amp; git init -q . &amp;&amp; git commit -q --allow-empty -m i
+echo x &gt; 'n[1].txt'; echo y &gt; n1.txt
+git clean -f -- 'n[1].txt'      # remove n1.txt e n[1].txt</code></pre>
+<h3>Cenários do dia a dia</h3>
+<ul>
+<li>Trocar de tarefa: <code>w</code> guarda tudo, inclusive não rastreados; com a árvore limpa, <code>w</code> devolve.</li>
+<li>Esqueceu um arquivo no commit ainda não enviado: stage, depois <code>emendar</code> duas vezes.</li>
+<li>Entender uma linha: <code>v</code> no arquivo, <code>blame</code>, que abre no Helix.</li>
+</ul>
+<h2 id="decisoes">6. Por que está implementado assim</h2>
+<p>Fontes: design das changes <code>port-ec-studio-claude-code</code> e <code>git-tab-more-features</code>, <code>openspec/specs/git-workflow/spec.md</code>, comentários do código e git log (<code>c60f3ba</code>, issue #1).</p>
+<div class="callout why"><strong>Executor injetável</strong><code>git.ts</code> recebe um <code>Git</code> para testar parsers e comandos sem processo. O runner de testes do plugin não deixa abrir processos (desvio registrado no design). O custo é não testar o efeito real no git.</div>
+<div class="callout why"><strong>Nada de git no desenho</strong>A tela só lê o estado; <code>repo.ts</code> e as ações leem o git. Evita processo a cada redesenho, ao preço de um estado com até 6 s de atraso.</div>
+<div class="callout why"><strong>Sem editor</strong><code>commit -m</code>, <code>--no-edit</code> e <code>core.editor=true</code>: um editor travaria o painel.</div>
+<div class="callout why"><strong>Rascunho fora do estado</strong><code>draft</code> evita redesenhar o campo a cada tecla; uma recarga volta à última mensagem guardada.</div>
+<div class="callout why"><strong>Teclas por contexto</strong>Só a letra <code>f</code> estava livre, então <code>v</code>, <code>d</code>, <code>y</code> e <code>l</code> mudam de sentido conforme a linha (D1).</div>
+<div class="callout why"><strong>Devolver as teclas ao prompt</strong>O motor não tem chamada para isso, então <code>toPrompt</code> fecha e reabre o painel (<code>agent.ts:58-83</code>).</div>
+<div class="callout why"><strong>O prompt nunca é enviado</strong>A pessoa completa e decide; o agente é instruído a não commitar.</div>
+<div class="callout why"><strong>Emendar conservador</strong>Recusa se o commit está em qualquer branch remoto, não só no upstream; a informação é a do último fetch.</div>
+<h2 id="analise">7. Análise crítica</h2>
+<p>Método: leitura do código e, para o comportamento do git, comandos em repositórios temporários com git 2.56.1. A suíte de testes e o painel não foram executados. O que depende de inferência está dito como tal; detalhes e linhas estão na tabela da seção 8.</p>
+<h3>Segurança e integridade</h3>
+<p>Não há shell entre o painel e o git, e o alvo do clone é validado (<code>git.ts:688-724</code>). O risco está no próprio git: <code>--</code> separa opções de caminhos, mas não desliga o glob. Somado ao <code>add -N</code> e ao stage em massa durante conflitos, são os caminhos de perda ou corrupção de dados (<code>git.ts:216-219</code>, <code>git.ts:408</code>). O diff em stage, inclusive um segredo que esteja nele, vai ao modelo ao gerar a mensagem (<code>git.ts:190-200</code>); é o mesmo provedor da sessão, mas convém saber. Assuntos de commits de outros branches entram no pedido ao agente (<code>agent.ts:41-52</code>); como nada é enviado sozinho, o risco de injeção é baixo (inferência).</p>
+<h3>Desempenho e consistência</h3>
+<p>A releitura é o ponto pesado (<code>repo.ts:141-215</code>). Na consistência, <code>push</code> não usa o <code>defaultRemote</code> que tags e upstream usam, <code>status</code> usa <code>-z</code> e <code>numstat</code> não, e falhas de várias leituras viram listas vazias sem aviso.</p>
+<h3>Testes, acoplamento e duplicação</h3>
+<p><code>tests/git.test.ts</code> e <code>tests/git-more.test.tsx</code> cobrem bastante os fluxos e cenários da spec, com git simulado. <code>git.ts</code> importa <code>spec/context.js</code> e chama o modelo, misturando infraestrutura e produto. Há chamada ao modelo repetida (<code>git.ts:190-212</code> e <code>git.ts:848-869</code>) e comentário duplicado (<code>git.ts:308-309</code>). Não encontrei código morto relevante no escopo; a busca não foi exaustiva.</p>
+<h3>Sugestão de ordem</h3>
+<p>Primeiro os itens 1 a 4 (perda ou erro sobre o alvo), depois as mensagens de falha (5 e 6) e um teste com git real, que protege as correções.</p>
+<h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list">
+<li>Operações de git isoladas como funções sobre um executor <code>Git</code> injetável, testáveis sem interface.</li>
+<li>Argumentos passados em lista, sem shell; caminhos depois de <code>--</code> e nomes de branch e tag validados com <code>check-ref-format</code>.</li>
+<li>Ações destrutivas (descartar, apagar stash, emendar, reverter, abortar) pedem dois toques, com expiração de 5 s.</li>
+<li>Emendar recusa commit já presente em branch remoto, operação em andamento e HEAD solto antes de armar.</li>
+<li>Pedidos ao agente só preenchem o prompt, sem enviar, e mandam não commitar.</li>
+</ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list">
+<li>Caminhos tratados como padrões glob, com risco de perder arquivos.</li>
+<li>Descarte de arquivo <code>add -N</code> zera o conteúdo.</li>
+<li>Stage e unstage em massa não respeitam conflitos abertos.</li>
+<li>Stash endereçado por posição lida antes.</li>
+<li>Mensagens de falha podem esconder o motivo.</li>
+</ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Caminhos de arquivo vão ao git como pathspec com glob: descartar <code>n[1].txt</code> apaga também <code>n1.txt</code></td><td><code>mods/ec-studio/hooks/git.ts:408 (também :216, :217)</code></td><td>Perda de trabalho em arquivo que a pessoa não escolheu; stage, unstage e restore atingem vizinhos. Reproduzido com git 2.56.1 para <code>clean</code>, <code>restore</code> e <code>add</code>. Vale para nomes com <code>[ ]</code>, <code>*</code> ou <code>?</code> (rotas como <code>app/[id]/page.tsx</code> casam com <code>app/i/page.tsx</code>).</td><td>Rodar com <code>git --literal-pathspecs</code> em <code>gitIn</code>, ou prefixar cada caminho com <code>:(literal)</code>.</td><td><span class="sev sev-critica">Crítica</span></td></tr>
+<tr><td>2</td><td>Descartar um arquivo marcado com <code>git add -N</code> (status <code> A</code>) o deixa com 0 byte</td><td><code>mods/ec-studio/hooks/git.ts:408</code></td><td>Conteúdo que nunca foi gravado no git se perde, e o toast diz que o arquivo voltou ao índice. Reproduzido com git 2.56.1.</td><td>Recusar o descarte quando <code>x</code> é espaço e <code>y</code> é <code>A</code>, ou tratar como arquivo novo, com rótulo que diga que será apagado.</td><td><span class="sev sev-critica">Crítica</span></td></tr>
+<tr><td>3</td><td><code>a</code> (stage tudo) durante conflitos marca tudo como resolvido, com os marcadores; <code>u</code> desfaz o estado de conflito</td><td><code>mods/ec-studio/hooks/git.ts:218; mods/ec-studio/hooks/pane/git.tsx:64-71</code></td><td>Com um toque só, <code>continuar</code> passa a poder commitar <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> (reproduzido no git). Contorna a recusa do botão <code>resolvido</code>. Depois de <code>u</code>, as linhas de conflito somem e o merge segue pendente.</td><td>Recusar <code>a</code> e <code>u</code> enquanto houver conflitos, ou restringir o <code>add</code> aos caminhos sem conflito.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>4</td><td>Stash é endereçado pela posição (<code>stash@{n}</code>) lida até 6 s antes</td><td><code>mods/ec-studio/hooks/pane/stash.tsx:45-53; mods/ec-studio/hooks/git.ts:403-405</code></td><td>Se outro stash entrar nesse meio tempo (o agente ou outro terminal), <code>aplicar</code>, <code>pop</code> e <code>descartar</code> agem na entrada errada. Inferência pelo código; não reproduzido no painel.</td><td>Guardar o hash do stash (<code>%H</code>) e conferi-lo com <code>rev-parse stash@{n}</code> antes de agir.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>5</td><td>Falha de push ou pull mostra só a primeira linha do stderr, que é <code>To &lt;url&gt;</code> ou <code>From &lt;url&gt;</code></td><td><code>mods/ec-studio/hooks/repo.ts:303-310; mods/ec-studio/hooks/paths.ts:6</code></td><td>A pessoa não vê o motivo (rejeitado, mudanças locais). Saídas conferidas no git 2.56.1.</td><td>Preferir a primeira linha que comece com <code>error:</code>, <code>fatal:</code> ou <code>!</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>Conflito em <code>stash pop</code> ou <code>apply</code> vira um toast <code>Auto-merging …</code></td><td><code>mods/ec-studio/hooks/pane/conflicts.tsx:27-38; mods/ec-studio/hooks/pane/stash.tsx:29-44</code></td><td>O aviso não fala em conflito nem que a entrada continua no stash. O conflito não deixa marca de operação e o stderr vem vazio.</td><td>Depois da falha, ler o status; havendo conflito, avisar como nas operações e dizer que o stash foi mantido.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>Unstage de um arquivo renomeado tira só o nome novo</td><td><code>mods/ec-studio/hooks/git.ts:217; mods/ec-studio/hooks/git.ts:78-81</code></td><td>Fica a remoção do nome antigo em stage e o novo como não rastreado; um commit em seguida apaga o arquivo do histórico atual. Reproduzido no git.</td><td>Guardar o caminho de origem em <code>Change</code> e passar os dois ao <code>restore --staged</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Unstage falha em repositório sem nenhum commit</td><td><code>mods/ec-studio/hooks/git.ts:217-219</code></td><td><code>could not resolve HEAD</code>: não há como tirar do stage antes do primeiro commit. Reproduzido no git.</td><td>Sem HEAD, usar <code>git rm --cached -r -q</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>Branch sem upstream é sempre publicada em <code>origin</code>, até com HEAD solto</td><td><code>mods/ec-studio/hooks/git.ts:223-224</code></td><td>Repositório cujo único remoto tem outro nome não publica pelo <code>s</code>, embora exista <code>defaultRemote</code>. Com HEAD solto, roda <code>push -u origin "HEAD solto"</code>.</td><td>Usar <code>defaultRemote(state)</code> e recusar HEAD solto com aviso.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>10</td><td>A linha de ocupado não é uma trava: ações podem rodar em paralelo</td><td><code>mods/ec-studio/hooks/repo.ts:291-301</code></td><td>Duas teclas seguidas disputam o <code>index.lock</code>; dois <code>w</code> com a árvore limpa podem fazer dois pops (inferência). A primeira ação que termina apaga a linha da outra.</td><td>Enfileirar ou recusar ações enquanto houver uma em curso.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>11</td><td>Releitura a cada 6 s roda mais de dez processos git, mais até 50 não rastreados e 10 worktrees</td><td><code>mods/ec-studio/hooks/register.tsx:133; mods/ec-studio/hooks/repo.ts:141-215</code></td><td>Custo alto em repositório grande, mesmo sem a aba Git à vista. <code>status</code> sem <code>--no-optional-locks</code> pode disputar o <code>index.lock</code> com o agente (inferência).</td><td>Usar <code>--no-optional-locks</code> nas leituras e reduzir o que se lê quando o painel está fechado ou noutra aba.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>12</td><td>Falha do <code>git status</code> na releitura é lida como árvore limpa</td><td><code>mods/ec-studio/hooks/repo.ts:154-166</code></td><td>Com timeout ou erro, a aba mostra <code>Nada pendente</code> e branch vazio, e <code>w</code> passa a significar <code>stash pop</code>.</td><td>Conferir <code>status.exitCode</code>; em falha, manter o estado anterior e mostrar o erro.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>13</td><td>Manter <code>nosso</code> ou <code>deles</code> falha em conflitos <code>AU</code> e <code>UA</code> (renomeado dos dois lados)</td><td><code>mods/ec-studio/hooks/git.ts:267-286</code></td><td>O <code>checkout</code> responde que o caminho não tem aquela versão; só resta resolver à mão. Reproduzido no git.</td><td>Tratar <code>AU</code> e <code>UA</code>: o lado que não tem o caminho vira <code>git rm</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>14</td><td>As operações de git só são testadas com executor falso</td><td><code>mods/ec-studio/tests/git.test.ts:39; mods/ec-studio/tests/git.test.ts:194</code></td><td>Os testes conferem os argumentos, não o efeito no repositório: os problemas de pathspec, renome e HEAD ausente passam.</td><td>Criar um script de conferência com repositório temporário, como o <code>scripts/check-merge-preview.mts</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>15</td><td>Contagem de linhas some em arquivo com acento no nome</td><td><code>mods/ec-studio/hooks/repo.ts:155; mods/ec-studio/hooks/repo.ts:179-185</code></td><td><code>diff --numstat</code> sem <code>-z</code> devolve o caminho escapado, que não casa com o do status; a aba Diffs mostra <code>+0</code>. Reproduzido no git.</td><td>Usar <code>--numstat -z</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>16</td><td>Renomeação só na árvore (<code> R</code>) gera uma entrada fantasma</td><td><code>mods/ec-studio/hooks/git.ts:78-81</code></td><td>O caminho de origem só é pulado quando <code>x</code> é <code>R</code> ou <code>C</code>; com <code>y</code> igual a <code>R</code>, ele vira outra linha com nome cortado.</td><td>Testar também <code>y</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>17</td><td>Descartar um repositório aninhado diz <code>apagado</code> sem apagar</td><td><code>mods/ec-studio/hooks/git.ts:408; mods/ec-studio/hooks/pane/git.tsx:186-195</code></td><td><code>clean -f</code> ignora a pasta e sai com 0. Reproduzido no git.</td><td>Conferir se o caminho ainda existe, ou recusar entradas terminadas em <code>/</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>18</td><td>Histórico e blame recusam arquivo renomeado em stage como se não tivesse commits</td><td><code>mods/ec-studio/hooks/git.ts:902-906</code></td><td><code>log -1 -- &lt;nome novo&gt;</code> vem vazio antes do commit.</td><td>Consultar pelo caminho de origem quando <code>x</code> é <code>R</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>19</td><td>O rascunho da mensagem é uma variável do módulo, que não se limpa ao trocar de repositório; <code>c</code> num merge sem mensagem gera a de um commit comum</td><td><code>mods/ec-studio/hooks/pane/git.tsx:32; mods/ec-studio/hooks/pane/git.tsx:104-153</code></td><td>Mensagem de um projeto pode aparecer noutro (inferência). A gerada por <code>c</code> não marca <code>messageOp</code>, e <code>continuar</code> a ignora.</td><td>Associar o rascunho à raiz do repositório e usar <code>generateMergeMessage</code> quando há merge.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>20</td><td>O filtro da mensagem gerada só remove <code>Co-Authored-By</code></td><td><code>mods/ec-studio/hooks/git.ts:181-188</code></td><td>Outras citações a IA dependem só do texto do system prompt, embora a spec diga MUST NOT.</td><td>Filtrar também linhas <code>Generated with</code> e trailers semelhantes.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>21</td><td>Clone aceita <code>http://</code>, sem criptografia</td><td><code>mods/ec-studio/hooks/git.ts:690</code></td><td>A spec lista só <code>https://</code>, <code>ssh://</code> e <code>git@host:caminho</code>; o design D5 inclui <code>http://</code>.</td><td>Recusar <code>http://</code> ou registrar a exceção na spec.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>22</td><td>Sem <code>XDG_RUNTIME_DIR</code>, histórico e blame vão para <code>/tmp/claude-mods</code></td><td><code>mods/ec-studio/hooks/ui-kit.ts:118-119; mods/ec-studio/hooks/pane/history.tsx:46-49</code></td><td>Conteúdo do repositório pode ficar legível a outros usuários da máquina, conforme a umask (inferência).</td><td>Usar pasta privada do usuário com modo 0700.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>23</td><td>Comandos de rede e commit têm tempo fixo e não desativam o pedido de senha</td><td><code>mods/ec-studio/hooks/git.ts:220; mods/ec-studio/hooks/git.ts:223-228</code></td><td>Um hook lento pode ser interrompido no meio; um pedido de credencial fica esperando até o tempo acabar (inferência).</td><td>Definir <code>GIT_TERMINAL_PROMPT=0</code> e dizer no aviso quando foi timeout.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>24</td><td><code>git.ts</code> reúne git, chamadas ao modelo, clone e parsers em 932 linhas; comentário duplicado e chamada ao modelo repetida</td><td><code>mods/ec-studio/hooks/git.ts:308-309; mods/ec-studio/hooks/git.ts:190-212; mods/ec-studio/hooks/git.ts:848-869</code></td><td>Manutenção mais difícil e acoplamento com a aba Specs.</td><td>Separar mensagem, clone e tags em arquivos próprios e unificar a chamada ao modelo.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody></table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

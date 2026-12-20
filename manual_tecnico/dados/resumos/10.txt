@@ -1,0 +1,29 @@
+MODULO: 10 · Distribuição, release e scripts
+ARQUIVO: 10-distribuicao.html
+DESCRICAO: Empacota, publica, instala, atualiza e migra o ec-studio pelo marketplace próprio, com scripts de release, atalhos e conferências.
+SUBMODULOS: empacotamento, publicação, atualização e migração, atalhos, conferências
+ACERTOS:
+- Validação, testes e documentação rodam antes de qualquer alteração de versão.
+- A migração instala o novo antes de remover os antigos e pode ser repetida.
+- Atalhos do usuário são preservados, com aviso de conflito e backup com data e hora.
+- A migração tem teste isolado, com HOME temporário e claude falso.
+- A igualdade entre mapa de teclas, exemplo de atalhos e README é conferida automaticamente.
+ERROS:
+- O commit do release não é restrito à pasta do mod.
+- O release não se recupera de um push que falhou.
+- Falhas do claude e um keybindings.json vazio podem terminar em mensagem de sucesso.
+- O release.sh não tem teste e a conferência da previsão de merge fica de fora.
+- Os scripts não chegam a quem instala só o plugin, e isso não é explicado.
+PROBLEMAS:
+- Alta | O commit do release leva tudo o que já estiver no índice do git, não só a pasta do mod | scripts/release.sh:64-65
+- Alta | Push recusado deixa versão, commit e tag locais, e rodar o release de novo responde que não há nada a publicar; o envio não é atômico | scripts/release.sh:68, scripts/release.sh:36-42
+- Média | keybindings.json vazio passa na validação e o script diz que juntou os atalhos, sem gravar nenhum | scripts/install-keybindings.sh:45, scripts/install-keybindings.sh:101-122
+- Média | Mod antigo instalado em escopo project ou local interrompe a migração (inferência) | scripts/update.sh:45-46
+- Média | Falha do comando de listagem do claude é tratada como "não instalado" | scripts/update.sh:31-32, scripts/release.sh:70
+- Média | O release não roda a conferência da previsão de merge nem checagem de tipos | scripts/release.sh:44-51
+- Média | release.sh e o modo comum do update.sh não têm teste automatizado | scripts/test-scripts.sh:52-74
+- Média | Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório | .claude-plugin/marketplace.json:9, mods/ec-studio/hooks/legacy.ts:30, README.md:34
+- Baixa | Com dois blocos Global no keybindings.json, os atalhos do ec-studio entram em todos e podem encobrir uma tecla personalizada | scripts/install-keybindings.sh:117-118
+- Baixa | A versão mínima do Node para os dois scripts .mts não é declarada nem conferida | scripts/check-docs.mts:9, scripts/check-merge-preview.mts:8
+- Baixa | Falha da migração dentro do teste encerra o test-scripts.sh sem mostrar a saída | scripts/test-scripts.sh:53, scripts/test-scripts.sh:10
+- Baixa | Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts | mods/ec-studio/hooks/tabs.ts:4, mods/ec-studio/tests/tabs.test.tsx:112-113

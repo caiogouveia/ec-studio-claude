@@ -1,0 +1,33 @@
+MODULO: 02 · Arquivos e Diffs
+ARQUIVO: 02-arquivos-diffs.html
+DESCRICAO: Navegar no projeto, ver o que mudou e levar um arquivo ao Helix ou ao agente sem sair do painel.
+SUBMODULOS: Aba Arquivos, Aba Diffs, Preview, Helix
+ACERTOS:
+- Preview tem limite de 1 MiB, detecção de binário e aviso de corte em 2000 linhas
+- Helix não abre o mesmo arquivo duas vezes e fecha o pane órfão quando o pane run falha
+- Caminho vai ao shell com aspas seguras e ao git como argumento separado após --
+- y/@ só preenchem o prompt, sem enviar nada
+- Workbench reutiliza as mesmas funções das abas, sem segunda implementação
+ERROS:
+- Preview e diff não limpam caracteres de controle (risco inferido)
+- Diff e listagem de pasta cortam conteúdo sem avisar
+- Contagens erradas com acentos, renomeações e repositório sem commits
+- Tamanho do preview depende da pasta mostrada
+- Links simbólicos tratados como arquivos
+PROBLEMAS:
+- Alta | Preview e diff passam CR e caracteres de controle ao Text (inferência, não reproduzida) | mods/ec-studio/hooks/pane/files.tsx:36
+- Alta | Diff cortado em 400 linhas sem aviso | mods/ec-studio/hooks/git.ts:15
+- Média | Limite de 1 MiB do preview burlado quando a pasta mostrada não é a do arquivo | mods/ec-studio/hooks/repo.ts:223-226
+- Média | Arquivos com acento no nome mostram +0 -0 na aba Diffs | mods/ec-studio/hooks/repo.ts:155
+- Média | Renomeação mostra +0 -0 e diff de arquivo inteiro novo | mods/ec-studio/hooks/repo.ts:179-184
+- Média | Sem commits, arquivos em stage mostram diff vazio | mods/ec-studio/hooks/repo.ts:155
+- Média | Pasta com mais de 300 entradas é cortada em silêncio e o filtro não acha o resto | mods/ec-studio/hooks/repo.ts:17
+- Média | Link para pasta é listado como arquivo e não navega | mods/ec-studio/hooks/repo.ts:108
+- Baixa | No Workbench, h fecha o preview antes de subir de pasta | mods/ec-studio/hooks/pane/cursor.ts:76-79
+- Baixa | Não rastreados além do 50º mostram +0 -0 | mods/ec-studio/hooks/repo.ts:19
+- Baixa | Linhas começadas por -- ou ++ no diff são pintadas como cabeçalho | mods/ec-studio/hooks/pane/diff.tsx:18-25
+- Baixa | Falha do terminal externo ao abrir o Helix é silenciosa | mods/ec-studio/hooks/helix.ts:54-65
+- Baixa | Preview e diff relidos a cada 6 s mesmo sem mudança | mods/ec-studio/hooks/repo.ts:216-231
+- Baixa | Nome de arquivo com controles é digitado no shell do herdr (inferência) | mods/ec-studio/hooks/helix.ts:88
+- Baixa | isConflict e tecla @ duplicados, marcas de status divergem entre abas | mods/ec-studio/hooks/badges.ts:22-23
+- Baixa | Sem testes para CRLF, acentos, renomeação, links e falhas do herdr | mods/ec-studio/tests/modal.test.tsx:369-483

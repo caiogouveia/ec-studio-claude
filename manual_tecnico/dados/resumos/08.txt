@@ -1,0 +1,32 @@
+MODULO: 08 · Skill manual-tecnico
+ARQUIVO: 08-skill-manual-tecnico.html
+DESCRICAO: Cria e mantém o Manual Técnico de um projeto, com subagentes para a análise e um script determinístico para o trabalho mecânico.
+SUBMODULOS: modos da skill, manual.py, prompt do subagente, temas e modelos, testes
+ACERTOS:
+- Separação clara entre o trabalho mecânico do script e o julgamento do agente
+- Hashes, caminhos e globs filtrados antes de chegar ao git
+- Segredos acusados no validar e omitidos no painel
+- Índice com gravação atômica e tema do projeto preservado
+- Só biblioteca padrão, com 35 testes sobre fixtures reproduzíveis
+ERROS:
+- Alterações reais podem aparecer como ok (acentos, commit sumido, renomeação)
+- marcar grava o momento errado e aceita módulo sem análise
+- Formato texto dos resumos descarta linhas e quebra o índice com facilidade
+- Conferência de valores incompleta em prompt e indice
+- Herança do corePlatform dentro de um plugin genérico
+PROBLEMAS:
+- Alta | Arquivos com acento no nome ficam invisíveis para status, cobertura e prompt | scripts/manual.py:261
+- Alta | Com commit analisado sumido ou inválido, status diz ok e o prompt diz que nada mudou | scripts/manual.py:346-364
+- Média | marcar grava o HEAD do fechamento, não o commit analisado | scripts/manual.py:1024-1028
+- Média | Renomeação só conta o nome novo | scripts/manual.py:261
+- Média | Chaves duplas em resumo ou consolidado são substituídas ou derrubam o indice | scripts/manual.py:745-749
+- Média | marcar aceita módulo sem página nem resumo | scripts/manual.py:1022-1029
+- Média | Linha de problema fora do formato é descartada e validar só avisa | scripts/manual.py:476-482
+- Média | arquivo do manifesto não é conferido em prompt e indice | scripts/manual.py:1074
+- Média | Varredura de segredos sem tokens do GitHub, Slack e Google | scripts/manual.py:44-50
+- Média | Manual sem config.json é tratado como o corePlatform | scripts/manual.py:119-121
+- Média | marcar, acentos, renomeação e commit sumido no status sem teste | tests/test_manual.py:108-110
+- Baixa | painel termina em traceback com manifesto sem num ou repositório sem commit | scripts/manual.py:366
+- Baixa | Modelo legado distribui no plugin a descrição interna de outra empresa | assets/legado/index_template.html:76
+- Baixa | Prompt genérico ainda pede endpoints, controllers e jobs | references/prompt-modulo.md:29
+- Baixa | Higiene: Fluxo 2 inexistente, --do-zero sem documentação, corte mudo em 200 arquivos, manifesto não atômico | references/consolidado.md:3

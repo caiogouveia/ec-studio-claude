@@ -1,0 +1,30 @@
+MODULO: 11 · Vídeo de lançamento
+ARQUIVO: 11-video-lancamento.html
+DESCRICAO: Produz o vídeo de lançamento de 45 s do ec-studio, gerado por código a partir de capturas reais do painel.
+SUBMODULOS: projeto de demonstração, captura, varredura de dados pessoais, filme, ferramentas de render
+ACERTOS:
+- Só telas reais, geradas por script a partir de um projeto fictício
+- Varredura de dados pessoais antes de qualquer PNG
+- Roteiro em JSON separado do código do filme
+- Reprodução conferida num clone limpo
+- Decisões, crítica e verificação registradas na change arquivada
+ERROS:
+- A varredura pode ler um texto diferente do que vai para a imagem
+- A trava do rm -rf do demo.sh é contornável
+- A tomada do agente não é isolada do ambiente do usuário
+- Dependência externa sem versão conferida
+- Cobertura de teste mínima e documentos derivados divergentes
+PROBLEMAS:
+- Média | A varredura de dados pessoais recorta o texto por code point, e o PNG recorta por célula. Com um caractere largo antes do recorte, as duas janelas se desalinham. | media/capturas/cena.mjs:7-10; media/capturas/ansi.mjs:35-41
+- Média | O texto varrido e a tela desenhada vêm de duas chamadas separadas ao tmux. | media/capturas/capturar.mjs:113-114; media/capturas/capturar.mjs:169-170
+- Média | A trava do demo.sh aceita /tmp/ e caminhos como /tmp/../home/x antes do rm -rf. | media/capturas/demo.sh:19-20
+- Média | A tomada do agente roda com o ambiente do usuário. O --settings só nega git push e gh e desliga a linha de status. | media/capturas/capturar.mjs:135-140; media/lancamento/assets/shots/agente-01.txt:7
+- Média | O render depende do plugin externo motion-reel, escolhido pela data de modificação e sem conferir a versão. | media/mr.mjs:13-25; media/README.md:24
+- Baixa | A varredura não procura tokens nem outros formatos de caminho, e os testes cobrem só e-mail, /home/ e um nome permitido. | media/capturas/varredura.mjs:22-36; media/capturas/testar-varredura.mjs:9-13
+- Baixa | O shotlist.py calcula a célula sem descontar a faixa de 190 px das legendas, e a tabela do roteiro traz valores maiores que os do filme. | media/shotlist.py:18; media/lancamento/film.js:35-39
+- Baixa | A tomada 18 declara a captura chat-com-painel, mas o cartão final desenha agente-03. A chat-com-painel é carregada sem uso, e a chat-sem-painel não é usada. | media/lancamento/docs/tomadas.json:473; media/lancamento/film.js:128
+- Baixa | O README manda passar DEMO_REMOTE ao capturar, mas o script sempre o sobrescreve com o repo do cenas.json. | media/README.md:67; media/capturas/capturar.mjs:130
+- Baixa | A sessão do tmux é aberta fora do try, e as pastas temporárias das configurações não são removidas. | media/capturas/capturar.mjs:132; media/capturas/capturar.mjs:160-163
+- Baixa | O storyboard.mjs tem um remendo de texto morto (IMGW) e enquadra sem a faixa das legendas. | media/storyboard.mjs:14; media/storyboard.mjs:20-21
+- Baixa | O conferir-cores.mjs não está no package.json nem no README, e o CAPTURA_ANSI grava a tela inteira sem varredura. | media/capturas/conferir-cores.mjs:1-6; media/capturas/capturar.mjs:171
+- Baixa | Os documentos do filme divergem entre si: o guia fala em 124 bpm (a grade tem 128), e o maior intervalo sem evento é 4 batidas no roteiro e 2 na crítica. | media/lancamento/docs/style_guide.md:9; media/shotlist.py:26; media/lancamento/docs/critique.md:65

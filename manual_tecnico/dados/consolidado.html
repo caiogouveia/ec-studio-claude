@@ -1,1 +1,50 @@
-<p class="meta">O consolidado é escrito depois da primeira análise dos módulos.</p>
+<p>O ec-studio tem uma base cuidadosa: os comandos externos vão em lista, sem shell, as ações destrutivas pedem dois toques e nada é enviado sozinho ao agente. Os riscos se concentram em dois pontos. O primeiro é o <strong>Git</strong> (módulos 03 e 04), onde estão os dois problemas críticos, ambos de perda de trabalho ao descartar. O segundo é transversal: quando um comando externo falha, várias telas mostram um estado vazio, limpo ou em dia, no lugar do erro.</p>
+
+<h3 id="acertos-gerais">Acertos gerais</h3>
+<ul class="ok-list">
+  <li>Git, gh e xdg-open recebem os argumentos em lista, sem shell (módulos 02, 03, 04, 06, 07).</li>
+  <li>Ações destrutivas ou publicadas pedem dois toques, com a confirmação centralizada (módulos 01, 03, 04, 05, 06).</li>
+  <li>Pedidos ao agente só preenchem o prompt, sem enviar (módulos 02, 03, 05, 06, 07, 09).</li>
+  <li>A interpretação da saída dos comandos fica em funções puras, testáveis sem interface (módulos 03, 05, 06).</li>
+  <li>Há validação antes de escrever ou publicar: edição protegida por hash, release que testa antes de subir a versão e varredura de dados pessoais antes de gerar imagem (módulos 05, 10, 11).</li>
+</ul>
+
+<h3 id="erros-gerais">Erros sistêmicos</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Padrão</th><th>Onde aparece</th></tr></thead>
+  <tbody>
+    <tr><td>Falha de um comando lida como vazio, limpo, em dia, sem OpenSpec ou não instalado</td><td>03, 04, 05, 06, 07, 08, 10</td></tr>
+    <tr><td>O erro real se perde: só a primeira linha da saída, traceback cortado ou aviso de conflito no lugar do erro</td><td>03, 04, 07</td></tr>
+    <tr><td>Nomes de arquivo com acento, caracteres de glob ou renomeação tratados de forma errada</td><td>02, 03, 08</td></tr>
+    <tr><td>Listas cortadas sem aviso (diff, pastas, branches, worktrees, issues)</td><td>02, 04, 06</td></tr>
+    <tr><td>Releitura periódica que roda mesmo sem ninguém olhando o painel</td><td>01, 03, 07</td></tr>
+    <tr><td>Texto de terceiros ou nomes sem validação dentro de pedidos ao agente</td><td>05, 06, 09</td></tr>
+    <tr><td>Arquivos Markdown com CRLF ou comentário no frontmatter lidos como vazios, sem aviso</td><td>05, 09</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="imediato">Ação imediata: 2 críticos distintos</h3>
+<ol>
+  <li><span class="sev sev-critica">Crítica</span> <strong>Descartar apaga outros arquivos</strong>: o caminho vai ao git como pathspec com glob, e descartar <code>n[1].txt</code> também desfaz o trabalho não salvo de <code>n1.txt</code> (módulo 03, <code>mods/ec-studio/hooks/git.ts:408</code>). Correção provável: passar o caminho como literal (<code>--literal-pathspecs</code>), também no stage e no unstage.</li>
+  <li><span class="sev sev-critica">Crítica</span> <strong>Descartar um arquivo de <code>git add -N</code> o esvazia</strong>: o arquivo fica com 0 byte (módulo 03, <code>mods/ec-studio/hooks/git.ts:408</code>).</li>
+</ol>
+<p class="meta">Os dois foram reproduzidos com os mesmos comandos do git num repositório temporário, sem passar pelo painel.</p>
+
+<h3 id="plano">Plano por urgência</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Urgência</th><th>Prazo sugerido</th><th>Foco</th></tr></thead>
+  <tbody>
+    <tr><td><span class="sev sev-critica">Crítica</span></td><td>Antes da próxima versão</td><td>Descartar no Git (módulo 03).</td></tr>
+    <tr><td><span class="sev sev-alta">Alta</span></td><td>Próximas duas versões</td><td>Perda de resolução de conflito e de stash (03, 04), mensagens de erro que se perdem (04), falhas lidas como vazio (05, 06), release e status do manual (08, 10), credencial na URL do remoto (07).</td></tr>
+    <tr><td><span class="sev sev-media">Média</span></td><td>Em ciclos normais</td><td>Nomes de arquivo, cortes sem aviso, releitura periódica e testes que faltam.</td></tr>
+    <tr><td><span class="sev sev-baixa">Baixa</span></td><td>Quando tocar no código</td><td>Higiene e consistência.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="callout why">
+  <strong>Recomendação estrutural.</strong> Fazer as funções que leem git, gh, openspec e manual.py devolverem o erro separado do resultado vazio, e dar às telas um estado próprio de "não consegui ler". Isso ataca de uma vez o padrão que mais se repete entre os módulos.
+</div>

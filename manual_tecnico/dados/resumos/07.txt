@@ -1,0 +1,31 @@
+MODULO: 07 · Aba Projeto e sub-aba Manual
+ARQUIVO: 07-projeto-manual.html
+DESCRICAO: Mostra no painel o essencial do projeto da sessão e o estado do seu Manual Técnico, com atalhos para pedir atualizações ao agente.
+SUBMODULOS: Resumo do projeto, comando /ec-projeto, leitura do manual, sub-aba Manual
+ACERTOS:
+- Sem dependência de outro plugin: o Resumo é coletado pelo próprio mod, com limite de 10 s por comando e seção vazia quando um comando falha.
+- Leituras coalescidas: no máximo uma coleta e uma chamada ao manual.py por vez, com o i na mesma fila.
+- O painel não reimplementa o parse do manual: consome um único JSON e o desenho não executa nada.
+- Ações que gastam o agente só vão ao prompt, sem envio, com o custo no rótulo e sem passar por cima de rascunho.
+- o valida o nome do arquivo e o caminho real antes do xdg-open, sem shell.
+ERROS:
+- O remoto é encurtado por uma regex que não remove credenciais.
+- A coleta mistura cwd e raiz do repositório.
+- A troca de pasta não invalida o manual lido.
+- Pendentes, desconhecidos e tracebacks são comunicados de forma enganosa.
+- O Resumo é relido a cada 20 s sem olhar se está à vista.
+PROBLEMAS:
+- Alta | URL do remoto com credencial embutida pode aparecer na aba e no chat | mods/ec-studio/hooks/project/collect.ts:56-58
+- Alta | Linguagens consideram só a subpasta quando a sessão está abaixo da raiz | mods/ec-studio/hooks/project/collect.ts:156, mods/ec-studio/hooks/project/collect.ts:173
+- Alta | Sub-aba Manual continua mostrando o projeto anterior depois de mudar de pasta | mods/ec-studio/hooks/register.tsx:220-225, mods/ec-studio/hooks/project/manual.ts:203
+- Média | u fora de um módulo ignora módulos pendentes ou de alteração desconhecida e responde que não há nada desatualizado | mods/ec-studio/hooks/project/manual-tab.tsx:65, mods/ec-studio/hooks/project/manual-tab.tsx:333-335
+- Média | Falha do script com traceback aparece só como Traceback (most recent call last): | mods/ec-studio/hooks/project/manual.ts:98, mods/ec-studio/tests/manual.test.tsx:272-274
+- Média | Código de saída 2 é sempre lido como projeto sem manual | mods/ec-studio/hooks/project/manual.ts:94
+- Média | Coleta do projeto roda a cada 20 s mesmo sem ninguém olhando | mods/ec-studio/hooks/register.tsx:139, mods/ec-studio/hooks/project/collect.ts:167-174
+- Baixa | Nome digitado em n ou b se perde quando o prompt tem rascunho | mods/ec-studio/hooks/project/manual-tab.tsx:259-260
+- Baixa | Cursor de críticos e validação é por posição | mods/ec-studio/hooks/project/manual-tab.tsx:405, mods/ec-studio/hooks/project/manual-tab.tsx:487
+- Baixa | Contagem de novos difere da aba Git | mods/ec-studio/hooks/project/collect.ts:169, mods/ec-studio/hooks/repo.ts:154
+- Baixa | Versão pode ser lida do lugar errado em composer.json, pyproject.toml e Cargo.toml | mods/ec-studio/hooks/project/collect.ts:127, mods/ec-studio/hooks/project/collect.ts:131, mods/ec-studio/hooks/project/collect.ts:138
+- Baixa | Campo de benchmark aceita um arquivo de openspec/changes/ como change | mods/ec-studio/hooks/project/manual.ts:298
+- Baixa | Faltam testes para subpasta, troca de pasta com o Manual lido, formatos de remoto e saída 2 sem manual ausente | mods/ec-studio/tests/project.test.tsx:63, mods/ec-studio/tests/manual.test.tsx:256
+- Baixa | Comentário órfão e reserva sem uso no desenho do Resumo | mods/ec-studio/hooks/project/tab.tsx:8-9, mods/ec-studio/hooks/project/tab.tsx:84

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02 · Arquivos e Diffs — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 02</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <h1>Arquivos e Diffs</h1>
+<p class="lead">Navegar no projeto, ver o que mudou e levar um arquivo ao Helix ou ao agente sem sair do painel do Claude Code.</p>
+<p class="meta">Escopo: <code>mods/ec-studio/hooks/pane/files.tsx</code>, <code>mods/ec-studio/hooks/pane/diff.tsx</code>, <code>mods/ec-studio/hooks/preview.ts</code>, <code>mods/ec-studio/hooks/helix.ts</code></p>
+<h2 id="visao-geral">1. Visão geral</h2>
+<p>O usuário é quem desenvolve dentro do Claude Code e acompanha o que o agente altera. O módulo responde a três perguntas: o que há no projeto, o que mudou e como abrir ou pedir revisão daquilo. Só lê o repositório; a única escrita é a que a pessoa fizer no Helix.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>O que faz</th><th>Arquivo</th></tr></thead>
+<tbody>
+<tr><td>Aba Arquivos</td><td>Lista a pasta atual com ícones, badges git, filtro e preview numerado</td><td><code>pane/files.tsx</code></td></tr>
+<tr><td>Aba Diffs</td><td>Lista os caminhos alterados com <code>+N -M</code> e mostra um diff colorido por vez</td><td><code>pane/diff.tsx</code></td></tr>
+<tr><td>Preview</td><td>Lê o arquivo e o classifica como texto, binário, grande ou ausente</td><td><code>preview.ts</code></td></tr>
+<tr><td>Helix</td><td>Abre um arquivo num pane do herdr ou numa janela de terminal</td><td><code>helix.ts</code></td></tr>
+</tbody></table></div>
+<p><strong>Fronteiras:</strong> cursor, teclas comuns, legenda e tema são do módulo 01; <code>git status</code>, stage e commit, do 03; o histórico e o blame que usam o Helix, do 03 e 04; documentos da aba Specs, do 05; issues lidas no Helix, do 06.</p>
+<h2 id="componentes">2. Componentes</h2>
+<p>É um mod do Claude Code: não há endpoints HTTP, controllers, permissões por rota, banco, tabelas, jobs ou commands próprios. O acesso é o do próprio usuário. O painel é aberto por <code>/ec-studio</code> (<code>register.tsx:237</code>), do módulo 01.</p>
+<h3>Páginas do frontend</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Tela</th><th>Função</th><th>Teclas próprias</th></tr></thead>
+<tbody>
+<tr><td>Arquivos, lista</td><td><code>filesTab</code> (<code>pane/files.tsx:65</code>)</td><td><code>f</code> filtro, <code>e</code> Helix, <code>y</code>/<code>@</code> agente</td></tr>
+<tr><td>Arquivos, preview</td><td><code>previewOf</code> (<code>pane/files.tsx:27</code>)</td><td><code>e</code>, <code>y</code>/<code>@</code>, <code>h</code> volta</td></tr>
+<tr><td>Diffs, lista</td><td><code>diffTab</code> (<code>pane/diff.tsx:34</code>)</td><td><code>f</code>, <code>e</code>, <code>y</code>/<code>@</code></td></tr>
+<tr><td>Diffs, um arquivo</td><td><code>diffTab</code> com <code>diffPath</code></td><td><code>e</code>, <code>y</code>/<code>@</code>, <code>h</code>, botões voltar e abrir no helix</td></tr>
+<tr><td>Workbench</td><td><code>workbench/body.tsx:34-45</code> desenha lista e detalhe lado a lado</td><td>mesmas teclas; empilha abaixo de 100 colunas</td></tr>
+</tbody></table></div>
+<h3>Serviços e funções</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Função</th><th>Onde</th><th>Responsabilidade</th></tr></thead>
+<tbody>
+<tr><td><code>readPreview</code></td><td><code>preview.ts:28</code></td><td>Aplica o limite de 1 MiB, lê e detecta NUL</td></tr>
+<tr><td><code>isBinaryText</code>, <code>sizeText</code></td><td><code>preview.ts:17-25</code></td><td>Binário pelos primeiros 8000 caracteres; tamanho com vírgula</td></tr>
+<tr><td><code>openHelix</code>, <code>isOpenInHelix</code></td><td><code>helix.ts:33-109</code></td><td>Abre o editor e acompanha o fechamento. <code>isOpenInHelix</code> não tem chamador em <code>hooks/</code></td></tr>
+<tr><td><code>readDiff</code></td><td><code>git.ts:135</code></td><td>Diff contra <code>HEAD</code>, ou contra <code>/dev/null</code> se novo; corta em 400 linhas</td></tr>
+<tr><td><code>listEntries</code>, <code>refreshOnce</code></td><td><code>repo.ts:101</code>, <code>repo.ts:141</code></td><td>Lista a pasta, conta linhas, lê diff e preview</td></tr>
+<tr><td><code>fileBadge</code>, <code>folderBadge</code></td><td><code>badges.ts:45-58</code></td><td>Badge do arquivo e o pior da pasta</td></tr>
+<tr><td><code>diffLineColor</code></td><td><code>pane/diff.tsx:18</code></td><td>Cor de cada linha</td></tr>
+<tr><td><code>toPrompt</code>, <code>referenceOf</code>, <code>reviewAsk</code></td><td><code>agent.ts</code></td><td>Texto posto no prompt</td></tr>
+<tr><td><code>filterOf</code></td><td><code>pane/filter.tsx:26</code></td><td>Filtro das duas abas</td></tr>
+</tbody></table></div>
+<h3>Estado, comandos externos e agendamentos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Detalhe</th></tr></thead>
+<tbody>
+<tr><td>Átomo <code>view</code></td><td><code>dir</code>, <code>previewPath</code>, <code>diffPath</code>, <code>filter</code>, <code>isFiltering</code>, <code>cursor</code> (<code>repo.ts:23-60</code>)</td></tr>
+<tr><td>Átomo <code>repo</code></td><td><code>entries</code>, <code>changes</code>, <code>ignored</code>, <code>diff</code>, <code>preview</code> (<code>repo.ts:62-87</code>)</td></tr>
+<tr><td>Relógio de releitura</td><td>6 s (<code>repo.ts:16</code>, <code>register.tsx:133</code>)</td></tr>
+<tr><td>Vigia do pane do Helix</td><td>1,5 s, <code>herdr pane get</code> (<code>helix.ts:97-108</code>)</td></tr>
+<tr><td>Processos</td><td><code>git</code>, <code>hx --version</code>, <code>herdr pane split/zoom/run/get/close</code>, <code>xdg-terminal-exec hx</code></td></tr>
+<tr><td>Variável de ambiente</td><td><code>HERDR_PANE_ID</code> (<code>helix.ts:51</code>)</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<thead><tr><th>Limite</th><th>Valor</th><th>Avisa?</th></tr></thead>
+<tbody>
+<tr><td>Entradas por pasta</td><td>300</td><td>Não</td></tr>
+<tr><td>Linhas do diff</td><td>400</td><td>Não</td></tr>
+<tr><td>Linhas do preview</td><td>2000</td><td>Sim</td></tr>
+<tr><td>Bytes do preview</td><td>1 MiB</td><td>Sim</td></tr>
+<tr><td>Não rastreados contados</td><td>50</td><td>Não</td></tr>
+</tbody></table></div>
+<h2 id="fluxos">3. Fluxos</h2>
+<h3>Preview de um arquivo</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Aciona linha de arquivo] --> B[Grava previewPath]
+  B --> C[refresh]
+  C --> D{Tamanho acima de 1 MiB}
+  D -- sim --> E[Aviso de arquivo grande]
+  D -- nao --> F[Le o arquivo]
+  F -- falhou --> G[Aviso de leitura]
+  F -- ok --> H{Tem byte nulo}
+  H -- sim --> I[Aviso de binario]
+  H -- nao --> J[Ate 2000 linhas numeradas]
+</pre>
+<p>O preview é relido a cada atualização; enquanto o estado ainda é de outro caminho, a tela mostra <code>lendo…</code> (<code>pane/files.tsx:31</code>, <code>49</code>).</p>
+<h3>Lista e diff</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant P as Pessoa
+  participant A as Aba Diffs
+  participant R as repo
+  participant G as git
+  R->>G: status e numstat contra HEAD
+  R->>G: numstat de ate 50 novos
+  A->>P: lista com contagens
+  P->>A: aciona um arquivo
+  A->>R: grava diffPath e atualiza
+  R->>G: diff do caminho
+  R->>A: ate 400 linhas
+  A->>P: diff colorido
+</pre>
+<h3>Abrir no Helix</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Tecla e ou botao] --> B{Ja aberto}
+  B -- sim --> C[Aviso]
+  B -- nao --> D{hx responde}
+  D -- nao --> E[Aviso Helix nao encontrado]
+  D -- sim --> F{Existe HERDR PANE ID}
+  F -- nao --> G[xdg terminal exec hx]
+  G --> H[Ao terminar libera e atualiza]
+  F -- sim --> I[Divide o pane e da zoom]
+  I --> J[Executa hx e exit]
+  J -- falhou --> K[Fecha o pane e avisa]
+  J -- ok --> L[Consulta o pane a cada 1500 ms]
+  L --> H
+</pre>
+<h3>Levar ao agente</h3>
+<pre class="mermaid">
+flowchart LR
+  A[Tecla y ou arroba] --> B[prompt fill sem enviar]
+  B --> C{Painel com foco}
+  C -- sim --> D[Fecha e reabre sem foco]
+  C -- nao --> E[Atualiza o modo]
+  D --> E
+</pre>
+<h2 id="regras">4. Regras de negócio</h2>
+<ul>
+<li>Pastas vêm antes de arquivos, em ordem alfabética; <code>.git</code> e <code>node_modules</code> aparecem e só abrem por ação da pessoa (<code>repo.ts:105-111</code>).</li>
+<li>Na raiz não há linha <code>..</code>; não se sobe acima da raiz do repositório, ou do <code>cwd</code> fora de um (<code>pane/files.tsx:88</code>, <code>repo.ts:146</code>).</li>
+<li>Badges, do pior ao melhor: conflito <code>!</code>, apagado <code>D</code>, modificado <code>M</code>, novo <code>N</code>, em stage <code>S</code>, ignorado <code>I</code>. A pasta mostra o pior (<code>badges.ts:10-19</code>).</li>
+<li>O filtro ignora maiúsculas; em Arquivos vale só para a pasta atual, pelo nome; em Diffs, pelo caminho (<code>pane/filter.tsx:28-46</code>).</li>
+<li>Binário é quem tem NUL nos primeiros 8000 caracteres (<code>preview.ts:17</code>).</li>
+<li>O diff junta stage e working tree, pois compara com <code>HEAD</code>; arquivo não rastreado é comparado com <code>/dev/null</code> (<code>git.ts:139-142</code>).</li>
+<li>Fora de um repositório, a aba Diffs mostra o aviso de não repositório e a Arquivos segue funcionando (<code>pane/diff.tsx:39-41</code>).</li>
+<li>O mesmo caminho absoluto não abre duas vezes no Helix; o registro vive só em memória e se perde num reload do mod (<code>helix.ts:13</code>).</li>
+<li><code>y</code> e <code>@</code> põem <code>@caminho </code> (pasta termina em <code>/</code>) em Arquivos e <code>Revise o diff de @caminho </code> em Diffs, sem enviar (<code>agent.ts:13-16</code>).</li>
+</ul>
+<h2 id="exemplos">5. Exemplos práticos</h2>
+<h3>Comandos que o módulo executa</h3>
+<pre><code>git status --porcelain=v1 -b -z -uall --ignored=matching
+git diff --numstat HEAD
+git diff --no-color HEAD -- src/git.ts
+git diff --no-color --no-index -- /dev/null src/novo.ts
+
+herdr pane split &lt;pane&gt; --direction right --cwd &lt;raiz&gt; --focus
+herdr pane zoom &lt;id&gt; --on
+herdr pane run &lt;id&gt; "hx '&lt;raiz&gt;/src/git.ts'; exit"
+
+xdg-terminal-exec hx &lt;raiz&gt;/src/git.ts</code></pre>
+<h3>Cenários do dia a dia</h3>
+<ol>
+<li>Revisar o que o agente fez: <code>2</code> abre Diffs, <code>j</code> até o arquivo, <code>l</code> abre o diff, <code>y</code> põe o pedido de revisão no prompt.</li>
+<li>Achar um teste: aba Diffs, <code>f</code>, digitar <code>tests/</code>, Enter; o cursor vai para a primeira linha que sobrou.</li>
+<li>Conferir um arquivo: aba Arquivos, <code>l</code> na pasta, <code>l</code> no arquivo, <code>h</code> volta com o cursor nele; <code>e</code> abre no Helix.</li>
+<li>Ler lado a lado: em CODE, <code>.</code> abre o Workbench e o detalhe acompanha <code>j</code>/<code>k</code>.</li>
+</ol>
+<p>Texto posto no prompt:</p>
+<pre><code>@src/git.ts 
+@src/ 
+Revise o diff de @src/git.ts </code></pre>
+<h2 id="decisoes">6. Por que está implementado assim</h2>
+<p>O histórico git destes quatro arquivos tem um único commit (<code>6c1d71b</code>, primeira versão). Os motivos abaixo vêm dos comentários, das specs <code>file-browser</code> e <code>diff-review</code> e do design do port; o que passa disso é inferência.</p>
+<div class="callout why"><strong>Helix num pane em zoom</strong> Dá a sensação de modal sem embutir um editor no painel, e o pane fecha com o <code>hx</code>. O preço é depender do herdr e vigiar o pane por consulta periódica, já que o código não recebe evento de saída.</div>
+<div class="callout why"><strong>Alternativa com xdg-terminal-exec</strong> Usa o terminal padrão do desktop sem saber qual é. Em troca, o código só enxerga a vida do processo lançador (inferência).</div>
+<div class="callout why"><strong>Preview só com texto simples</strong> Linhas numeradas em <code>Text</code>, truncadas na largura. Inferência: evita os limites de <code>Code</code>, que desenha até 100 mil caracteres, ao custo de não ter destaque de sintaxe.</div>
+<div class="callout why"><strong>Diff curto</strong> O corte em 400 linhas mantém o desenho leve e manda o resto para o editor. A falta de aviso parece esquecimento (inferência), já que preview, histórico e documentos avisam o corte.</div>
+<div class="callout why"><strong>Estado em átomos e releitura periódica</strong> Só grava quando o JSON muda, evitando redesenho à toa (<code>repo.ts:228-231</code>). O custo é ler disco e git a cada 6 s.</div>
+<div class="callout why"><strong>$ como primeiro argumento</strong> O carregador de hooks só segue <code>$</code> por import até uma declaração de função (<code>pane/context.tsx:5-7</code>).</div>
+<h2 id="analise">7. Análise crítica</h2>
+<h3>Segurança</h3>
+<p>Git recebe os caminhos como argumentos após <code>--</code> e o shell do herdr os recebe entre aspas (<code>paths.ts:5</code>), sem injeção por aspas ou <code>;</code>. O preview mostra qualquer arquivo que a pessoa abrir, inclusive de ambiente, e segue links para fora do repositório; é ação explícita do usuário. Restam os caracteres de controle (problemas 1 e 14).</p>
+<h3>Correção</h3>
+<p>As falhas das contagens saem de tratar a saída do <code>numstat</code> como texto simples e de ignorar o <code>exitCode</code> do <code>git diff</code>. Acentos, renomeação, ausência de <code>HEAD</code> e o efeito de <code>--</code>/<code>++</code> na saída do diff foram reproduzidos num repositório temporário com git. A recusa de árvore por controle e o tamanho de links vêm da leitura dos tipos do motor e não foram executados.</p>
+<h3>Desempenho e acoplamento</h3>
+<p>Cada releitura dispara até 50 processos extras para os não rastreados. A lista de diffs não tem teto, então milhares de novos viram milhares de botões (inferência sobre o custo). As abas dependem de <code>repo.ts</code>, que carrega junto o estado de Git e Specs; o Workbench depende de chamar as abas duas vezes com uma visão alterada, e a ordem das chamadas decide qual tecla vence (<code>pane/context.tsx:215-225</code>).</p>
+<h3>Testes, código morto e duplicação</h3>
+<p>Há testes para preview, binário, limite, Helix fora e dentro do herdr, contagens, cores e filtro; nenhum foi executado nesta análise. <code>isOpenInHelix</code> (<code>helix.ts:33</code>) não tem uso em <code>hooks/</code>.</p>
+<h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list">
+<li>Preview tem limite de 1 MiB, detecção de binário e aviso de corte em 2000 linhas</li>
+<li>Helix não abre o mesmo arquivo duas vezes e fecha o pane órfão quando o <code>pane run</code> falha</li>
+<li>Caminho vai ao shell com aspas seguras e ao git como argumento separado após <code>--</code></li>
+<li><code>y</code>/<code>@</code> só preenchem o prompt, sem enviar nada</li>
+<li>Workbench reutiliza as mesmas funções das abas, sem segunda implementação</li>
+</ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list">
+<li>Preview e diff não limpam caracteres de controle (risco inferido)</li>
+<li>Diff e listagem de pasta cortam conteúdo sem avisar</li>
+<li>Contagens erradas com acentos, renomeações e repositório sem commits</li>
+<li>Tamanho do preview depende da pasta mostrada</li>
+<li>Links simbólicos tratados como arquivos</li>
+</ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Preview e diff entregam ao <code>Text</code> o <code>\r</code> de arquivos CRLF e outros caracteres de controle (inferência pelos tipos do motor, não reproduzida)</td><td><code>mods/ec-studio/hooks/pane/files.tsx:36</code><br><code>mods/ec-studio/hooks/pane/files.tsx:57</code><br><code>mods/ec-studio/hooks/pane/diff.tsx:46</code><br><code>mods/ec-studio/hooks/pane/diff.tsx:79</code></td><td>Os tipos dizem que o texto de um <code>Text</code> não aceita controles além de tab e quebra de linha; se o motor recusar a árvore, o painel não desenha ao abrir um arquivo CRLF, com ANSI ou form feed. O <code>try/catch</code> de <code>register.tsx:409-429</code> não pega recusa posterior ao desenho.</td><td>Normalizar com <code>forField</code> e remover controles, como já faz <code>spec/docs.tsx:152</code>; cobrir com teste de arquivo CRLF.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>2</td><td>Diff cortado em 400 linhas sem nenhum aviso</td><td><code>mods/ec-studio/hooks/git.ts:15</code><br><code>mods/ec-studio/hooks/git.ts:145</code><br><code>mods/ec-studio/hooks/pane/diff.tsx:77-82</code></td><td>A pessoa pode revisar e commitar achando que viu o diff inteiro.</td><td>Devolver o total de linhas e mostrar <code>… mais N linhas: abra no Helix</code>, como o preview faz.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>3</td><td>Tamanho do preview vem da pasta mostrada, procurado só pelo nome; após mudar de pasta no Workbench, o arquivo aberto é de outra pasta</td><td><code>mods/ec-studio/hooks/repo.ts:223-226</code><br><code>mods/ec-studio/hooks/workbench/workbench.tsx:29-31</code><br><code>mods/ec-studio/hooks/pane/files.tsx:113-115</code></td><td>O tamanho vira 0 (ou o de um homônimo): o limite de 1 MiB é ignorado, o tamanho exibido fica errado e, acima de 4 MiB, a leitura falha como «não pôde ser lido».</td><td>Obter o tamanho com <code>$.fs.stat</code> do próprio caminho antes de ler.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>4</td><td>Caminhos com acento (ou outros não ASCII) aparecem com <code>+0 -0</code></td><td><code>mods/ec-studio/hooks/repo.ts:155</code><br><code>mods/ec-studio/hooks/repo.ts:179-184</code></td><td>O <code>status</code> usa <code>-z</code>, o <code>numstat</code> não; com <code>core.quotePath</code> padrão o git devolve <code>"a\303\247.ts"</code>, que não casa. Reproduzido em repositório temporário.</td><td>Usar <code>git diff --numstat -z HEAD</code> e ajustar o parser.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>Renomeação aparece com <code>+0 -0</code> e o diff mostra o arquivo inteiro como novo</td><td><code>mods/ec-studio/hooks/repo.ts:179-184</code><br><code>mods/ec-studio/hooks/git.ts:142</code><br><code>mods/ec-studio/hooks/git.ts:77-80</code></td><td>Contagem e revisão enganosas. Reproduzido: <code>numstat</code> devolve <code>old.ts =&gt; new.ts</code> e <code>diff HEAD -- new.ts</code> não detecta a renomeação.</td><td>Guardar o caminho de origem em <code>Change</code> e passar os dois ao <code>git diff -M</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>Repositório sem commits: arquivos em stage mostram <code>+0 -0</code> e «Sem diferenças para mostrar»</td><td><code>mods/ec-studio/hooks/repo.ts:155</code><br><code>mods/ec-studio/hooks/git.ts:142</code></td><td><code>HEAD</code> não existe e o código ignora o <code>exitCode</code>; o erro vira diff vazio. Reproduzido.</td><td>Comparar com a árvore vazia ou usar <code>diff --cached</code> quando não houver <code>HEAD</code>; avisar falhas do git.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>Pasta com mais de 300 entradas é cortada sem aviso, e o filtro só procura no que sobrou</td><td><code>mods/ec-studio/hooks/repo.ts:17</code><br><code>mods/ec-studio/hooks/repo.ts:107-112</code></td><td>Arquivos somem da aba e o filtro responde «nada com …» para um arquivo que existe.</td><td>Mostrar <code>… mais N</code> e filtrar antes de cortar.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Link simbólico é tratado como arquivo</td><td><code>mods/ec-studio/hooks/repo.ts:108</code><br><code>mods/ec-studio/hooks/pane/files.tsx:106</code></td><td><code>$.fs.list</code> marca link como <code>other</code>: link para pasta não navega e o preview falha. Para link a arquivo, o tamanho listado provavelmente não vale para o limite (inferência).</td><td>Resolver links com <code>$.fs.stat</code> para tipo e tamanho.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>No Workbench, com um preview aberto e o cursor numa pasta ou em <code>..</code>, <code>h</code> fecha o preview em vez de subir de pasta</td><td><code>mods/ec-studio/hooks/pane/cursor.ts:76-79</code></td><td>São precisos dois toques, e o cursor pula para uma linha <code>file:</code> que pode não existir na pasta.</td><td>Priorizar a navegação de pasta quando <code>ctx.isWorkbench</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>10</td><td>Só os primeiros 50 arquivos não rastreados têm contagem</td><td><code>mods/ec-studio/hooks/repo.ts:19</code><br><code>mods/ec-studio/hooks/repo.ts:188</code></td><td>Do 51º em diante aparece <code>+0 -0</code>, sem indicar que não foi contado.</td><td>Mostrar <code>+?</code> para os não contados.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>Linha removida que começa com <code>--</code> ou adicionada com <code>++</code> é pintada como cabeçalho</td><td><code>mods/ec-studio/hooks/pane/diff.tsx:18-25</code></td><td>Comentários SQL ou Lua removidos ficam apagados em vez de vermelhos.</td><td>Só tratar <code>---</code>/<code>+++</code> como cabeçalho antes do primeiro <code>@@</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>Fora do herdr, o código de saída do terminal é ignorado</td><td><code>mods/ec-studio/hooks/helix.ts:54-65</code></td><td>Falha do terminal ou do <code>hx</code> passa calada. Se o lançador retornar antes de o editor fechar (inferência), o bloqueio de duplicata e a releitura posterior ficam errados.</td><td>Ler o resultado do <code>spawn</code> e avisar saída diferente de zero.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>13</td><td>Preview (até 1 MiB) e diff são relidos a cada 6 s e o estado inteiro é serializado duas vezes para comparar</td><td><code>mods/ec-studio/hooks/repo.ts:216-231</code><br><code>mods/ec-studio/hooks/register.tsx:133</code></td><td>Trabalho repetido mesmo sem mudança.</td><td>Reler o preview só quando <code>mtime</code> ou tamanho mudarem.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>14</td><td>Nome de arquivo com caracteres de controle é digitado no shell do pane do herdr (inferência, comportamento do herdr não verificado)</td><td><code>mods/ec-studio/hooks/helix.ts:88</code><br><code>mods/ec-studio/hooks/paths.ts:5</code></td><td>As aspas protegem contra o shell, mas não contra um <code>^C</code> interpretado pelo editor de linha em um repositório hostil.</td><td>Recusar caminhos com controles antes do <code>pane run</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>15</td><td>Regras duplicadas e marcas diferentes entre abas</td><td><code>mods/ec-studio/hooks/badges.ts:22-23</code><br><code>mods/ec-studio/hooks/git.ts:49-50</code><br><code>mods/ec-studio/hooks/pane/context.tsx:77-86</code><br><code>mods/ec-studio/hooks/pane/diff.tsx:31</code></td><td><code>isConflict</code> existe duas vezes; conflito é <code>!</code> vermelho em Arquivos e letra em amarelo em Diffs; o registro da tecla <code>@</code> se repete em três abas.</td><td>Unificar <code>isConflict</code>, as marcas e um helper para <code>y</code>/<code>@</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>16</td><td>Sem testes para os casos de borda acima e para as falhas do herdr</td><td><code>mods/ec-studio/tests/modal.test.tsx:369-483</code><br><code>mods/ec-studio/tests/git.test.ts:133-150</code><br><code>mods/ec-studio/tests/pane.test.tsx:19</code></td><td>Regressões em CRLF, acentos, renomeação, links e erros do <code>split</code>/<code>run</code> passariam despercebidas.</td><td>Acrescentar casos ao mundo falso de <code>tests/world.tsx</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody></table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

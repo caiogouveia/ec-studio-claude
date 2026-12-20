@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01 · Núcleo do painel, teclado e tema — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 01</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <h1>Núcleo do painel, teclado e tema</h1>
+    <p class="lead">A casca do ec-studio: um painel só, operado por teclado em três modos, com moldura, cursor, confirmações, Workbench em tela cheia e tema.</p>
+    <p class="meta">Escopo: <code>hooks/register.tsx, tabs.ts, mode.ts, ui-kit.ts, icons.ts, badges.ts, confirm.ts, version.ts, paths.ts, legacy.ts, make-colors.*, omarchy-theme.ts, pane/{chrome,context,cursor,filter}, workbench/*</code> (em <code>mods/ec-studio/</code>) e <code>mods/ec-studio/types/*</code></p>
+
+    <h2 id="visao-geral">1. Visão geral</h2>
+<p>O núcleo é a casca do ec-studio, um mod do Claude Code escrito em TypeScript/TSX. Ele registra os comandos e os hooks, abre a doca e o Workbench, controla quem tem o teclado (NORMAL, CODE, INSERT), desenha a moldura do painel (régua, abas, ajuda, rodapé), mantém o cursor e o filtro, confirma ações destrutivas e leva o tema do Omarchy ao Claude Code. O conteúdo de cada aba pertence a outros módulos.</p>
+<p>Usuários: quem desenvolve com o Claude Code no terminal e quer ver arquivos, diffs, git, OpenSpec e o projeto sem sair da conversa, só com o teclado.</p>
+<p>Problema resolvido: o <code>ec-ide</code> e o <code>ec-spec</code> eram dois painéis; o ec-studio junta os dois num só estado, com um mapa de teclas único.</p>
+<h3>Submódulos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Submódulo</th><th>Arquivos</th><th>Responsabilidade</th></tr></thead>
+<tbody>
+<tr><td>Registro e desenho</td><td><code>register.tsx</code>, <code>hooks.json</code></td><td>Hooks, comandos, relógios, faixa, status line e o quadro do painel</td></tr>
+<tr><td>Modos e painéis</td><td><code>mode.ts</code></td><td>NORMAL, CODE, INSERT, arquivo de modo, abrir e recolher</td></tr>
+<tr><td>Teclado</td><td><code>tabs.ts</code>, <code>pane/cursor.ts</code>, <code>confirm.ts</code></td><td>Mapa de teclas, cursor, dois toques</td></tr>
+<tr><td>Moldura</td><td><code>pane/chrome.tsx</code>, <code>pane/context.tsx</code>, <code>pane/filter.tsx</code></td><td>Cabeçalho, ajuda, rodapé, contexto de desenho, filtro</td></tr>
+<tr><td>Workbench</td><td><code>workbench/body.tsx</code>, <code>workbench/workbench.tsx</code></td><td>Segundo painel em tela cheia com duas colunas</td></tr>
+<tr><td>Tema e visual</td><td><code>omarchy-theme.ts</code>, <code>make-colors.js</code>, <code>make-colors.d.ts</code>, <code>ui-kit.ts</code>, <code>icons.ts</code>, <code>badges.ts</code></td><td>Cores, glifos, badges git</td></tr>
+<tr><td>Apoio</td><td><code>version.ts</code>, <code>paths.ts</code>, <code>legacy.ts</code>, <code>types/index.d.ts</code></td><td>Versão, caminhos, aviso dos mods antigos, tipos do estado</td></tr>
+</tbody></table></div>
+<div class="callout"><strong>Fronteiras.</strong> Arquivos e Diffs (02), Git (03), branches e worktrees (04), Specs (05), Issues (06), Projeto e Manual (07), extensões das skills (09) e distribuição (10) têm páginas próprias. Aqui aparecem só os pontos em que o núcleo os chama.</div>
+
+<h2 id="componentes">2. Componentes</h2>
+<p>O mod não tem servidor HTTP, controllers, permissões, banco de dados nem tabelas. O equivalente a rotas são os comandos e hooks do motor; o equivalente a modelos são os atoms de estado.</p>
+<h3>Comandos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Comando</th><th>Tratamento</th><th>Permissão</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>/ec-studio</code></td><td><code>register.tsx:237</code></td><td>quem digita</td><td>Abre ou recolhe a doca</td></tr>
+<tr><td><code>/ec-workbench</code>, <code>/ec-wb</code></td><td><code>register.tsx:234-235</code></td><td>quem digita</td><td>Abre ou fecha o Workbench</td></tr>
+<tr><td><code>/ec-projeto</code></td><td><code>register.tsx:227</code></td><td>quem digita</td><td>Relê o projeto e imprime o resumo (módulo 07)</td></tr>
+</tbody></table></div>
+<h3>Hooks do motor</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Evento</th><th>Linha</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td><code>session.start</code></td><td><code>register.tsx:94</code></td><td>Registra comandos, segue o tema, zera estado transitório, liga os relógios e reabre a doca</td></tr>
+<tr><td><code>skill.prompt</code> das quatro skills openspec</td><td><code>register.tsx:147-169</code></td><td>Acrescenta texto às skills (módulo 09)</td></tr>
+<tr><td><code>tool.call</code></td><td><code>register.tsx:173</code></td><td>Anota a change em uso e relê o OpenSpec</td></tr>
+<tr><td><code>session.end</code></td><td><code>register.tsx:186</code></td><td>Grava NORMAL no arquivo de modo</td></tr>
+<tr><td><code>ui.focus</code></td><td><code>register.tsx:193</code></td><td>Detecta a entrada e a saída de um campo (INSERT)</td></tr>
+<tr><td><code>turn.complete</code>, <code>classic.CwdChanged</code></td><td><code>register.tsx:211-225</code></td><td>Relê o resumo do projeto</td></tr>
+<tr><td><code>ui.render</code> AbovePrompt</td><td><code>register.tsx:256</code></td><td>Faixa recolhida, aviso de issues e botões invisíveis dos acordes</td></tr>
+<tr><td><code>ui.render</code> StatusLine</td><td><code>register.tsx:329</code></td><td>Chip <code>CODE · ec-studio</code> ou <code>INSERT · ec-studio</code></td></tr>
+<tr><td><code>ui.render</code> Pane <code>ec-studio</code> e <code>ec-studio-wb</code></td><td><code>register.tsx:353-354</code></td><td><code>drawStudio</code>, o mesmo desenho para doca e Workbench</td></tr>
+</tbody></table></div>
+<h3>Serviços (funções principais)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Arquivo</th><th>Funções</th><th>Papel</th></tr></thead>
+<tbody>
+<tr><td><code>mode.ts</code></td><td><code>syncMode</code>, <code>setMode</code>, <code>writeMode</code>, <code>openPane</code>, <code>closePane</code>, <code>showTab</code>, <code>focusField</code></td><td>Modo e ciclo de vida do painel</td></tr>
+<tr><td><code>pane/context.tsx</code></td><td><code>makeCtx</code>, <code>isEditLocked</code></td><td>Registra linhas (<code>act</code>) e teclas (<code>tabKey</code>) durante o desenho</td></tr>
+<tr><td><code>pane/cursor.ts</code></td><td><code>move</code>, <code>moveTo</code>, <code>open</code>, <code>back</code>, <code>topOrEnd</code>, <code>commonKeys</code>, <code>cursorFile</code></td><td>Cursor e teclas comuns</td></tr>
+<tr><td><code>pane/chrome.tsx</code></td><td><code>drawHeader</code>, <code>drawHelp</code>, <code>drawLegend</code></td><td>Moldura</td></tr>
+<tr><td><code>pane/filter.tsx</code></td><td><code>filterOf</code></td><td>Campo e linha de filtro</td></tr>
+<tr><td><code>confirm.ts</code></td><td><code>confirmed</code>, <code>disarm</code>, <code>beforeKey</code>, <code>pressing</code></td><td>Dois toques em até 5 s</td></tr>
+<tr><td><code>workbench/*</code></td><td><code>workbenchBody</code>, <code>toggleWorkbench</code>, <code>follow</code>, <code>syncWorkbench</code></td><td>Duas colunas</td></tr>
+<tr><td><code>omarchy-theme.ts</code></td><td><code>currentGeneration</code>, <code>loadTheme</code>, <code>paletteOf</code>, <code>lookOf</code></td><td>Tema</td></tr>
+<tr><td><code>badges.ts</code></td><td><code>badgeOf</code>, <code>fileBadge</code>, <code>folderBadge</code>, <code>isIgnored</code></td><td>Badges git da aba Arquivos</td></tr>
+<tr><td><code>legacy.ts</code></td><td><code>watchLegacy</code>, <code>findLegacy</code>, <code>legacyNotice</code></td><td>Aviso de convivência com <code>ec-ide</code> e <code>ec-spec</code></td></tr>
+<tr><td><code>version.ts</code>, <code>paths.ts</code></td><td><code>readVersion</code>, <code>basename</code>, <code>dirname</code>, <code>join</code>, <code>shellQuote</code>, <code>firstLine</code></td><td>Apoio</td></tr>
+</tbody></table></div>
+<h3>Estado (atoms) e arquivos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Onde</th><th>Conteúdo</th></tr></thead>
+<tbody>
+<tr><td><code>mode</code>, <code>closed</code></td><td><code>mode.ts:28-30</code></td><td>Modo atual e se a doca foi recolhida</td></tr>
+<tr><td><code>theme</code>, <code>overview</code></td><td><code>register.tsx:50-55</code></td><td>Paleta lida e resumo do projeto</td></tr>
+<tr><td><code>legacy</code></td><td><code>legacy.ts</code></td><td>Se o aviso dos mods antigos já saiu</td></tr>
+<tr><td><code>view</code>, <code>repo</code></td><td><code>repo.ts:90-95</code> (módulo 03)</td><td>Escolhas da pessoa e leitura do git, lidas pelo núcleo</td></tr>
+<tr><td><code>PluginState</code></td><td><code>types/index.d.ts</code></td><td>Tipos de todos os atoms</td></tr>
+<tr><td>arquivo de modo</td><td><code>$XDG_RUNTIME_DIR/claude-mods/&lt;sessão&gt;/ec-studio.mode</code></td><td>Uma linha JSON com <code>mode</code> e <code>at</code></td></tr>
+</tbody></table></div>
+<h3>Jobs e agendamentos</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Relógio</th><th>Intervalo</th><th>Ação</th><th>Só com a aba à vista?</th></tr></thead>
+<tbody>
+<tr><td>Tema</td><td>2 s</td><td><code>followTheme</code></td><td>não</td></tr>
+<tr><td>Modo</td><td>1 s (<code>MODE_POLL_MS</code>)</td><td><code>syncMode</code> e <code>syncWorkbench</code></td><td>não</td></tr>
+<tr><td>Batimento do modo</td><td>20 s</td><td><code>beatMode</code></td><td>só fora de NORMAL</td></tr>
+<tr><td>Repositório</td><td>6 s (<code>REFRESH_MS</code>)</td><td><code>refresh</code></td><td>não</td></tr>
+<tr><td>OpenSpec</td><td>8 s</td><td><code>tickSpec</code></td><td>sim</td></tr>
+<tr><td>Issues</td><td>60 s</td><td><code>tickIssues</code></td><td>sim</td></tr>
+<tr><td>Projeto</td><td>20 s</td><td><code>refreshOverview</code></td><td>não</td></tr>
+<tr><td>Mods antigos</td><td>10 s, até 6 olhadas</td><td><code>findLegacy</code></td><td>não</td></tr>
+</tbody></table></div>
+<h3>Páginas do frontend</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Superfície</th><th>Conteúdo</th></tr></thead>
+<tbody>
+<tr><td>Doca <code>ec-studio</code></td><td>46 colunas pedidas; cabeçalho, 5 abas, sub-abas, corpo e rodapé</td></tr>
+<tr><td>Workbench <code>ec-studio-wb</code></td><td><code>placement: full</code>; lista e detalhe, empilhados abaixo de 100 colunas</td></tr>
+<tr><td>Faixa acima do prompt</td><td>Recolhido: <code>── ec-studio [+] ctrl+x 0 abre</code>; aviso de issues prontas</td></tr>
+<tr><td>Status line</td><td>Só o chip do modo</td></tr>
+</tbody></table></div>
+
+<h2 id="fluxos">3. Fluxos</h2>
+<h3>Início da sessão</h3>
+<pre class="mermaid">
+flowchart TD
+A[session start] --&gt; B[Registra quatro comandos]
+B --&gt; C[Segue o tema do Omarchy]
+C --&gt; D[Zera busy armed help e filtro]
+D --&gt; E[Grava NORMAL no arquivo de modo]
+E --&gt; F[Liga os relogios]
+F --&gt; G{Painel foi recolhido}
+G -- sim --&gt; H[Fica recolhido]
+G -- nao --&gt; I[Fecha e abre a doca sem pedir foco]
+</pre>
+<p>Sem foco pedido, o motor só acomoda a doca a partir de 144 colunas; abaixo disso ela fica à espera.</p>
+<h3>Modos do teclado</h3>
+<pre class="mermaid">
+stateDiagram-v2
+[*] --&gt; NORMAL
+NORMAL --&gt; CODE : ctrl x 0 ou clique
+CODE --&gt; INSERT : foco num campo
+INSERT --&gt; CODE : Enter
+CODE --&gt; NORMAL : esc
+INSERT --&gt; NORMAL : esc
+</pre>
+<ul>
+<li>O modo é derivado: <code>syncMode</code> pergunta ao motor se o painel tem o foco e olha se o anel está num dos campos de <code>FIELDS</code> (<code>mode.ts:39</code>).</li>
+<li><code>esc</code> não gera evento; a saída é percebida pelo relógio de 1 s.</li>
+<li>Ao sair de CODE são desfeitos o segundo toque armado, a ajuda, o campo de filtro, os menus da aba Git e o campo do Manual.</li>
+</ul>
+<h3>Um desenho do painel</h3>
+<pre class="mermaid">
+sequenceDiagram
+participant M as Motor
+participant R as drawStudio
+participant C as makeCtx
+participant T as Aba
+participant F as Moldura
+M-&gt;&gt;R: ui render do Pane
+R-&gt;&gt;R: le atoms e calcula o modo
+R-&gt;&gt;C: cria o contexto
+R-&gt;&gt;T: desenha a aba primeiro
+T-&gt;&gt;C: registra linhas e teclas
+R-&gt;&gt;F: cabecalho ajuda e rodape
+F-&gt;&gt;C: le as teclas registradas
+R--&gt;&gt;M: arvore de elementos
+</pre>
+<p>A ordem é um contrato (<code>register.tsx</code>, antes do <code>try</code> da aba): o rodapé e a ajuda só conhecem as teclas depois que a aba desenhou. Uma aba que lança exceção vira uma linha de erro, e a moldura continua.</p>
+<h3>Tecla em CODE e confirmação de dois toques</h3>
+<pre class="mermaid">
+flowchart TD
+K[Tecla no CODE] --&gt; A{Tecla armada na legenda ou na aba}
+A -- sim --&gt; B[beforeKey desarma se for outra tecla]
+A -- letra ou digito sem uso --&gt; T[Armadilha engole a tecla]
+B --&gt; P[Executa a acao]
+P --&gt; Q{Acao destrutiva}
+Q -- nao --&gt; Z[Feito]
+Q -- sim primeiro toque --&gt; R[Arma e troca o rotulo]
+Q -- segundo toque em 5 s --&gt; Z
+</pre>
+<h3>Workbench</h3>
+<pre class="mermaid">
+flowchart TD
+A[ponto ou ctrl x 6 ou comando] --&gt; B{Workbench aberto}
+B -- nao --&gt; C[Guarda preview diff e documento da doca]
+C --&gt; D[Abre o segundo painel em tela cheia]
+D --&gt; E[O cursor abre o item na coluna direita]
+B -- sim --&gt; F[Fecha]
+F --&gt; G[Restaura o que a doca tinha]
+</pre>
+<h3>Tema</h3>
+<pre class="mermaid">
+flowchart TD
+A[A cada 2 s le theme.generation] --&gt; B{Mudou em relacao ao atom}
+B -- nao --&gt; C[Nada]
+B -- sim --&gt; D[Le colors.toml]
+D --&gt; E{Fundo e texto validos}
+E -- sim --&gt; F[Grava a paleta e chama theme set]
+E -- nao --&gt; G[Paleta Neon sem geracao]
+G --&gt; F
+</pre>
+<p>O ramo da paleta Neon grava geração vazia, o que faz a comparação falhar de novo no próximo ciclo (problema 2).</p>
+
+<h2 id="regras">4. Regras de negócio</h2>
+<ul>
+<li>Três modos. Em INSERT nenhuma tecla do mapa é armada: <code>hk</code> só devolve a tecla em CODE (<code>pane/context.tsx</code>).</li>
+<li>Atalhos do prompt: <code>ctrl+x 0</code> entra no CODE, <code>1</code> a <code>5</code> escolhem a aba, <code>6</code> abre o Workbench. Cada acorde usa uma ação do motor que a pessoa liga no <code>keybindings.json</code>.</li>
+<li>Pelo cabeçalho, o atalho de uma aba escondida troca a aba e mantém NORMAL; o da aba à mostra entra no CODE (<code>pane/context.tsx:119-131</code>). Com a doca numa guia oculta, <code>showTab</code> traz o painel em CODE (<code>mode.ts:152</code>).</li>
+<li>Trocar de aba zera cursor, filtro e ajuda. Sub-aba, pasta, aba e cursor sobrevivem a recolher e reabrir.</li>
+<li>Com a edição rápida aberta, trocar de aba, sub-aba, change ou arquivo é recusado (<code>isEditLocked</code>).</li>
+<li>Teclas comuns: <code>j k l h g [ ] . q - 0 r</code> e <code>1-5</code>. Uma tecla só aparece na legenda quando age ali.</li>
+<li>Duas ações na mesma tecla: a primeira registrada fica e a segunda vai para o log de depuração.</li>
+<li>Letras e dígitos sem uso são engolidos por botões armadilha, para não devolver o teclado ao prompt.</li>
+<li>Ação destrutiva ou que escreve fora da máquina: o mesmo toque duas vezes em até 5 s (<code>CONFIRM_MS</code>).</li>
+<li>O cursor dá a volta nas pontas; <code>g</code> alterna entre a primeira e a última linha; um cursor em linha que sumiu cai na primeira.</li>
+<li>Recolhido nesta sessão, o painel não reabre num reload.</li>
+<li>Workbench: lista com 40% da largura, no máximo 48 colunas; abaixo de 100 colunas empilha; sem <code>placement full</code> avisa e usa o espaço recebido. Git e Resumo do Projeto ficam numa coluna.</li>
+<li>Tema: fundo e texto em hexadecimal de 6 dígitos são obrigatórios; o texto apagado é aproximado do fundo até o motor deixar de recusar o contraste (<code>omarchy-theme.ts</code>).</li>
+<li>Badges de pasta mostram o pior estado: conflito, removido, modificado, novo, stage, ignorado (<code>badges.ts</code>).</li>
+<li>Fora de NORMAL o arquivo de modo é renovado a cada 20 s e vence em 60 s.</li>
+</ul>
+
+<h2 id="exemplos">5. Exemplos práticos</h2>
+<h3>Comandos no prompt</h3>
+<pre><code>/ec-studio       abre ou recolhe a doca
+/ec-workbench    abre ou fecha o Workbench (atalho: /ec-wb)
+/ec-projeto      resumo do projeto no chat</code></pre>
+<h3>Atalhos em ~/.claude/keybindings.json</h3>
+<pre><code>{
+  "bindings": [
+    { "context": "Global",
+      "bindings": {
+        "ctrl+x 0": "diff:previousSource",
+        "ctrl+x 3": "app:cycleDiffBase",
+        "ctrl+x 6": "settings:periodWeek"
+      } }
+  ]
+}</code></pre>
+<p>O conjunto completo está em <code>mods/ec-studio/keybindings.example.json</code>.</p>
+<h3>Cenário: revisar um diff sem tirar as mãos do teclado</h3>
+<pre><code>ctrl+x 2      troca para Diffs (fica em NORMAL se a aba estava escondida)
+ctrl+x 2      agora entra em CODE
+f             filtro; digite tests/ e Enter
+j j           desce o cursor
+y             põe o pedido de revisão do diff do cursor no prompt e devolve o teclado
+ctrl+x 6      Workbench: lista à esquerda, diff à direita
+q             fecha o Workbench, a doca volta como estava</code></pre>
+<h3>Cenário: ação de dois toques</h3>
+<pre><code>z    abortar? z de novo
+z    aborta o merge
+z j  o j desfaz o que estava armado</code></pre>
+<h3>Arquivo de modo lido por fora</h3>
+<pre><code>$ cat "$XDG_RUNTIME_DIR"/claude-mods/*/ec-studio.mode
+{"mode":"code","at":1797700000000}</code></pre>
+<h3>Tema do Omarchy</h3>
+<pre><code># ~/.local/state/omarchy/current/theme/colors.toml
+background = "#1a1b26"
+foreground = "#c0caf5"
+accent = "#7aa2f7"</code></pre>
+<h3>Acrescentar uma tecla a uma aba</h3>
+<pre><code>// na função que desenha a aba
+ctx.tabKey('refazer', 'o', 'refazer', () =&gt; refazer($))
+// e a mesma tecla em TAB_KEYS de hooks/tabs.ts, sem repetir uma tecla comum</code></pre>
+<p>O teste <code>every key a tab draws in CODE is in the map</code> e o <code>scripts/check-docs.mts</code> cobram o mapa e o README.</p>
+
+<h2 id="decisoes">6. Por que está implementado assim</h2>
+<div class="callout why"><strong>Um registro fino e um módulo por aba.</strong> Decisão D1 do design da change <code>port-ec-studio-claude-code</code>: nada de arquivo de milhares de linhas como o do <code>ec-spec</code>. Na prática o <code>register.tsx</code> ainda tem 502 linhas, porque concentra o quadro do painel e a faixa.</div>
+<div class="callout why"><strong>Contexto sem o motor dentro.</strong> <code>PaneCtx</code> não carrega <code>$</code>: o carregador de hooks só segue <code>$</code> através de um import para uma declaração de função (cabeçalho de <code>pane/context.tsx</code>). Pelo mesmo motivo os atoms são lidos e escritos só no arquivo que os declara.</div>
+<div class="callout why"><strong>Desenhar só lê.</strong> O render não grava estado; o modo é gravado por <code>syncMode</code>, no relógio e nos movimentos do próprio painel.</div>
+<div class="callout why"><strong>Workbench como segundo painel.</strong> Decisão D3: <code>placement full</code> em vez de um pane externo ou de alargar a doca. Os dois painéis leem os mesmos atoms, então não há estado a sincronizar.</div>
+<div class="callout why"><strong>Acordes emprestados.</strong> Um mod não tem tecla própria no prompt. Os sete acordes usam ações que só agem em janelas do Claude Code, herdadas do <code>ec-ide</code> e do <code>ec-spec</code> (D4). O custo é a pessoa precisar configurar o <code>keybindings.json</code>.</div>
+<div class="callout why"><strong>Armadilhas de teclado.</strong> O motor entrega ao prompt uma tecla não armada e tira o foco do painel; por isso cada letra e dígito sem uso vira um botão invisível.</div>
+<div class="callout why"><strong>Camada de espaços no rodapé.</strong> Change <code>fix-pane-footer-stale-text</code> (commit f635265): o motor só reescreve as células que um <code>Text</code> escreve. Uma camada de espaços limpa as duas linhas; a alternativa com <code>backgroundColor</code> foi rejeitada.</div>
+<div class="callout why"><strong>Cores por nome de tema.</strong> A spec <code>studio-pane-layout</code> manda pintar o painel com os nomes do tema do Claude Code e três acentos fixos. O tema do Omarchy entra por <code>$.theme.set</code>, no app todo, e não na paleta do painel.</div>
+<div class="callout why"><strong>make-colors.js copiado e não editado.</strong> Arquivo gerado a partir do design system, com hashes no cabeçalho. Evita dependência de pacote, ao custo de 1036 linhas vendorizadas.</div>
+<div class="callout why"><strong>Sem cópias do ui-kit.</strong> Decisão D12: com um mod só, <code>ui-kit.ts</code> é a única cópia.</div>
+
+<h2 id="analise">7. Análise crítica</h2>
+<h3>Pontos fortes</h3>
+<ul>
+<li>Fonte única do mapa de teclas (<code>tabs.ts</code>), cobrada por <code>tests/tabs.test.tsx</code> e <code>scripts/check-docs.mts</code>.</li>
+<li>Falha de uma aba isolada por <code>try</code> (<code>register.tsx:409-431</code>); hooks de evento com <code>.catch</code> que repassa.</li>
+<li>Boa cobertura de modos, confirmação, cursor, recolher e Workbench (<code>tests/modal.test.tsx</code>) e do rodapé (<code>tests/pane.test.tsx:185</code>).</li>
+<li>Comentários explicam as restrições do motor que justificam cada contorno.</li>
+</ul>
+<h3>Segurança</h3>
+<p>Não achei risco explorável no escopo: o núcleo não executa processos com entrada da pessoa e grava só o arquivo de modo. O ponto menor é o fallback em <code>/tmp</code> (problema 13).</p>
+<h3>Desempenho</h3>
+<p>O custo está nos relógios que não olham a visibilidade (problema 5) e no ciclo de tema com arquivo inválido (problema 2).</p>
+<h3>Consistência e acoplamento</h3>
+<ul>
+<li><code>drawStudio</code> conhece as cinco abas e monta <code>specData</code> e o Manual; incluir uma aba mexe em <code>register.tsx</code>, <code>tabs.ts</code>, <code>types</code>, <code>workbench/body.tsx</code> e no conjunto <code>armedKeys</code>, que lista os dígitos à mão.</li>
+<li><code>pane/context.tsx</code> importa estado de Specs, Issues e Manual para carregar sob demanda.</li>
+<li>O nome de cada campo de texto precisa estar em <code>FIELDS</code> (<code>mode.ts:39</code>); esquecer um faz as teclas do mapa continuarem armadas.</li>
+<li>Os dados das teclas existem duas vezes: <code>TAB_KEYS</code> e as chamadas <code>tabKey</code> de cada aba.</li>
+</ul>
+<h3>Testes</h3>
+<p>Os testes não foram executados nesta análise. O tema é a principal lacuna; não há teste para o clique no aviso de issues com edição aberta nem para os acordes com o painel recolhido.</p>
+
+<h2 id="resumo">8. Resumo e urgências</h2>
+<h3>Acertos</h3>
+<ul class="ok-list">
+<li>Mapa de teclas único, documentado e coberto por testes</li>
+<li>Modelo modal claro, com armadilhas que impedem o teclado de escapar em letras e dígitos</li>
+<li>Doca e Workbench desenhados pelo mesmo código sobre o mesmo estado</li>
+<li>Uma aba com erro não derruba o painel</li>
+<li>Confirmação de dois toques centralizada num só arquivo</li>
+</ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list">
+<li>A trava da edição rápida pode ser contornada e prender a navegação</li>
+<li>Ciclo de tema reaplicado sem fim quando o colors.toml não serve</li>
+<li>Atalhos e faixa com comportamento diferente da spec quando o painel está recolhido ou sem doca</li>
+<li>Releituras periódicas sem olhar a visibilidade</li>
+<li>Tema sem testes e lógica de estado git duplicada</li>
+</ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Aviso de issues leva à sub-aba Issues sem respeitar a edição rápida aberta, e a navegação fica travada</td><td><code>mods/ec-studio/hooks/register.tsx:269-275</code><br><code>mods/ec-studio/hooks/pane/context.tsx:92-99</code><br><code>mods/ec-studio/hooks/pane/context.tsx:149-152</code></td><td>Com a edição aberta em Docs, o clique muda para Issues com <code>editing</code> ainda verdadeiro. Voltar a Docs exige trocar de sub-aba, o que <code>isEditLocked</code> recusa; os botões gravar e cancelar só existem em Docs. <code>session.start</code> não zera <code>editing</code>. Sai só numa sessão nova ou se o arquivo editado sumir do disco (<code>spec/state.ts:277-281</code>). Deduzido por leitura, não reproduzido.</td><td>No <code>onPress</code>, chamar <code>isEditLocked</code> antes do <code>patch</code>, ou levar o aviso sem trocar de sub-aba; cobrir com teste.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>2</td><td>Com generation presente e colors.toml ausente ou inválido, o tema é reaplicado a cada 2 s para sempre</td><td><code>mods/ec-studio/hooks/register.tsx:65-78</code><br><code>mods/ec-studio/hooks/omarchy-theme.ts:175-185</code></td><td><code>loadTheme</code> devolve <code>NEON_THEME</code> com geração vazia; a comparação com a geração do disco falha em todo ciclo, com leitura de arquivos, escrita do atom e <code>$.theme.set</code>.</td><td>Devolver o Neon com a <code>generation</code> recebida (e rótulo próprio), ou guardar a última geração tentada.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>3</td><td>Com o painel recolhido, ctrl+x 1 a ctrl+x 6 não fazem nada</td><td><code>mods/ec-studio/hooks/register.tsx:286-326</code></td><td>Os botões com as ações das abas e do Workbench só existem no ramo não recolhido; recolhido, só <code>ctrl+x 0</code> está armado. A spec <code>studio-modal-keyboard</code> não faz essa exceção.</td><td>Desenhar os mesmos botões invisíveis também no ramo recolhido.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>4</td><td>Teclas [ ] e . vazam para o prompt quando não têm ação, e @ continua agindo com a ajuda aberta</td><td><code>mods/ec-studio/hooks/pane/chrome.tsx:196-226</code><br><code>mods/ec-studio/hooks/pane/cursor.ts:131-136</code><br><code>mods/ec-studio/hooks/register.tsx:434</code></td><td>As armadilhas cobrem só letras e dígitos. Em Arquivos, Diffs e Git, <code>[</code> e <code>]</code> não são armadas, e na ajuda nem <code>.</code>; a spec diz que tecla sem efeito não vai ao prompt. <code>silentKeys</code> é desenhado mesmo com a ajuda, então <code>@</code> envia ao prompt.</td><td>Incluir a pontuação do mapa nas armadilhas e não desenhar <code>silentKeys</code> quando <code>showHelp</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>Git e projeto são relidos de 6 em 6 s e de 20 em 20 s mesmo com o painel recolhido ou escondido</td><td><code>mods/ec-studio/hooks/register.tsx:133</code><br><code>mods/ec-studio/hooks/register.tsx:139</code><br><code>mods/ec-studio/hooks/repo.ts:141-240</code></td><td>Cada <code>refresh</code> dispara mais de dez processos git, mais um por arquivo não rastreado (até 50) e por worktree (até 10). OpenSpec e Issues já param quando escondidos.</td><td>Pular os relógios com o painel fechado e reler ao abrir; alongar o intervalo quando não há foco.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>Tema do Omarchy sem nenhum teste</td><td><code>mods/ec-studio/hooks/omarchy-theme.ts:35-186</code><br><code>mods/ec-studio/tests/world.tsx:169</code></td><td><code>parseColors</code>, <code>paletteOf</code>, <code>lookOf</code> e <code>loadTheme</code> não aparecem nos testes; eles só trocam <code>theme.set</code> por um dublê. O problema 2 passaria despercebido.</td><td>Testar paleta, fallback e a quantidade de chamadas a <code>theme.set</code> em ciclos seguidos.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>Estado git duplicado: Diffs pinta conflito como modificado ou como novo</td><td><code>mods/ec-studio/hooks/pane/context.tsx:77-86</code><br><code>mods/ec-studio/hooks/badges.ts:22-23</code><br><code>mods/ec-studio/hooks/git.ts:50</code><br><code>mods/ec-studio/hooks/pane/diff.tsx:114-115</code></td><td><code>statusColor</code> ignora conflito: <code>UU</code> sai em <code>warning</code> e <code>AA</code> em <code>success</code>, enquanto Arquivos mostra <code>!</code> em <code>error</code>. Há duas definições de <code>isConflict</code>.</td><td>Uma só função de badge (a de <code>badges.ts</code>) para Arquivos, Diffs e Git.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Sem Omarchy, o mod ainda impõe o visual Neon ao app no desktop e no celular</td><td><code>mods/ec-studio/hooks/register.tsx:111</code><br><code>mods/ec-studio/hooks/register.tsx:65-78</code><br><code>mods/ec-studio/hooks/omarchy-theme.ts:112-148</code></td><td>A sessão começa com <code>followTheme</code> forçado, que chama <code>$.theme.set</code> mesmo sem tema do Omarchy. Muda a aparência global sem opção de desligar; o README só fala do tema do Omarchy.</td><td>Não chamar <code>theme.set</code> quando a geração é vazia, ou tornar a escolha configurável.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>Abaixo de 144 colunas a faixa recolhida não aparece no início da sessão</td><td><code>mods/ec-studio/hooks/register.tsx:126-132</code><br><code>mods/ec-studio/hooks/register.tsx:286-303</code><br><code>openspec/specs/studio-pane-layout/spec.md:65</code></td><td><code>openPane</code> marca o painel como não recolhido mesmo quando o motor não o acomoda, e a faixa desenha só botões de tamanho zero. O cenário Terminal estreito da spec pede a faixa. Deduzido por leitura.</td><td>Usar o resultado de <code>$.ui.open</code> (ou <code>$.ui.panes</code>) para desenhar a faixa quando a doca não está colocada.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>10</td><td>Com edição aberta, o atalho da aba já à mostra não entra no CODE</td><td><code>mods/ec-studio/hooks/pane/context.tsx:119-125</code></td><td><code>isEditLocked</code> roda antes de comparar a aba: aparece o aviso de gravar ou cancelar embora nada fosse mudar.</td><td>Só bloquear quando <code>tab</code> for diferente da atual, como <code>showTab</code> faz.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>Ação armada por clique guarda a última tecla, não a tecla da ação</td><td><code>mods/ec-studio/hooks/confirm.ts:21-43</code><br><code>mods/ec-studio/hooks/confirm.ts:68-73</code></td><td><code>armedBy</code> recebe o <code>pressingKey</code> antigo. Depois de armar com o mouse, a tecla certa pode desarmar e rearmar, pedindo um terceiro toque.</td><td>Passar a tecla da ação para <code>confirmed</code>, ou limpar <code>pressingKey</code> após cada uso.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>Estado aberto do Workbench vive só na memória do módulo</td><td><code>mods/ec-studio/hooks/mode.ts:20</code><br><code>mods/ec-studio/hooks/workbench/workbench.tsx:21</code><br><code>mods/ec-studio/hooks/register.tsx:130</code></td><td>Inferência: após um reload com o Workbench aberto, <code>isWbOpen</code> volta a falso, o foco e a rolagem vão para a doca, e o início da sessão fecha só a doca.</td><td>No <code>session.start</code>, fechar também <code>WB_PANE</code> ou recuperar o estado por <code>$.ui.panes</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>13</td><td>Sem XDG_RUNTIME_DIR o arquivo de modo vai para um caminho compartilhado em /tmp</td><td><code>mods/ec-studio/hooks/ui-kit.ts:117-119</code><br><code>mods/ec-studio/hooks/mode.ts:48-55</code></td><td><code>/tmp/claude-mods/</code> pode ser criado antes por outro usuário da máquina. O conteúdo é só o modo, e o id da sessão dificulta adivinhar o caminho.</td><td>Cair para um diretório do próprio usuário.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>14</td><td>Código sem uso e comentários desatualizados</td><td><code>mods/ec-studio/hooks/ui-kit.ts:95</code><br><code>mods/ec-studio/hooks/ui-kit.ts:106-166</code><br><code>mods/ec-studio/hooks/omarchy-theme.ts:81-86</code><br><code>mods/ec-studio/hooks/register.tsx:109-110</code><br><code>mods/ec-studio/hooks/tabs.ts:3-4</code><br><code>mods/ec-studio/hooks/pane/chrome.tsx:195</code><br><code>mods/ec-studio/hooks/icons.ts:4</code></td><td><code>segWidth</code>, <code>MODE_MODS</code>, <code>parseMode</code> e <code>activeMode</code> não têm chamador; <code>orange</code>, <code>muted</code> e <code>ink</code> da paleta não são lidos. Os comentários dizem que o terminal recebe as cores pelo painel, que <code>tabs.test.tsx</code> confere o exemplo de atalhos (é o <code>check-docs.mts</code>), que o cabeçalho arma <code>1–4</code> e que os glifos são escapes.</td><td>Remover o que não tem uso e corrigir os comentários; rever a frase do README de que outros mods leem o arquivo de modo.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>15</td><td>Spec de teclado diverge do código: Backspace não volta nível e [ ] vale também no Projeto</td><td><code>openspec/specs/studio-modal-keyboard/spec.md</code><br><code>mods/ec-studio/hooks/pane/cursor.ts:121-136</code></td><td>Não há tratamento de Backspace no mod; a spec cita <code>[ ]</code> só para a aba Specs, e o código também as usa no Projeto.</td><td>Atualizar a spec.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody></table></div>
+
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

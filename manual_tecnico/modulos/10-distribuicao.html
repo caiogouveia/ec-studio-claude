@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10 · Distribuição, release e scripts — Manual Técnico</title>
+<link rel="stylesheet" href="../assets/style.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+<script src="../assets/diagramas.js?v=1" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (window.mermaid) { mermaid.initialize(window.manualMermaidConfig ? window.manualMermaidConfig(dark) : { startOnLoad: true, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' }); }
+  });
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Manual Técnico <small>Módulo 10</small></div>
+  <nav><a href="../index.html">← Índice</a><a href="../index.html#consolidado">Consolidado</a></nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <h4>Nesta página</h4>
+    <ol>
+      <li><a href="#visao-geral">1. Visão geral</a></li>
+      <li><a href="#componentes">2. Componentes</a></li>
+      <li><a href="#fluxos">3. Fluxos</a></li>
+      <li><a href="#regras">4. Regras de negócio</a></li>
+      <li><a href="#exemplos">5. Exemplos práticos</a></li>
+      <li><a href="#decisoes">6. Por que está assim</a></li>
+      <li><a href="#analise">7. Análise crítica</a></li>
+      <li><a href="#resumo">8. Resumo e urgências</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <h1>Distribuição, release e scripts</h1>
+    <p class="lead">Como o ec-studio é empacotado, publicado, instalado, atualizado e migrado: marketplace próprio, manifesto do plugin, scripts de shell e de conferência.</p>
+    <p class="meta">Escopo: <code>scripts/*</code> · <code>.claude-plugin/*</code> · <code>mods/ec-studio/.claude-plugin/*</code> · <code>mods/ec-studio/hooks/hooks.json</code> · <code>mods/ec-studio/keybindings.example.json</code></p>
+
+    <h2 id="visao-geral">1. Visão geral</h2>
+    <p>O repositório privado <code>eusener/ec-studio-claude</code> é ao mesmo tempo o código do mod e o seu <strong>marketplace</strong> do Claude Code. Publicar é rodar um script no <code>main</code>; receber a versão nova em outra máquina é rodar outro. O módulo também resolve a transição de quem usava <code>ec-ide</code> e <code>ec-spec</code>, sem painéis nem atalhos duplicados.</p>
+    <p><strong>Usuários:</strong> quem mantém o mod (publica e confere) e quem o usa em uma ou várias máquinas (instala, atualiza, migra, configura os atalhos).</p>
+    <h3>Submódulos</h3>
+<div class="grid">
+<div class="card"><h3>Empacotamento</h3><p>Manifestos do marketplace e do plugin, ponto de entrada dos hooks.</p></div>
+<div class="card"><h3>Publicação</h3><p><code>release.sh</code>: validar, testar, versionar, marcar, enviar e atualizar.</p></div>
+<div class="card"><h3>Atualização e migração</h3><p><code>update.sh</code>, com o modo <code>--migrate</code>.</p></div>
+<div class="card"><h3>Atalhos</h3><p><code>install-keybindings.sh</code> e o arquivo de exemplo.</p></div>
+<div class="card"><h3>Conferências</h3><p><code>check-docs.mts</code>, <code>check-merge-preview.mts</code> e <code>test-scripts.sh</code>.</p></div>
+</div>
+<p><strong>Fronteiras:</strong> o mapa de teclas (<code>tabs.ts</code>) e o registro do painel são do módulo 01; a previsão de merge é dos módulos 03 e 04; o <code>manual.py</code> e seus testes são do módulo 08; a pasta <code>media/</code> é do módulo 11.</p>
+
+    <h2 id="componentes">2. Componentes</h2>
+    <p>O módulo não tem endpoints HTTP, controllers, services, models, tabelas, jobs, agendamentos nem páginas de frontend. Os componentes são manifestos, scripts de linha de comando e um aviso na sessão.</p>
+    <h3>Manifestos e configuração</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Arquivo</th><th>Papel</th><th>Conteúdo relevante</th></tr></thead>
+<tbody>
+<tr><td><code>.claude-plugin/marketplace.json</code></td><td>Marketplace <code>ec-studio</code></td><td>Um plugin, com <code>source</code> <code>./mods/ec-studio</code>.</td></tr>
+<tr><td><code>mods/ec-studio/.claude-plugin/plugin.json</code></td><td>Manifesto do plugin</td><td>Nome, <code>version</code> (0.5.1), descrição, autor, licença Apache-2.0 e <code>types</code>.</td></tr>
+<tr><td><code>mods/ec-studio/hooks/hooks.json</code></td><td>Entrada do mod</td><td><code>modules: ["./register.tsx"]</code>.</td></tr>
+<tr><td><code>mods/ec-studio/keybindings.example.json</code></td><td>Atalhos de exemplo</td><td>Sete acordes <code>ctrl+x 0</code> a <code>6</code> no contexto <code>Global</code>.</td></tr>
+<tr><td><code>mods/ec-studio/.claude-plugin/types/</code></td><td>Tipos gerados</td><td>Ignorados pelo git; o <code>tsconfig.json</code> do mod estende o que há ali.</td></tr>
+</tbody>
+</table></div>
+<h3>Comandos (scripts)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Script</th><th>Uso</th><th>Exige</th><th>O que altera</th></tr></thead>
+<tbody>
+<tr><td><code>scripts/release.sh</code></td><td><code>[patch|minor|major] [-m "msg"]</code></td><td><code>jq</code>, <code>git</code>, <code>claude</code>, <code>node</code>, <code>python3</code> (para os testes)</td><td><code>plugin.json</code>, commit, tag, GitHub e cópia instalada.</td></tr>
+<tr><td><code>scripts/update.sh</code></td><td><code>[--migrate]</code></td><td><code>jq</code>, <code>claude</code></td><td>Plugins e marketplaces; com <code>--migrate</code>, também o <code>keybindings.json</code>.</td></tr>
+<tr><td><code>scripts/install-keybindings.sh</code></td><td><code>[--prune [--yes]]</code></td><td><code>jq</code></td><td><code>keybindings.json</code> em <code>CLAUDE_CONFIG_DIR</code> ou <code>~/.claude</code>, com <code>.bak</code>.</td></tr>
+<tr><td><code>scripts/check-docs.mts</code></td><td><code>node scripts/check-docs.mts</code></td><td>Node com remoção de tipos</td><td>Nada.</td></tr>
+<tr><td><code>scripts/check-merge-preview.mts</code></td><td><code>node scripts/check-merge-preview.mts</code></td><td>Node com <code>registerHooks</code>, <code>git</code></td><td>Só um repositório temporário.</td></tr>
+<tr><td><code>scripts/test-scripts.sh</code></td><td><code>scripts/test-scripts.sh</code></td><td><code>jq</code>, <code>python3</code></td><td>Só um <code>HOME</code> temporário.</td></tr>
+</tbody>
+</table></div>
+<h3>Peças dentro do mod ligadas à distribuição</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Arquivo</th><th>Função</th></tr></thead>
+<tbody>
+<tr><td><code>mods/ec-studio/hooks/version.ts</code></td><td><code>readVersion</code> lê a versão do manifesto, uma vez por carga, para a régua do painel.</td></tr>
+<tr><td><code>mods/ec-studio/hooks/legacy.ts</code></td><td><code>watchLegacy</code> procura os arquivos de modo do <code>ec-ide</code> e do <code>ec-spec</code> e avisa uma vez por sessão.</td></tr>
+</tbody>
+</table></div>
+
+    <h2 id="fluxos">3. Fluxos</h2>
+    <h3>Publicação (release.sh)</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Argumentos e pré-condições] --> B{Branch main}
+  B -- não --> X[Para sem alterar]
+  B -- sim --> C{Há algo novo no mod}
+  C -- não --> X
+  C -- sim --> D[Validar o plugin]
+  D --> E[Testar o mod]
+  E --> F[Conferir a documentação]
+  F --> G[Testar os scripts]
+  G --> H[Subir a versão no plugin.json]
+  H --> I[Commit e tag]
+  I --> J[Push do main e da tag]
+  J --> K{Marketplace adicionado}
+  K -- não --> L[Mostra como instalar]
+  K -- sim --> M[Atualiza marketplace e plugin]
+</pre>
+<p>Qualquer falha de D a G encerra o script pelo <code>set -e</code> antes de tocar no manifesto. De H em diante não há desfazer automático.</p>
+
+    <h3>Migração (update.sh --migrate)</h3>
+<pre class="mermaid">
+flowchart TD
+  A[Marketplace ec-studio presente] --> B[Instala o ec-studio]
+  B -- falhou --> X[Para e mantém os antigos]
+  B -- ok --> C[Desinstala ec-ide e ec-spec]
+  C --> D[Remove os marketplaces antigos]
+  D --> E[Junta os atalhos do ec-studio]
+  E --> F[Poda os atalhos exclusivos antigos]
+  F --> G[Pede para reiniciar ou recarregar]
+</pre>
+<p>Sem <code>--migrate</code>, o script só atualiza o marketplace e o plugin; se o plugin não estiver instalado, mostra os comandos e sai com código 1.</p>
+
+    <h3>Junção e poda de atalhos</h3>
+<pre class="mermaid">
+flowchart TD
+  A[install-keybindings] --> B{Modo prune}
+  B -- não --> C{Arquivo existe}
+  C -- não --> D[Copia o exemplo]
+  C -- sim --> E{JSON válido e gravável}
+  E -- não --> X[Erro sem gravar]
+  E -- sim --> F{Falta algum atalho}
+  F -- não --> G[Nada muda]
+  F -- sim --> H[Backup e junção]
+  B -- sim --> I[Lista os pares antigos]
+  I --> J{Confirmado ou yes}
+  J -- não --> G
+  J -- sim --> K[Backup e remoção]
+</pre>
+
+    <h3>Aviso de convivência</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant S as Sessão
+  participant L as legacy.ts
+  participant D as Pasta da sessão
+  S->>L: início
+  loop até 6 olhadas a cada 10 segundos
+    L->>D: procura ec-ide.mode e ec-spec.mode
+    D-->>L: instante gravado
+  end
+  L-->>S: aviso único se o arquivo for recente
+</pre>
+
+    <h2 id="regras">4. Regras de negócio</h2>
+    <h3>Publicação</h3>
+    <ul>
+      <li>Só no branch <code>main</code> (<code>release.sh:33</code>).</li>
+      <li>Publica se há mudança não commitada em <code>mods/ec-studio/</code>, se ainda não há tag ou se o mod mudou desde a última tag <code>ec-studio-v*</code> (<code>release.sh:36-42</code>).</li>
+      <li>O incremento padrão é <code>patch</code>; <code>minor</code> zera o patch e <code>major</code> zera os dois.</li>
+      <li>Mensagem padrão: <code>chore(ec-studio): versão X.Y.Z</code>.</li>
+      <li>Mudanças fora de <code>mods/</code> não geram release: são commit e push comuns.</li>
+    </ul>
+    <h3>Instalação, atualização e migração</h3>
+    <ul>
+      <li>O identificador é <code>ec-studio@ec-studio</code>; o repositório é privado e exige credencial git para o github.com.</li>
+      <li>O novo é instalado antes de os antigos saírem, para a máquina nunca ficar sem painel.</li>
+      <li>Cada passo confere o estado antes de agir; repetir a migração não muda nada.</li>
+      <li>Nenhuma tecla do usuário é sobrescrita: conflito gera aviso.</li>
+      <li>A poda remove só o par exato tecla e ação: <code>ctrl+x 7</code> <code>settings:sortByTokens</code>, <code>8</code> <code>modelPicker:decreaseEffort</code> e <code>9</code> <code>modelPicker:increaseEffort</code>.</li>
+      <li>Toda gravação num arquivo existente cria antes <code>keybindings.json.&lt;data-hora&gt;.bak</code>, sem sobrescrever cópias.</li>
+      <li>A criação do arquivo, quando ele não existe, é uma cópia do exemplo.</li>
+    </ul>
+    <h3>Conferência da documentação</h3>
+    <ul>
+      <li>Os atalhos do exemplo precisam ser iguais a <code>CHORDS</code> do <code>tabs.ts</code>.</li>
+      <li>Toda tecla do mapa aparece na seção Teclado do README do mod, e todo acorde é citado.</li>
+      <li>Cada seção de aba precisa conter uma lista fixa de termos.</li>
+    </ul>
+
+    <h2 id="exemplos">5. Exemplos práticos</h2>
+    <h3>Instalar numa máquina nova</h3>
+<pre><code>gh auth login
+gh auth setup-git
+claude plugin marketplace add eusener/ec-studio-claude
+claude plugin install ec-studio@ec-studio
+# para os atalhos, num clone do repositório:
+git clone https://github.com/eusener/ec-studio-claude
+ec-studio-claude/scripts/install-keybindings.sh</code></pre>
+<h3>Publicar</h3>
+<pre><code>scripts/release.sh                                        # 0.5.1 -&gt; 0.5.2
+scripts/release.sh minor -m "feat(ec-studio): nova aba"   # 0.5.1 -&gt; 0.6.0</code></pre>
+<p>Se o push falhar, hoje a saída é manual: conferir o estado com <code>git log</code> e <code>git ls-remote --tags origin</code> e, depois de resolver a causa, enviar o <code>main</code> e a tag criada (ver problema 2).</p>
+<h3>Atualizar e migrar</h3>
+<pre><code>scripts/update.sh
+scripts/update.sh --migrate
+scripts/install-keybindings.sh --prune        # lista e pergunta (s/N)</code></pre>
+<h3>Saída típica de um conflito de tecla</h3>
+<pre><code>  ⚠ ctrl+x 5 já faz chat:stash; mantido (o settings:periodDay do ec-studio fica sem tecla)</code></pre>
+<h3>Conferir antes de publicar</h3>
+<pre><code>claude plugin validate mods/ec-studio
+claude plugin test mods/ec-studio
+node scripts/check-docs.mts
+node scripts/check-merge-preview.mts   # o release não roda este
+scripts/test-scripts.sh</code></pre>
+
+    <h2 id="decisoes">6. Por que está implementado assim</h2>
+<div class="callout why"><strong>Um repositório que é o próprio marketplace</strong>Um plugin só, apontado por caminho relativo. O vídeo, os scripts e o <code>openspec/</code> ficam fora da pasta do mod para não irem no plugin (design da change do vídeo). Trade-off: os scripts também não vão.</div>
+<div class="callout why"><strong>Versão como único gatilho de atualização, com tag própria</strong>O release sobe a versão e cria <code>ec-studio-v&lt;versão&gt;</code>, que serve de base para saber se há algo novo e de âncora para a release do vídeo. O prefixo segue o padrão dos mods antigos (inferência).</div>
+<div class="callout why"><strong>Testes antes do bump</strong>Exigência da spec <code>studio-distribution</code>: uma falha não pode deixar versão, commit ou tag. Os testes do <code>manual.py</code> entraram como seção do <code>test-scripts.sh</code> em vez de um passo novo.</div>
+<div class="callout why"><strong>Instalar antes de desinstalar</strong>Com repositório privado, a instalação é o passo que mais falha (credencial). Falhando ali, nada mais muda (design D11).</div>
+<div class="callout why"><strong>Poda com pares embutidos no script</strong>Os mods antigos já estarão desinstalados na hora da poda, então os pares deles ficam fixos no script, com os commits de origem. Só o par idêntico sai, para preservar personalizações.</div>
+<div class="callout why"><strong>Gravação por cat em vez de mv no keybindings.json</strong>Mantém permissões e um eventual link simbólico do arquivo (inferência). O preço é não ser atômico; o <code>.bak</code> cobre a recuperação.</div>
+<div class="callout why"><strong>Atalhos emprestam ações do motor</strong>Um mod não tem tecla própria a partir do prompt; por isso o usuário liga acordes <code>ctrl+x</code> a ações que só agem em janelas do Claude Code. O instalador não sobrescreve porque o arquivo é do usuário.</div>
+<div class="callout why"><strong>Conferências em Node, fora do claude plugin test</strong>O carregador de testes do plugin recusa importar <code>.json</code> e <code>.md</code> e não abre processos, daí os dois <code>.mts</code>.</div>
+<div class="callout why"><strong>Aviso de legado pelo arquivo de modo</strong>O ec-studio não lê estado dos mods antigos; o arquivo de modo gravado na sessão é só o sinal de que eles estão carregados.</div>
+
+    <h2 id="analise">7. Análise crítica</h2>
+    <h3>Pontos fortes</h3>
+    <ul>
+      <li>Os scripts usam <code>set -euo pipefail</code> e passam valores ao <code>jq</code> por <code>--arg</code> e <code>--argjson</code>.</li>
+      <li>A migração tem teste com <code>claude</code> falso cobrindo caminho feliz, repetição e falha de instalação (<code>test-scripts.sh:52-74</code>).</li>
+      <li>Não há segredos nos manifestos nem nos scripts; a autenticação fica no <code>gh</code> e no git.</li>
+    </ul>
+    <h3>Segurança e integridade</h3>
+    <p>O maior risco é publicar conteúdo não pretendido: <code>git commit</code> sem caminho (<code>release.sh:65</code>) leva o índice inteiro, e <code>git add -- "$dir"</code> (<code>release.sh:64</code>) inclui qualquer arquivo novo não ignorado dentro do mod. O repositório privado limita o alcance, mas não desfaz a publicação.</p>
+    <h3>Robustez</h3>
+    <p>A sequência versão, commit, tag e push não é transacional. Além do push, uma falha no commit (um hook, por exemplo) deixa o <code>plugin.json</code> já alterado, e a próxima execução sobe a versão outra vez (inferência pela leitura de <code>release.sh:62-65</code>). O release também envia junto qualquer commit do <code>main</code> ainda não enviado.</p>
+    <h3>Testes</h3>
+    <p>Não há pasta <code>.github</code>, portanto não há integração contínua: tudo depende de rodar o release na máquina de quem publica. O <code>claude</code> falso não simula escopos de instalação. Nenhum teste nem script foi executado para esta análise; só trechos de <code>jq</code> foram reproduzidos em arquivos temporários.</p>
+    <h3>Desempenho, acoplamento, duplicação e código morto</h3>
+    <ul>
+      <li>Desempenho não é uma preocupação: são scripts curtos e manuais.</li>
+      <li>Os acordes aparecem no <code>tabs.ts</code>, no exemplo e no README; a duplicação é controlada pelo <code>check-docs.mts</code>.</li>
+      <li>O <code>check-docs.mts</code> depende dos títulos do README e de uma lista fixa de termos (<code>check-docs.mts:48-56</code>): renomear uma seção quebra o release.</li>
+      <li><code>LICENSE</code> e <code>NOTICE</code> são cópias idênticas na raiz e no mod, o que faz sentido porque só a pasta do mod é distribuída.</li>
+      <li>O <code>legacy.ts</code> e o <code>--migrate</code> servem só à transição e podem sair quando nenhuma máquina usar os mods antigos (inferência). Não há código morto hoje.</li>
+    </ul>
+
+    <h2 id="resumo">8. Resumo e urgências</h2>
+    <h3>Acertos</h3>
+<ul class="ok-list"><li>Validação, testes e documentação rodam antes de qualquer alteração de versão.</li><li>A migração instala o novo antes de remover os antigos e pode ser repetida.</li><li>Atalhos do usuário são preservados, com aviso de conflito e backup com data e hora.</li><li>A migração tem teste isolado, com HOME temporário e claude falso.</li><li>A igualdade entre mapa de teclas, exemplo de atalhos e README é conferida automaticamente.</li></ul>
+<h3>Erros / fragilidades</h3>
+<ul class="bad-list"><li>O commit do release não é restrito à pasta do mod.</li><li>O release não se recupera de um push que falhou.</li><li>Falhas do claude e um keybindings.json vazio podem terminar em mensagem de sucesso.</li><li>O release.sh não tem teste e a conferência da previsão de merge fica de fora.</li><li>Os scripts não chegam a quem instala só o plugin, e isso não é explicado.</li></ul>
+<h3>Problemas a corrigir</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>O commit do release leva tudo o que já estiver no índice do git, não só a pasta do mod</td><td><code>scripts/release.sh:64-65</code></td><td>Um arquivo de fora de <code>mods/ec-studio/</code> preparado antes vai para o commit de versão, recebe a tag e é enviado ao GitHub. Contraria o README, que diz que o commit leva só essa pasta.</td><td>Usar <code>git commit -m … -- "$dir"</code>, ou parar se <code>git diff --cached --name-only</code> mostrar caminhos fora de <code>$dir</code>.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>2</td><td>Push recusado deixa versão, commit e tag locais, e rodar o release de novo responde que não há nada a publicar; o envio não é atômico</td><td><code>scripts/release.sh:68</code><br><code>scripts/release.sh:36-42</code></td><td>Depois de uma falha, a publicação só termina à mão. Pelo comportamento documentado do git (inferência, não reproduzido), sem <code>--atomic</code> a tag pode subir mesmo com o <code>main</code> recusado por estar atrás do remoto.</td><td>Conferir antes do bump se o <code>main</code> não está atrás do <code>origin</code>; usar <code>git push --atomic</code>; reconhecer a tag local ainda não enviada e retomar o push.</td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>3</td><td>keybindings.json vazio passa na validação e o script diz que juntou os atalhos, sem gravar nenhum</td><td><code>scripts/install-keybindings.sh:45</code><br><code>scripts/install-keybindings.sh:101-122</code></td><td>Falso sucesso: o arquivo continua vazio. <code>jq empty</code> aceita entrada vazia, <code>missing</code> fica vazio e o teste <code>-eq 0</code> só emite um erro do shell. Reproduzido com as mesmas expressões num arquivo temporário.</td><td>Tratar arquivo vazio ou só com espaços como inexistente (<code>[ ! -s "$target" ]</code>) ou exigir um objeto com <code>jq -e 'type == "object"'</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>4</td><td>Mod antigo instalado em escopo project ou local interrompe a migração (inferência)</td><td><code>scripts/update.sh:45-46</code></td><td><code>claude plugin uninstall</code> usa o escopo <code>user</code> por padrão. A listagem considera o id sem olhar o escopo, a desinstalação tende a falhar e o <code>set -e</code> para o script com os painéis duplicados e os atalhos sem ajuste.</td><td>Ler o escopo em <code>claude plugin list --json</code> e passar <code>--scope</code>, ou avisar o comando manual e seguir.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>Falha do comando de listagem do claude é tratada como "não instalado"</td><td><code>scripts/update.sh:31-32</code><br><code>scripts/release.sh:70</code></td><td>Na migração, um erro ao listar faz pular a desinstalação e ainda imprimir "Migração feita". No release, imprime que o marketplace não está adicionado e sai com código 0.</td><td>Capturar a saída da listagem uma vez, abortar se o comando falhar e só então filtrar com <code>jq</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>O release não roda a conferência da previsão de merge nem checagem de tipos</td><td><code>scripts/release.sh:44-51</code></td><td><code>check-merge-preview.mts</code> é o único teste do <code>previewMerge</code> contra um git real e depende de alguém lembrar de rodá-lo. Uma regressão pode ser publicada.</td><td>Chamar <code>node scripts/check-merge-preview.mts</code> no <code>release.sh</code> e avaliar um <code>tsc --noEmit</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>release.sh e o modo comum do update.sh não têm teste automatizado</td><td><code>scripts/test-scripts.sh:52-74</code></td><td>Justamente o script que commita, cria tag e faz push só foi verificado à mão. Os dois problemas de urgência alta não seriam pegos.</td><td>Testar o <code>release.sh</code> num repositório temporário com <code>origin</code> local e o <code>claude</code> falso; cobrir também o <code>update.sh</code> sem argumentos.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório</td><td><code>.claude-plugin/marketplace.json:9</code><br><code>mods/ec-studio/hooks/legacy.ts:30</code><br><code>README.md:34</code></td><td>O plugin instalado contém só <code>mods/ec-studio/</code>. O aviso pede <code>scripts/update.sh --migrate</code>, que não existe na máquina sem um clone.</td><td>Dizer "no clone do repositório" no README e no aviso, com o <code>git clone</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>Com dois blocos Global no keybindings.json, os atalhos do ec-studio entram em todos e podem encobrir uma tecla personalizada</td><td><code>scripts/install-keybindings.sh:117-118</code></td><td>O aviso diz que a tecla do usuário foi mantida, mas o outro bloco recebe a ação do ec-studio. Qual bloco vence depende do Claude Code (inferência).</td><td>Acrescentar só as teclas ausentes, em um único bloco Global.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>10</td><td>A versão mínima do Node para os dois scripts .mts não é declarada nem conferida</td><td><code>scripts/check-docs.mts:9</code><br><code>scripts/check-merge-preview.mts:8</code></td><td>Num Node sem remoção de tipos ou sem <code>module.registerHooks</code>, o release para com um erro pouco claro.</td><td>Documentar a versão mínima e conferi-la no <code>release.sh</code>, como já é feito com o <code>jq</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>Falha da migração dentro do teste encerra o test-scripts.sh sem mostrar a saída</td><td><code>scripts/test-scripts.sh:53</code><br><code>scripts/test-scripts.sh:10</code></td><td>O <code>set -e</code> mata o script e o <code>trap</code> apaga o arquivo <code>out</code>; o diagnóstico se perde.</td><td>Envolver a chamada em <code>if</code> e imprimir <code>$work/out</code> na falha.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts</td><td><code>mods/ec-studio/hooks/tabs.ts:4</code><br><code>mods/ec-studio/tests/tabs.test.tsx:112-113</code></td><td>Pode levar alguém a achar que <code>claude plugin test</code> cobre o arquivo de exemplo.</td><td>Corrigir o comentário para citar <code>scripts/check-docs.mts</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody>
+</table></div>
+  </main>
+</div>
+<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+</body>
+</html>

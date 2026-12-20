@@ -1,0 +1,32 @@
+MODULO: 01 · Núcleo do painel, teclado e tema
+ARQUIVO: 01-nucleo-painel.html
+DESCRICAO: Casca do ec-studio que registra hooks e comandos, controla o teclado modal, desenha a moldura do painel e do Workbench e aplica o tema.
+SUBMODULOS: registro e desenho, modos e painéis, teclado e confirmação, moldura e filtro, Workbench, tema e visual, apoio
+ACERTOS:
+- Mapa de teclas único, documentado e coberto por testes
+- Modelo modal claro, com armadilhas que impedem o teclado de escapar em letras e dígitos
+- Doca e Workbench desenhados pelo mesmo código sobre o mesmo estado
+- Uma aba com erro não derruba o painel
+- Confirmação de dois toques centralizada num só arquivo
+ERROS:
+- A trava da edição rápida pode ser contornada e prender a navegação
+- Ciclo de tema reaplicado sem fim quando o colors.toml não serve
+- Atalhos e faixa com comportamento diferente da spec quando o painel está recolhido ou sem doca
+- Releituras periódicas sem olhar a visibilidade
+- Tema sem testes e lógica de estado git duplicada
+PROBLEMAS:
+- Alta | Aviso de issues leva à sub-aba Issues sem respeitar a edição rápida aberta, e a navegação fica travada | mods/ec-studio/hooks/register.tsx:269-275
+- Média | Com generation presente e colors.toml ausente ou inválido, o tema é reaplicado a cada 2 s para sempre | mods/ec-studio/hooks/register.tsx:65-78
+- Média | Com o painel recolhido, ctrl+x 1 a ctrl+x 6 não fazem nada | mods/ec-studio/hooks/register.tsx:286-326
+- Média | Teclas [ ] e . vazam para o prompt quando não têm ação, e @ continua agindo com a ajuda aberta | mods/ec-studio/hooks/pane/chrome.tsx:196-226
+- Média | Git e projeto são relidos de 6 em 6 s e de 20 em 20 s mesmo com o painel recolhido ou escondido | mods/ec-studio/hooks/register.tsx:133
+- Média | Tema do Omarchy sem nenhum teste | mods/ec-studio/hooks/omarchy-theme.ts:35-186
+- Média | Estado git duplicado: Diffs pinta conflito como modificado ou como novo | mods/ec-studio/hooks/pane/context.tsx:77-86
+- Média | Sem Omarchy, o mod ainda impõe o visual Neon ao app no desktop e no celular | mods/ec-studio/hooks/register.tsx:111
+- Média | Abaixo de 144 colunas a faixa recolhida não aparece no início da sessão | mods/ec-studio/hooks/register.tsx:126-132
+- Baixa | Com edição aberta, o atalho da aba já à mostra não entra no CODE | mods/ec-studio/hooks/pane/context.tsx:119-125
+- Baixa | Ação armada por clique guarda a última tecla, não a tecla da ação | mods/ec-studio/hooks/confirm.ts:21-43
+- Baixa | Estado aberto do Workbench vive só na memória do módulo | mods/ec-studio/hooks/mode.ts:20
+- Baixa | Sem XDG_RUNTIME_DIR o arquivo de modo vai para um caminho compartilhado em /tmp | mods/ec-studio/hooks/ui-kit.ts:117-119
+- Baixa | Código sem uso e comentários desatualizados | mods/ec-studio/hooks/ui-kit.ts:95
+- Baixa | Spec de teclado diverge do código: Backspace não volta nível e [ ] vale também no Projeto | openspec/specs/studio-modal-keyboard/spec.md
