@@ -1,31 +1,37 @@
 MODULO: 06 · Issues do GitHub
 ARQUIVO: 06-issues.html
-DESCRICAO: Lista e trata as issues do GitHub no painel pelo gh, ligando-as às changes do OpenSpec.
-SUBMODULOS: Ponte com o gh, Estado e leitura, Sub-aba Issues, Nova issue
+DESCRICAO: Lista e trata as issues do GitHub no painel pelo gh, agrupadas por urgência, ligando-as às changes do OpenSpec e aos problemas do Manual Técnico.
+SUBMODULOS: Ponte com o gh, Estado e leitura, Sub-aba Issues, Nova issue, Problemas do manual
 ACERTOS:
 - Tudo passa pelo gh da pessoa, por argv e sem shell; o mod não pede, lê nem guarda token.
-- Toda escrita no GitHub (criar, comentar, fechar) exige dois toques; Enter no campo só guarda o texto.
-- Criação de issue protegida contra toque repetido e com checagem de falha ambígua antes de declarar erro.
-- A lógica que interpreta a saída do gh e monta textos é de funções puras, cobertas por testes em tests/spec.test.tsx.
-- O corpo da issue vai ao prompt em bloco rotulado, com o delimitador neutralizado, e nada é enviado sozinho.
+- Toda escrita no GitHub (criar, comentar, fechar, lote) exige dois toques; Enter no campo só guarda o texto.
+- Issues de problemas do manual ligadas por marca no corpo, com releitura antes de criar e confirmação de duplicada.
+- Funções puras para saída do gh, identidade, marca e rascunho, cobertas por testes em mods/ec-studio/tests/spec.test.tsx.
+- O lote respeita o limite do GitHub, em passos de temporizador, e retoma de onde parou.
 ERROS:
 - Falha de rede no gh repo view apaga o nome do repositório e deixa a lista antiga com ações sem destino.
-- Acima de 100 issues, o recorte é pela ordem padrão do gh e não pela data de atualização.
 - O título da issue, escrito por terceiros, fica fora do bloco de dados no pedido posto no prompt.
 - Releitura depois de uma escrita pode se juntar a uma leitura antiga e não mostrar o resultado.
 - Falhas parciais (corpo ilegível, busca sem indexação, repetição do fechamento) geram pedido vazio ou conteúdo duplicado.
+- O lote confia numa única leitura das ligações e trata qualquer timeout como limite, abrindo brechas para duplicatas.
 PROBLEMAS:
-- Alta | Falha no gh repo view (queda de rede) apaga o nome do repositório, mas mantém a lista antiga acionável | mods/ec-studio/hooks/issues/state.ts:104
-- Média | Com mais de 100 issues, as listadas não são as 100 atualizadas mais recentemente | mods/ec-studio/hooks/issues/gh.ts:108
-- Média | O título da issue (texto de terceiros) entra na linha de instrução, fora do bloco issue-data | mods/ec-studio/hooks/issues/gh.ts:216
-- Média | Se o corpo não puder ser lido, n monta o pedido com corpo vazio e sem aviso | mods/ec-studio/hooks/issues/gh.ts:134
-- Média | A checagem de falha ambígua depende da busca do GitHub com o título cru | mods/ec-studio/hooks/issues/gh.ts:294
-- Média | A releitura após criar ou comentar reaproveita uma leitura já em andamento | mods/ec-studio/hooks/issues/state.ts:141
-- Média | Comentar e fechar podem publicar comentário repetido ao tentar de novo | mods/ec-studio/hooks/issues/gh.ts:200
-- Média | Em fork sem gh repo set-default, o repositório escolhido pode ser o upstream, não o origin | mods/ec-studio/hooks/issues/gh.ts:98
-- Baixa | Os campos de comentário e de nova issue não se fecham sem publicar; comentar outra issue descarta o texto sem confirmar | mods/ec-studio/hooks/issues/pane.tsx:142
-- Baixa | A faixa pronta para fechar não sai após fechar pelo x, ignora a regra de reabertura e se perde se o gh repo view falhar | mods/ec-studio/hooks/issues/state.ts:197
-- Baixa | canClose compara o dia em UTC do GitHub com o dia do nome da pasta arquivada | mods/ec-studio/hooks/issues/state.ts:84
-- Baixa | Issues vinculadas fora da lista são relidas a cada 60 s, só 10 por vez, e qualquer falha vira não encontrada | mods/ec-studio/hooks/issues/state.ts:117
-- Baixa | Menção a time (@org/time) não entra no aviso de pessoas mencionadas | mods/ec-studio/hooks/issues/gh.ts:252
-- Baixa | Sem XDG_RUNTIME_DIR, o Markdown da issue vai para /tmp | mods/ec-studio/hooks/issues/pane.tsx:210
+- Alta | Falha no gh repo view (queda de rede) apaga o nome do repositório, mas mantém a lista antiga acionável | mods/ec-studio/hooks/issues/state.ts:113
+- Média | O título da issue (texto de terceiros) entra na linha de instrução, fora do bloco issue-data | mods/ec-studio/hooks/issues/gh.ts:233
+- Média | Se o corpo não puder ser lido, n monta o pedido com corpo vazio e sem aviso | mods/ec-studio/hooks/issues/gh.ts:151
+- Média | A checagem de falha ambígua depende da busca do GitHub com o título cru | mods/ec-studio/hooks/issues/gh.ts:318
+- Média | A releitura após criar ou comentar reaproveita uma leitura já em andamento | mods/ec-studio/hooks/issues/state.ts:153
+- Média | Comentar e fechar podem publicar comentário repetido ao tentar de novo | mods/ec-studio/hooks/issues/gh.ts:217
+- Média | Em fork sem gh repo set-default, o repositório escolhido pode ser o upstream, não o origin | mods/ec-studio/hooks/issues/gh.ts:114
+- Baixa | Os campos de comentário e de nova issue não se fecham sem publicar; comentar outra issue descarta o texto sem confirmar | mods/ec-studio/hooks/issues/pane.tsx:168
+- Baixa | A faixa pronta para fechar ignora a regra de reabertura e se perde se o gh repo view falhar | mods/ec-studio/hooks/issues/state.ts:209
+- Baixa | canClose compara o dia em UTC do GitHub com o dia do nome da pasta arquivada | mods/ec-studio/hooks/issues/state.ts:93
+- Baixa | Issues vinculadas fora da lista são relidas a cada 60 s, só 10 por vez, e qualquer falha vira não encontrada | mods/ec-studio/hooks/issues/state.ts:126
+- Baixa | Menção a time (@org/time) não entra no aviso de pessoas mencionadas | mods/ec-studio/hooks/issues/gh.ts:269
+- Baixa | Sem XDG_RUNTIME_DIR, o Markdown da issue vai para /tmp | mods/ec-studio/hooks/issues/pane.tsx:237
+- Baixa | O lote não relê as ligações antes de cada problema e o a continua ativo durante ele, podendo duplicar | mods/ec-studio/hooks/issues/problems.tsx:225
+- Baixa | Qualquer erro com timeout conta como limite, mas só o tempo esgotado do painel relê as ligações antes de repetir | mods/ec-studio/hooks/issues/problems.tsx:242
+- Baixa | Listas de problemas e de issues recalculadas a cada desenho, com busca quadrática e hash BigInt | mods/ec-studio/hooks/issues/manual-problems.ts:144
+- Baixa | Higiene: comentários deslocados, comentário que fala em 100, texto do limite de 500 duplicado e literal 'manual:' | mods/ec-studio/hooks/issues/state.ts:256
+CORRIGIDOS:
+- Média | Com mais de 100 issues, as listadas não eram as 100 atualizadas mais recentemente, contra a spec | teto em 1000 e spec reescrita para cortar pelas criadas (issues-urgency-order D1), gh.ts:15 e openspec/specs/github-issues/spec.md:28
+- Baixa | A faixa pronta para fechar não saía após fechar pelo x | close chama dropFromNotice, pane.tsx:217, e a leitura limpa as não abertas, state.ts:148

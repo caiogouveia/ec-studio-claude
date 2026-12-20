@@ -32,76 +32,91 @@
       <li><a href="#decisoes">6. Por que está assim</a></li>
       <li><a href="#analise">7. Análise crítica</a></li>
       <li><a href="#resumo">8. Resumo e urgências</a></li>
+      <li><a href="#corrigidos">8.1 Corrigidos desde a última análise</a></li>
     </ol>
   </aside>
 
   <main>
     <h1>Issues do GitHub</h1>
-    <p class="lead">Ver e tratar as issues do GitHub dentro do painel, ligadas às changes do OpenSpec, usando o <code>gh</code> da própria pessoa.</p>
-    <p class="meta">Escopo: <code>mods/ec-studio/hooks/issues/*</code> · analisado no commit <code>f299ede</code></p>
+    <p class="lead">Ver e tratar as issues do GitHub dentro do painel, ligadas às changes do OpenSpec e aos problemas do Manual Técnico, usando o <code>gh</code> da própria pessoa.</p>
+    <p class="meta">Escopo: <code>mods/ec-studio/hooks/issues/*</code> · analisado no commit <code>18410fa</code> (anterior: <code>f299ede</code>)</p>
 
     <h2 id="visao-geral">1. Visão geral</h2>
-<p>O módulo liga o trabalho planejado no OpenSpec às issues do repositório no GitHub. Quem usa é a pessoa desenvolvedora dentro do Claude Code: ela vê as issues abertas sem sair do painel, sabe qual change resolve cada uma, lê, comenta, fecha, abre issues novas e transforma uma issue em pedido de change.</p>
+<p>O módulo liga o trabalho planejado no OpenSpec às issues do repositório no GitHub. Quem usa é a pessoa desenvolvedora dentro do Claude Code: ela vê as issues abertas sem sair do painel, agrupadas por urgência, sabe qual change resolve cada uma, lê, comenta, fecha, abre issues novas e transforma uma issue em pedido de change. Desde a última análise, o módulo também transforma os problemas listados no Manual Técnico em issues, uma a uma ou em lote, com rótulos de urgência e uma marca oculta que evita duplicatas.</p>
 <div class="grid">
-<div class="card"><h3>Ponte com o gh</h3><p><code>issues/gh.ts</code>: único ponto que chama o <code>gh</code>; classifica falhas, interpreta JSON e monta textos.</p></div>
-<div class="card"><h3>Estado e leitura</h3><p><code>issues/state.ts</code>: átomos <code>issues</code> e <code>notice</code>, ciclo de releitura, vínculo issue e change, aviso de pronta para fechar.</p></div>
-<div class="card"><h3>Sub-aba Issues</h3><p><code>issues/pane.tsx</code>: lista, filtro, botões e teclas, comentário, fechamento e detalhe no Workbench.</p></div>
-<div class="card"><h3>Nova issue</h3><p><code>issues/draft.tsx</code>: campo e dois toques, a partir da sub-aba ou de uma change, com gravação do número no INTENT.md.</p></div>
+<div class="card"><h3>Ponte com o gh</h3><p><code>issues/gh.ts</code>: único ponto que chama o <code>gh</code>; classifica falhas, interpreta JSON, ordena por urgência, monta textos, garante rótulos e lê as issues do manual.</p></div>
+<div class="card"><h3>Estado e leitura</h3><p><code>issues/state.ts</code>: átomos <code>issues</code>, <code>notice</code> e <code>manualIssues</code>, ciclo de releitura, vínculo issue e change, aviso de pronta para fechar.</p></div>
+<div class="card"><h3>Sub-aba Issues</h3><p><code>issues/pane.tsx</code>: lista com grupos de urgência, filtro, botões e teclas, comentário, fechamento e detalhe no Workbench.</p></div>
+<div class="card"><h3>Nova issue</h3><p><code>issues/draft.tsx</code>: campo e dois toques, a partir da sub-aba, de uma change ou de um problema do manual, com gravação do número no INTENT.md e publicação com marca.</p></div>
+<div class="card"><h3>Problemas do manual (novo)</h3><p><code>issues/manual-problems.ts</code> (puro: identidade, marca, rascunho, urgência) e <code>issues/problems.tsx</code> (lista, tecla <code>m</code>, criação em lote com <code>i</code> <code>i</code>).</p></div>
 </div>
-<div class="callout "><strong>Fronteiras</strong> Leitura do OpenSpec e desenho das sub-abas Changes e Detalhe são do módulo 05; teclado, <code>confirmed</code> e Workbench, do 01; <code>run</code> e o prompt (<code>toPrompt</code>), do 03; abertura no Helix, do 02; as instruções que as skills recebem sobre <code>issues</code>, do 09.</div>
+<div class="callout "><strong>Fronteiras</strong> Leitura do OpenSpec e desenho das sub-abas Changes e Detalhe são do módulo 05; teclado, <code>confirmed</code>, <code>TAB_KEYS</code> e Workbench, do 01; <code>run</code> e o prompt (<code>toPrompt</code>), do 03; abertura no Helix, do 02; a leitura do manual (<code>readManual</code>, <code>refreshManual</code>, <code>openPage</code> em <code>project/manual.js</code>) é do 07; o formato do resumo e da tabela de problemas que viram issues é da skill do 08; as instruções que as skills recebem sobre <code>issues</code>, do 09.</div>
 
     <h2 id="componentes">2. Componentes</h2>
-<p>O módulo não tem endpoints HTTP, rotas, controllers, models, tabelas de banco, jobs de fila nem commands próprios. O equivalente são as chamadas ao <code>gh</code>, os átomos de sessão e um agendamento no relógio do motor.</p>
+<p>O módulo não tem endpoints HTTP, rotas, controllers, models, tabelas de banco, jobs de fila nem commands próprios. O equivalente são as chamadas ao <code>gh</code>, os átomos de sessão e os agendamentos no relógio do motor.</p>
 <h3>Chamadas externas (no lugar de endpoints)</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>Comando</th><th>Função</th><th>Limite</th><th>Permissão exigida no GitHub</th></tr></thead>
 <tbody>
 <tr><td><code>gh --version</code></td><td><code>hasGh</code></td><td>10 s</td><td>nenhuma</td></tr>
 <tr><td><code>gh repo view --json nameWithOwner,hasIssuesEnabled,url</code> e <code>git remote get-url origin</code></td><td><code>viewRepo</code></td><td>20 s / 10 s</td><td>login e leitura</td></tr>
-<tr><td><code>gh issue list -R r --state open --limit 101 --json …</code></td><td><code>listIssues</code></td><td>30 s</td><td>leitura</td></tr>
+<tr><td><code>gh issue list -R r --state open --limit 1001 --json …</code></td><td><code>listIssues</code></td><td>60 s (antes 30 s)</td><td>leitura</td></tr>
 <tr><td><code>gh issue view n -R r --json number,title,state,url</code></td><td><code>viewIssue</code></td><td>20 s</td><td>leitura</td></tr>
 <tr><td><code>gh issue view n -R r --json body</code></td><td><code>issueBody</code></td><td>20 s</td><td>leitura</td></tr>
 <tr><td><code>gh issue view n -R r --json title,body,…,comments</code></td><td><code>readIssue</code></td><td>30 s</td><td>leitura</td></tr>
 <tr><td><code>gh issue view|list … --web</code></td><td><code>openInBrowser</code></td><td>20 s</td><td>leitura</td></tr>
 <tr><td><code>gh issue comment n -R r --body texto</code></td><td><code>commentIssue</code></td><td>30 s</td><td>comentar</td></tr>
-<tr><td><code>gh issue close n -R r --comment texto</code></td><td><code>closeIssue</code></td><td>30 s</td><td>fechar (triagem ou autoria)</td></tr>
-<tr><td><code>gh issue create -R r --title=… --body=…</code></td><td><code>createIssue</code></td><td>60 s</td><td>abrir issue</td></tr>
+<tr><td><code>gh issue view n --json state</code> e <code>gh issue close n -R r --comment texto</code></td><td><code>closeIssue</code></td><td>20 s / 30 s</td><td>fechar (triagem ou autoria)</td></tr>
+<tr><td><code>gh issue create -R r --title=… --body=… [--label=…]</code></td><td><code>createIssue</code></td><td>60 s</td><td>abrir issue (e aplicar rótulo)</td></tr>
 <tr><td><code>gh issue list -R r --author @me --search …</code></td><td><code>createIssue</code> (falha ambígua)</td><td>30 s</td><td>leitura</td></tr>
+<tr><td><code>gh issue list -R r --label manual-tecnico --state all --limit 501 --json number,state,body</code></td><td><code>listManualIssues</code> (novo)</td><td>30 s</td><td>leitura</td></tr>
+<tr><td><code>gh label list -R r --search nome --json name --limit 100</code></td><td><code>hasLabel</code> (novo)</td><td>30 s</td><td>leitura</td></tr>
+<tr><td><code>gh label create nome -R r --color … --description …</code></td><td><code>ensureLabel</code> (novo)</td><td>30 s</td><td>triagem ou escrita no repositório</td></tr>
 </tbody></table></div>
 <h3>Serviços e funções</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>Arquivo</th><th>Principais funções</th><th>Papel</th></tr></thead>
 <tbody>
-<tr><td><code>issues/gh.ts</code></td><td><code>classifyRepoView</code>, <code>parseIssueList</code>, <code>issueMarkdown</code>, <code>neutralize</code>, <code>issueAsk</code>, <code>splitIssueText</code>, <code>mentionsOf</code>, <code>isAmbiguous</code>, <code>madeLately</code>, <code>failureTitleOf</code></td><td>funções puras</td></tr>
-<tr><td><code>issues/state.ts</code></td><td><code>refreshIssues</code>, <code>ensureIssues</code>, <code>tickIssues</code>, <code>isIssuesShown</code>, <code>linkOf</code>, <code>canClose</code>, <code>noteArchived</code>, <code>setCloseError</code></td><td>estado</td></tr>
+<tr><td><code>issues/gh.ts</code></td><td><code>classifyRepoView</code>, <code>inUrgencyOrder</code>, <code>parseIssueList</code>, <code>issueMarkdown</code>, <code>neutralize</code>, <code>issueAsk</code>, <code>splitIssueText</code>, <code>mentionsOf</code>, <code>isAmbiguous</code>, <code>isLimitText</code>, <code>madeLately</code>, <code>failureTitleOf</code>; com efeito: <code>listManualIssues</code>, <code>ensureLabel</code></td><td>funções puras e chamadas ao <code>gh</code></td></tr>
+<tr><td><code>issues/manual-problems.ts</code></td><td><code>urgencyOf</code>, <code>labelsOf</code>, <code>problemsOf</code>, <code>problemId</code>, <code>fnv64</code>, <code>markOf</code>, <code>idsInBody</code>, <code>problemDraft</code>, <code>problemTitle</code>, <code>matchesProblem</code>, <code>manualProblemsAvailable</code>, <code>linksOf</code></td><td>funções puras</td></tr>
+<tr><td><code>issues/state.ts</code></td><td><code>refreshIssues</code>, <code>ensureIssues</code>, <code>tickIssues</code>, <code>isIssuesShown</code>, <code>linkOf</code>, <code>canClose</code>, <code>noteArchived</code>, <code>dropFromNotice</code>, <code>setCloseError</code>, <code>refreshManualIssues</code>, <code>linkManualIssue</code>, <code>setManualProgress</code></td><td>estado</td></tr>
 <tr><td><code>issues/pane.tsx</code></td><td><code>issuesTab</code>, <code>issueDetailOf</code>, <code>numberOf</code></td><td>interface</td></tr>
-<tr><td><code>issues/draft.tsx</code></td><td><code>draftActions</code>, <code>draftKey</code>, <code>draftBoxOf</code>, <code>todoLineOf</code>, <code>publishLabel</code>, <code>draftLabel</code></td><td>interface e escrita</td></tr>
+<tr><td><code>issues/draft.tsx</code></td><td><code>draftActions</code>, <code>draftKey</code>, <code>draftBoxOf</code>, <code>todoLineOf</code>, <code>publishLabel</code>, <code>draftLabel</code>, <code>linksBlockOf</code>, <code>createProblemIssue</code>, <code>forgetLabels</code></td><td>interface e escrita</td></tr>
+<tr><td><code>issues/problems.tsx</code></td><td><code>problemsTab</code>, <code>problemsButtonOf</code>, <code>toggleProblems</code>, <code>leaveProblems</code>, <code>manualTotalOf</code>, <code>createVisible</code>, <code>refreshProblems</code>, <code>bulkLabel</code></td><td>interface e lote</td></tr>
 </tbody></table></div>
 <h3>Dados (átomos e campos de vista)</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>Nome</th><th>Conteúdo</th></tr></thead>
 <tbody>
-<tr><td>átomo <code>issues</code> (<code>issues-1</code>)</td><td><code>IssuesState</code>: <code>failure</code>, <code>repo</code>, lista, <code>hasMore</code>, <code>linked</code>, <code>closeErrors</code></td></tr>
+<tr><td>átomo <code>issues</code> (<code>issues-2</code>)</td><td><code>IssuesState</code>: <code>failure</code>, <code>repo</code>, lista já ordenada por urgência, <code>hasMore</code>, <code>linked</code>, <code>closeErrors</code></td></tr>
 <tr><td>átomo <code>notice</code> (<code>notice-1</code>)</td><td>números prontos para fechar, mostrados na faixa acima do prompt</td></tr>
+<tr><td>átomo <code>manualIssues</code> (<code>manual-issues-2</code>, novo)</td><td><code>isRead</code>, <code>isLoading</code>, <code>error</code>, <code>isPartial</code>, <code>repo</code>, <code>byId</code> (identidade do problema → número e estado), <code>progress</code> do lote</td></tr>
 <tr><td><code>View.issueComment</code>, <code>issueCommentFor</code></td><td>comentário guardado e a issue dele</td></tr>
-<tr><td><code>View.issueDraft</code>, <code>issueDraftFor</code>, <code>issueTodo</code></td><td>rascunho, origem (<code>repo</code> ou nome da change) e número ainda não gravado</td></tr>
-<tr><td>frontmatter <code>issues</code> do INTENT.md</td><td>vínculo persistente, única informação gravada no projeto</td></tr>
+<tr><td><code>View.issueDraft</code>, <code>issueDraftFor</code>, <code>issueTodo</code></td><td>rascunho, origem (<code>repo</code>, nome da change ou <code>manual:&lt;id&gt;</code>) e número ainda não gravado</td></tr>
+<tr><td><code>View.issuesView</code>, <code>problemCursor</code> (novos, <code>view-13</code>)</td><td>vista <code>issues</code> ou <code>manual</code> e o problema sob o cursor</td></tr>
+<tr><td>frontmatter <code>issues</code> do INTENT.md</td><td>vínculo persistente com changes, única informação gravada no projeto</td></tr>
+<tr><td>marca <code>&lt;!-- ec-studio:manual-problema 03:1a2b3c4d5e6f --&gt;</code> no corpo da issue</td><td>vínculo persistente com o problema do manual, guardado no próprio GitHub</td></tr>
+<tr><td>rótulos <code>manual-tecnico</code>, <code>Crítica</code>, <code>Alta</code>, <code>Média</code>, <code>Baixa</code></td><td>criados no repositório se faltarem; os de urgência ordenam a lista</td></tr>
+<tr><td>memória do módulo: <code>madeHere</code>, <code>labelled</code>, <code>batch</code>, <code>issuesCursor</code></td><td>issues criadas na sessão, rótulos já conferidos, lote em andamento, cursor ao entrar na lista de problemas</td></tr>
 <tr><td><code>$XDG_RUNTIME_DIR/claude-mods/sessão/issues/issue-n.md</code></td><td>cópia temporária para leitura no editor</td></tr>
 </tbody></table></div>
 <h3>Agendamentos</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>Gatilho</th><th>Ação</th><th>Onde</th></tr></thead>
 <tbody>
-<tr><td>a cada 60 s (<code>ISSUES_REFRESH_MS</code>)</td><td><code>tickIssues</code>: relê só com a sub-aba visível</td><td><code>register.tsx:137</code></td></tr>
-<tr><td>primeira abertura da sub-aba</td><td><code>ensureIssues</code></td><td><code>pane/context.tsx</code></td></tr>
-<tr><td><code>r</code> e botão de atualizar</td><td><code>refreshIssues</code> conferindo o <code>gh</code> de novo</td><td><code>register.tsx</code></td></tr>
-<tr><td>cada leitura do OpenSpec</td><td><code>noteArchived</code></td><td><code>spec/state.ts</code></td></tr>
+<tr><td>a cada 60 s (<code>ISSUES_REFRESH_MS</code>)</td><td><code>tickIssues</code>: relê só com a sub-aba visível</td><td><code>register.tsx:145</code></td></tr>
+<tr><td>primeira abertura da sub-aba</td><td><code>ensureIssues</code> e <code>ensureManual</code></td><td><code>pane/context.tsx</code></td></tr>
+<tr><td><code>r</code> e botão de atualizar</td><td><code>refreshIssues</code> conferindo o <code>gh</code> de novo; na vista de problemas, <code>refreshProblems</code></td><td><code>register.tsx:413</code></td></tr>
+<tr><td>cada leitura do OpenSpec</td><td><code>noteArchived</code></td><td><code>spec/state.ts:208</code></td></tr>
+<tr><td>lote de problemas</td><td>um passo por <code>$.clock.after</code>: 2 s entre issues, 60 s após limite do GitHub, até 3 repetições</td><td><code>issues/problems.tsx:174</code></td></tr>
+<tr><td><code>session.start</code></td><td>limpa a linha de progresso de um lote interrompido</td><td><code>register.tsx:119</code></td></tr>
 </tbody></table></div>
 <h3>Páginas (telas)</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>Tela</th><th>Conteúdo</th></tr></thead>
 <tbody>
-<tr><td>Specs, sub-aba Issues</td><td>lista, labels, changes que citam, botões, campos</td></tr>
+<tr><td>Specs, sub-aba Issues</td><td>lista com títulos de grupo por urgência (<code>Crítica · 2</code>), labels, changes que citam, botões, campos, botão <code>problemas do manual (n)</code></td></tr>
+<tr><td>Specs, sub-aba Issues, vista <code>manual</code></td><td>lista plana dos problemas (urgência, módulo, texto, <code>#n</code>), detalhe do cursor, botão de criação em lote e linha de progresso</td></tr>
 <tr><td>Workbench, coluna direita</td><td><code>issueDetailOf</code>: título, URL, data, labels e vínculo</td></tr>
 <tr><td>Specs, Changes e Detalhe</td><td><code>a</code> nova issue da change e linha fixa de número pendente</td></tr>
 <tr><td>Faixa acima do prompt</td><td><code>#n pronta para fechar · Issues</code></td></tr>
@@ -117,12 +132,14 @@ flowchart TD
   D -- nao --> E[Estado sem gh]
   D -- sim --> F[gh repo view]
   F -- falha --> G[Estado com a causa]
-  F -- ok --> H[gh issue list com limite 101]
+  F -- ok --> H[gh issue list com limite 1001]
   H -- falha --> I[Mantem lista e mostra erro]
-  H -- ok --> J[Le ate 10 vinculadas fora da lista]
+  H -- ok --> O[Corta em 1000 e ordena por urgencia]
+  O --> J[Le ate 10 vinculadas fora da lista]
   J --> K[Atualiza o atomo issues]
+  K --> L[Tira da faixa as que nao estao mais abertas]
 </pre>
-<p>Uma exceção em qualquer passo vira o estado <code>failed</code>. A conferência <code>gh --version</code> acontece uma vez por sessão e a cada <code>r</code>.</p>
+<p>Uma exceção em qualquer passo vira o estado <code>failed</code>. A conferência <code>gh --version</code> acontece uma vez por sessão e a cada <code>r</code>. A ordem é Crítica, Alta, Média, Baixa e sem urgência; dentro do grupo, a atualizada mais recentemente primeiro e, no empate, o número maior (<code>mods/ec-studio/hooks/issues/gh.ts:75</code>).</p>
 <h3>Criar change a partir da issue</h3>
 <pre class="mermaid">
 sequenceDiagram
@@ -154,6 +171,44 @@ flowchart TD
   G -- outra falha --> J
   H --> K[Rele a lista e move o cursor]
 </pre>
+<h3>Issue de um problema do manual</h3>
+<pre class="mermaid">
+flowchart TD
+  A[m abre a lista de problemas] --> B[Rele manual e ligacoes]
+  B --> C[Tecla a no problema]
+  C --> D{Ligacoes lidas e completas}
+  D -- nao --> E[Aviso e nada acontece]
+  D -- sim --> F{Ja tem issue}
+  F -- sim --> G[Pede segundo a]
+  F -- nao --> H[Campo com rascunho do problema]
+  G --> H
+  H --> I[Enter e segundo a]
+  I --> J[Rele ligacoes de novo]
+  J -- ja tem --> E
+  J -- livre --> K[Garante rotulos manual-tecnico e urgencia]
+  K --> L[gh issue create com marca no corpo]
+  L --> M[Liga o problema na hora e rele]
+</pre>
+<h3>Criação em lote</h3>
+<pre class="mermaid">
+flowchart TD
+  A[i duas vezes] --> B[Rele ligacoes]
+  B --> C[Fila dos visiveis sem issue]
+  C --> D[Passo num temporizador]
+  D --> E[Cria a issue do problema]
+  E -- criada --> F[Proximo em 2 s]
+  F --> D
+  E -- limite do GitHub --> G{Repeticoes menor que 3}
+  G -- sim --> H[Espera 60 s]
+  H --> I{Tempo esgotado antes}
+  I -- sim --> J[Rele ligacoes pela marca]
+  J -- achou --> F
+  J -- nao achou --> D
+  I -- nao --> D
+  G -- nao --> K[Para e avisa]
+  E -- outra falha --> K
+  F -- fila acabou --> L[Avisa total e rele]
+</pre>
 <h3>Arquivamento e fechamento</h3>
 <pre class="mermaid">
 flowchart TD
@@ -166,6 +221,8 @@ flowchart TD
   G --> H{Ja fechada}
   H -- sim --> I[Pula]
   H -- nao --> J[gh issue close com comentario]
+  I --> K[Tira da faixa e rele]
+  J --> K
 </pre>
 <h3>Comentar e ler</h3>
 <p><code>c</code> abre o campo; Enter guarda, volta ao CODE e arma <code>comment:n</code>; o <code>c</code> seguinte publica e relê. <code>e</code> baixa título, corpo e comentários, grava o Markdown na pasta da sessão e abre no Helix.</p>
@@ -175,23 +232,33 @@ flowchart TD
 <thead><tr><th>Regra</th><th>Onde</th></tr></thead>
 <tbody>
 <tr><td>Só repositórios em <code>github.com</code>; outro host vira <code>no-repo</code> com a URL do remoto</td><td><code>classifyRepoView</code></td></tr>
-<tr><td>No máximo 100 issues; a 101ª só serve para avisar que há mais</td><td><code>MAX_ISSUES</code>, <code>parseIssueList</code></td></tr>
+<tr><td>No máximo 1000 issues, as 1000 que o <code>gh</code> devolve primeiro (criadas mais recentemente); a 1001ª só serve para avisar que há mais</td><td><code>MAX_ISSUES</code>, <code>parseIssueList</code></td></tr>
+<tr><td>Urgência vem dos rótulos <code>Crítica</code>, <code>Alta</code>, <code>Média</code>, <code>Baixa</code>, sem diferença de caixa e em NFC; sem acento não conta; vale a mais alta</td><td><code>urgencyOf</code></td></tr>
+<tr><td>Títulos de grupo só quando alguma issue visível tem urgência; o cursor não para neles</td><td><code>issuesTab</code></td></tr>
 <tr><td>Releitura de 60 s só com a sub-aba visível; uma leitura por vez</td><td><code>tickIssues</code>, <code>refreshIssues</code></td></tr>
 <tr><td>Vínculo vem do campo <code>issues</code> do INTENT.md, de changes ativas e arquivadas</td><td><code>linkOf</code></td></tr>
 <tr><td>Duas changes ativas na mesma issue geram aviso âmbar, sem bloqueio</td><td><code>linkLineOf</code></td></tr>
 <tr><td><code>x</code> só com todas as changes arquivadas e sem atualização depois do dia do último arquivamento</td><td><code>canClose</code></td></tr>
-<tr><td>Fechar comenta o nome da change arquivada mais recente; issue já fechada é pulada</td><td><code>closeIssue</code>, <code>closeComment</code></td></tr>
+<tr><td>Fechar comenta o nome da change arquivada mais recente; issue já fechada é pulada; nos dois casos sai da faixa</td><td><code>closeIssue</code>, <code>closeComment</code>, <code>dropFromNotice</code></td></tr>
+<tr><td>A faixa perde, a cada leitura completa, as issues que não estão mais abertas; acima de 1000, só as sabidamente fechadas</td><td><code>readOnce</code></td></tr>
 <tr><td><code>n</code> pede segundo toque se há change ativa ou rascunho no prompt</td><td><code>newChange</code></td></tr>
 <tr><td>Corpo cortado em 8000 caracteres no prompt, sem marca de corte</td><td><code>MAX_BODY_CHARS</code></td></tr>
-<tr><td>Primeira linha não vazia é o título; limites de 256 e 65 536 caracteres</td><td><code>splitIssueText</code>, <code>keep</code></td></tr>
+<tr><td>Primeira linha não vazia é o título; limites de 256 e 65 536 caracteres (menos o espaço da marca na origem <code>manual:</code>)</td><td><code>splitIssueText</code>, <code>keep</code>, <code>MARK_ROOM</code></td></tr>
 <tr><td>Confirmação vale 5 s; outra tecla desarma</td><td><code>confirm.ts</code> (módulo 01)</td></tr>
-<tr><td>Uma criação por vez, de qualquer origem; um comentário por vez</td><td><code>isCreating</code>, <code>isPosting</code></td></tr>
+<tr><td>Uma criação por vez pelo <code>a</code>, de qualquer origem; um comentário por vez; um lote por vez</td><td><code>isCreating</code>, <code>isPosting</code>, <code>batch</code></td></tr>
 <tr><td>O número só é gravado em formas reconhecidas de <code>issues</code> e nunca com o INTENT.md em edição</td><td><code>linkToChange</code>, <code>addIssue</code></td></tr>
+<tr><td>Botão de problemas só se o manual foi lido, sua raiz real é a do repositório, há problemas e o repositório das issues é conhecido</td><td><code>manualProblemsAvailable</code>, <code>manualTotalOf</code></td></tr>
+<tr><td>Identidade do problema: <code>módulo:</code> mais 12 hex do FNV-1a 64 do texto normalizado; texto repetido no módulo ganha <code>#ordem</code></td><td><code>problemId</code>, <code>problemsOf</code></td></tr>
+<tr><td>Vínculo problema e issue pela marca; com várias, vale a aberta de menor número, senão a fechada de maior</td><td><code>linksOf</code></td></tr>
+<tr><td>Sem criação se as ligações estão lendo, falharam ou passam de 500 issues com o rótulo</td><td><code>linksBlockOf</code></td></tr>
+<tr><td>Problema já ligado pede segundo <code>a</code> (<code>manual-dup:id</code>); a publicação relê e recusa se o problema ganhou issue</td><td><code>draftActions</code>, <code>publishProblem</code></td></tr>
+<tr><td>Rótulo criado só se faltar, nunca com <code>--force</code>; conferido uma vez por sessão e repositório</td><td><code>ensureLabel</code>, <code>labelled</code></td></tr>
+<tr><td>Lote: 2 s entre issues, 60 s após limite, 3 repetições por problema; outra falha para o lote</td><td><code>BULK_GAP_MS</code>, <code>LIMIT_WAIT_MS</code>, <code>LIMIT_RETRIES</code></td></tr>
 </tbody></table></div>
 
     <h2 id="exemplos">5. Exemplos práticos</h2>
 <h3>Chamada de leitura</h3>
-<pre><code>gh issue list -R acme/app --state open --limit 101 \
+<pre><code>gh issue list -R acme/app --state open --limit 1001 \
   --json number,title,labels,updatedAt,url</code></pre>
 <h3>Vínculo no INTENT.md</h3>
 <pre><code>---
@@ -210,12 +277,20 @@ Precisamos de uma tela de relatórios.
 <pre><code>gh issue create -R acme/app --title=Exportar em CSV --body=Precisamos do relatório em CSV.
 gh issue comment 12 -R acme/app --body "em andamento na change add-export"
 gh issue close 12 -R acme/app --comment "Resolvida pela change OpenSpec `add-export` (arquivada)."</code></pre>
-<p>Os comandos estão escritos como em um terminal para leitura; o painel os executa por argv, sem shell.</p>
+<h3>Issue de um problema do manual</h3>
+<pre><code>gh label list -R acme/app --search manual-tecnico --json name --limit 100
+gh label create manual-tecnico -R acme/app --color 5319E7 --description "Problema do manual técnico"
+gh issue create -R acme/app --title=Releitura junta-se a leitura antiga \
+  --body=$'**Urgência:** Média\n**Módulo:** 06 · Issues do GitHub\n…\n\n&lt;!-- ec-studio:manual-problema 06:9f2c41aa07b3 --&gt;' \
+  --label=manual-tecnico --label=Média
+gh issue list -R acme/app --label manual-tecnico --state all --limit 501 --json number,state,body</code></pre>
+<p>Os comandos estão escritos como em um terminal para leitura; o painel os executa por argv, sem shell. A identidade do exemplo é ilustrativa.</p>
 <h3>Cenários do dia a dia</h3>
 <ul>
-<li>Triagem: <code>[</code>/<code>]</code> até Issues, <code>f</code> para filtrar por título ou número, <code>e</code> para ler, <code>n</code> para planejar.</li>
+<li>Triagem: <code>[</code>/<code>]</code> até Issues; as Críticas aparecem no topo; <code>f</code> para filtrar por título ou número, <code>e</code> para ler, <code>n</code> para planejar.</li>
 <li>Achado durante uma change: em Detalhe, <code>a</code> abre a issue já preenchida pelo INTENT.md; Enter e <code>a</code> publicam e ligam.</li>
-<li>Depois do arquivamento pelo chat: a faixa avisa, o clique leva à issue e <code>x</code> <code>x</code> fecha com comentário.</li>
+<li>Depois de atualizar o manual: <code>m</code> abre os problemas; <code>f</code> <code>Alta</code> filtra; <code>i</code> <code>i</code> cria as issues das Altas que ainda não têm, 2 s uma da outra; se o GitHub limitar, a linha mostra a espera e retoma.</li>
+<li>Depois do arquivamento pelo chat: a faixa avisa, o clique leva à issue e <code>x</code> <code>x</code> fecha com comentário; a faixa some.</li>
 <li>Sem login: a sub-aba diz <code>gh sem login</code>; rode <code>gh auth login</code> e tecle <code>r</code>.</li>
 </ul>
 
@@ -227,70 +302,89 @@ gh issue close 12 -R acme/app --comment "Resolvida pela change OpenSpec `add-exp
 <div class="callout why"><strong><code>--title=</code> e <code>--body=</code></strong> Um texto começado por <code>-</code> continua sendo valor, e com os dois o <code>gh</code> não abre editor (D4).</div>
 <div class="callout why"><strong>Gravação determinística do número</strong> <code>addIssue</code> mexe só na linha <code>issues</code> e recusa formas que não conhece, em vez de pedir a edição ao agente (D6).</div>
 <div class="callout why"><strong>Botão <code>nova issue</code> no fim da lista</strong> No topo, seria a primeira linha do cursor e tiraria <code>e</code>, <code>n</code> e <code>c</code> da primeira issue (desvio registrado no design).</div>
-<p>Histórico: <code>6c1d71b</code> (primeira versão), <code>dc2641c</code> (botões e leitura no Helix), <code>1d1a457</code> (botões antes de o cursor entrar), <code>609f6f1</code> (nova issue). Fontes: <code>openspec/specs/github-issues/spec.md</code> e os <code>design.md</code> arquivados.</p>
+<div class="callout why"><strong>Teto de 1000, cortado pela criação</strong> A change issues-urgency-order (D1) subiu o teto e passou a dizer na spec que o corte fica com as criadas mais recentemente. <code>--search "sort:updated-desc"</code> foi descartado porque a busca para em 1000 e não diria se há mais. Decisão consciente: acima de 1000, uma Crítica antiga pode ficar fora.</div>
+<div class="callout why"><strong>Ordenação num lugar só</strong> <code>inUrgencyOrder</code> fica em <code>gh.ts</code>, e <code>URGENCIES</code> em <code>manual-problems.ts</code>, para o rótulo criado e o lido serem o mesmo (D2). O painel reaplica a ordem para listas guardadas por versões antigas.</div>
+<div class="callout why"><strong>Vínculo por marca no corpo, não por título</strong> O título pode ser editado e o texto inteiro poluiria o corpo; a marca leva só a identidade validada por expressão (D3 de manual-problems-to-issues). A leitura usa <code>--label</code> e não <code>--search</code>, porque a busca não indexa comentário HTML de forma confiável (D4).</div>
+<div class="callout why"><strong>Lote em passos de temporizador</strong> Cada <code>$.clock.after</code> é um despacho com orçamento próprio; um laço com <code>sleep</code> estouraria o limite de 10 s do hook (D1 de manual-problems-bulk-pacing). Releitura antes de repetir só após tempo esgotado, porque 403 e 429 dizem que nada foi criado (D3).</div>
+<div class="callout why"><strong>Rótulos de urgência com acento</strong> O mod cria <code>Crítica</code>…<code>Baixa</code> com as palavras do manual e não aceita variantes sem acento, para não adivinhar (D2 de issues-urgency-order).</div>
+<p>Histórico: <code>6c1d71b</code> (primeira versão), <code>dc2641c</code> (botões e leitura no Helix), <code>1d1a457</code> (botões antes de o cursor entrar), <code>609f6f1</code> (nova issue), <code>ba8f127</code> (issues a partir dos problemas do manual), <code>f9ab11b</code> (faixa some ao fechar), <code>6f864b5</code> (criação em lote), <code>4126914</code> (rótulo de urgência), <code>a0b62cf</code>/<code>842d4be</code> (versões 0.9.x, com a ordem por urgência). Fontes: <code>openspec/specs/github-issues/spec.md</code> e os <code>design.md</code> arquivados de create-github-issue, manual-problems-to-issues, manual-problems-bulk-pacing e issues-urgency-order.</p>
 
     <h2 id="analise">7. Análise crítica</h2>
 <h3>Pontos fortes</h3>
 <ul class="ok-list">
 <li>Tudo passa pelo <code>gh</code> da pessoa, por argv e sem shell; o mod não pede, lê nem guarda token.</li>
-<li>Toda escrita no GitHub (criar, comentar, fechar) exige dois toques; Enter no campo só guarda o texto.</li>
-<li>Criação de issue protegida contra toque repetido e com checagem de falha ambígua antes de declarar erro.</li>
-<li>A lógica que interpreta a saída do <code>gh</code> e monta textos é de funções puras, cobertas por testes em <code>tests/spec.test.tsx</code>.</li>
-<li>O corpo da issue vai ao prompt em bloco rotulado, com o delimitador neutralizado, e nada é enviado sozinho.</li>
+<li>Toda escrita no GitHub (criar, comentar, fechar, criar em lote) exige dois toques; Enter no campo só guarda o texto.</li>
+<li>Criação de issue protegida contra toque repetido, com checagem de falha ambígua e, para problemas do manual, releitura das ligações pela marca antes de criar.</li>
+<li>A lógica que interpreta a saída do <code>gh</code>, a identidade, a marca e o rascunho são funções puras, cobertas por testes em <code>mods/ec-studio/tests/spec.test.tsx</code>.</li>
+<li>O lote respeita o limite secundário do GitHub (2 s entre escritas, espera de 60 s, 3 repetições) e retoma de onde parou num novo <code>i</code>.</li>
 </ul>
 <h3>Segurança</h3>
-<p>Não há token no mod nem interpolação em shell. O risco principal é injeção de instruções: <code>neutralize</code> protege o delimitador (<code>mods/ec-studio/hooks/issues/gh.ts:208</code>), mas o título fica fora dele (<code>mods/ec-studio/hooks/issues/gh.ts:216</code>). O <code>readIssue</code> grava título, corpo e comentários de terceiros num arquivo que a pessoa abre; se o Claude for mandado lê-lo, esse conteúdo não vem rotulado como dado (inferência sobre o uso, <code>mods/ec-studio/hooks/issues/gh.ts:148</code>).</p>
+<p>Não há token no mod nem interpolação em shell. O risco principal continua sendo injeção de instruções: <code>neutralize</code> protege o delimitador (<code>mods/ec-studio/hooks/issues/gh.ts:225</code>), mas o título fica na linha de instrução, fora dele (<code>mods/ec-studio/hooks/issues/gh.ts:233</code>). O <code>readIssue</code> grava título, corpo e comentários de terceiros num arquivo que a pessoa abre; se o Claude for mandado lê-lo, esse conteúdo não vem rotulado como dado (inferência sobre o uso, <code>mods/ec-studio/hooks/issues/gh.ts:189</code>). Na criação de issues do manual, o texto e a evidência vão em blocos <code>text</code> com cerca calculada (<code>mods/ec-studio/hooks/issues/manual-problems.ts:157</code>), o que impede menções e HTML. O lote publica todos os problemas visíveis sem revisão de cada texto; em repositório público, o conteúdo do manual vira público. É uma escolha registrada nos riscos do design, atenuada pela confirmação com o nome do repositório (<code>mods/ec-studio/hooks/issues/problems.tsx:382</code>).</p>
 <h3>Consistência e desempenho</h3>
-<p><code>refreshIssues</code> descarta o pedido de nova rodada, ao contrário de <code>refreshSpec</code> e <code>refresh</code> (<code>mods/ec-studio/hooks/issues/state.ts:141</code>). <code>noteArchived</code> é aguardado dentro da leitura do OpenSpec, então uma consulta lenta ao GitHub atrasa essa leitura quando há arquivamento novo (<code>mods/ec-studio/hooks/spec/state.ts</code>). O <code>tickIssues</code> só considera o painel lateral (<code>mods/ec-studio/hooks/issues/state.ts:166</code>).</p>
+<p><code>refreshIssues</code> e <code>refreshManualIssues</code> descartam o pedido de nova rodada quando já há leitura em andamento (<code>mods/ec-studio/hooks/issues/state.ts:153</code>, <code>mods/ec-studio/hooks/issues/state.ts:285</code>). <code>noteArchived</code> é aguardado dentro da leitura do OpenSpec (<code>mods/ec-studio/hooks/spec/state.ts:208</code>). Com o teto em 1000, a lista inteira é reordenada a cada desenho (<code>mods/ec-studio/hooks/issues/pane.tsx:120</code>) e a lista de problemas é recalculada com busca quadrática e hash <code>BigInt</code> por byte a cada desenho (<code>mods/ec-studio/hooks/issues/manual-problems.ts:144</code>, <code>mods/ec-studio/hooks/issues/problems.tsx:331</code>); com algumas centenas de itens o custo é pequeno, mas cresce sem cache. O lote fixa a fila no início e não relê as ligações antes de cada problema, enquanto o <code>a</code> continua ativo durante o lote (<code>mods/ec-studio/hooks/issues/problems.tsx:157</code>).</p>
 <h3>Testes</h3>
-<p><code>tests/spec.test.tsx</code> cobre estados de falha, lista, <code>n</code>, comentário, fechamento, aviso e os cenários de nova issue. Não vi cobertura de falha de rede no <code>gh repo view</code>, do fuso em <code>canClose</code>, de releitura concorrente com escrita nem de falha do <code>issueBody</code>. A suíte não foi executada nesta análise; o <code>VERIFY.md</code> de create-github-issue registra 262 testes passando em 19/12/2026. A verificação em sessão real não cobriu os estados de falha.</p>
+<p><code>mods/ec-studio/tests/spec.test.tsx</code> cobre estados de falha, lista, <code>n</code>, comentário, fechamento, aviso, nova issue, identidade, marca, <code>linksOf</code>, rótulos (<code>label create</code>), o lote com relógio de mentira (<code>BULK_GAP_MS</code>, <code>LIMIT_WAIT_MS</code>) e <code>isLimitText</code>. Não vi cobertura de falha de rede no <code>gh repo view</code>, do fuso em <code>canClose</code>, de releitura concorrente com escrita, de falha do <code>issueBody</code>, de <code>a</code> durante um lote nem de um <code>i/o timeout</code> com código diferente de -1. A suíte não foi executada nesta análise.</p>
 <h3>Acoplamento, código morto e duplicação</h3>
 <ul>
-<li><code>pane/clone.tsx</code> importa <code>hasGh</code> daqui, e <code>state.ts</code> e <code>draft.tsx</code> dependem da leitura e do parser de <code>spec/</code>; há ida e volta entre <code>issues/</code> e <code>spec/</code>.</li>
-<li>A expressão <code>firstLine(ran.stderr || ran.stdout) || gh saiu com N</code> se repete em <code>gh.ts</code> e <code>pane.tsx</code>; um auxiliar único resolveria.</li>
-<li>Não encontrei código morto nos quatro arquivos, em leitura manual (sem ferramenta de análise).</li>
+<li><code>pane/clone.tsx</code> importa <code>hasGh</code> daqui; <code>state.ts</code> e <code>draft.tsx</code> dependem de <code>spec/</code>; <code>problems.tsx</code> depende de <code>project/manual.js</code> (módulo 07) e do formato do resumo do manual (módulo 08). Há ida e volta entre <code>issues/</code>, <code>spec/</code> e <code>project/</code>.</li>
+<li><code>draft.tsx</code> e <code>problems.tsx</code> se importam mutuamente em sentido único, mas <code>draft.tsx</code> concentra três origens de rascunho com ramos <code>isManualOrigin</code> espalhados; uma estratégia por origem reduziria os condicionais.</li>
+<li>A expressão <code>firstLine(ran.stderr || ran.stdout) || gh saiu com N</code> se repete em <code>gh.ts</code> (agora seis vezes) e <code>pane.tsx</code>.</li>
+<li>O texto <code>mais de 500 issues com o rótulo…</code> aparece em <code>draft.tsx:47</code> e em <code>problems.tsx:359</code>, e <code>problems.tsx:357</code> usa o literal <code>'manual:'</code> em vez de <code>MANUAL_ORIGIN</code>.</li>
+<li>Comentários de documentação fora do lugar em <code>state.ts</code>: o de <code>refreshManualIssues</code> está sobre <code>madeHere</code> (<code>state.ts:256</code>) e o de <code>linkManualIssue</code> sobre <code>setManualProgress</code> (<code>state.ts:317</code>); o comentário em <code>state.ts:147</code> ainda fala em 100. O teste <code>batch !== of</code> após criar (<code>problems.tsx:227</code>) não tem como ser verdadeiro hoje, já que um lote recusa outro; é código defensivo.</li>
 </ul>
 
     <h2 id="resumo">8. Resumo e urgências</h2>
 <h3>Acertos</h3>
 <ul class="ok-list">
 <li>Tudo passa pelo <code>gh</code> da pessoa, por argv e sem shell; o mod não pede, lê nem guarda token.</li>
-<li>Toda escrita no GitHub (criar, comentar, fechar) exige dois toques; Enter no campo só guarda o texto.</li>
-<li>Criação de issue protegida contra toque repetido e com checagem de falha ambígua antes de declarar erro.</li>
-<li>A lógica que interpreta a saída do <code>gh</code> e monta textos é de funções puras, cobertas por testes em <code>tests/spec.test.tsx</code>.</li>
-<li>O corpo da issue vai ao prompt em bloco rotulado, com o delimitador neutralizado, e nada é enviado sozinho.</li>
+<li>Toda escrita no GitHub (criar, comentar, fechar, lote) exige dois toques; Enter no campo só guarda o texto.</li>
+<li>Issues de problemas do manual ligadas por marca no corpo, com releitura antes de criar e confirmação de duplicada.</li>
+<li>Funções puras para saída do <code>gh</code>, identidade, marca e rascunho, cobertas por testes em <code>mods/ec-studio/tests/spec.test.tsx</code>.</li>
+<li>O lote respeita o limite do GitHub, em passos de temporizador, e retoma de onde parou.</li>
 </ul>
 <h3>Erros / fragilidades</h3>
 <ul class="bad-list">
 <li>Falha de rede no <code>gh repo view</code> apaga o nome do repositório e deixa a lista antiga com ações sem destino.</li>
-<li>Acima de 100 issues, o recorte é pela ordem padrão do <code>gh</code> e não pela data de atualização.</li>
 <li>O título da issue, escrito por terceiros, fica fora do bloco de dados no pedido posto no prompt.</li>
 <li>Releitura depois de uma escrita pode se juntar a uma leitura antiga e não mostrar o resultado.</li>
 <li>Falhas parciais (corpo ilegível, busca sem indexação, repetição do fechamento) geram pedido vazio ou conteúdo duplicado.</li>
+<li>O lote confia numa única leitura das ligações e trata qualquer <code>timeout</code> como limite, abrindo brechas para duplicatas.</li>
 </ul>
 <h3>Problemas a corrigir</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Falha no <code>gh repo view</code> (queda de rede) apaga o nome do repositório, mas mantém a lista antiga acionável</td><td><code>mods/ec-studio/hooks/issues/state.ts:104</code>; <code>mods/ec-studio/hooks/issues/gh.ts:63</code></td><td>Somem o <code>o</code> e o botão <code>nova issue</code>, o topo vira <code>GitHub</code> e <code>e</code>, <code>n</code>, <code>c</code> e <code>x</code> passam a chamar o <code>gh</code> com <code>-R</code> vazio (inferência: o <code>gh</code> cai no repositório da pasta, que pode não ser o da lista). Contraria o cenário Falha de rede da spec</td><td>Em falha <code>failed</code>, preservar <code>repo</code> e <code>repoUrl</code> do estado anterior; testar a falha já no <code>gh repo view</code> (o dublê atual só falha no <code>issue list</code>, <code>tests/spec.test.tsx:252</code>)</td><td><span class="sev sev-alta">Alta</span></td></tr>
-<tr><td>2</td><td>Com mais de 100 issues, as listadas não são as 100 atualizadas mais recentemente</td><td><code>mods/ec-studio/hooks/issues/gh.ts:108</code>; <code>mods/ec-studio/hooks/issues/gh.ts:84</code></td><td>O <code>gh issue list</code> é chamado sem ordenação e a ordenação por <code>updatedAt</code> é local, depois do corte (inferência sobre o <code>gh</code>: a ordem padrão é por criação). Uma issue antiga recém-comentada fica fora, contra a spec</td><td>Pedir a ordem ao GitHub, por exemplo <code>--search "sort:updated-desc"</code></td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>3</td><td>O título da issue (texto de terceiros) entra na linha de instrução, fora do bloco <code>issue-data</code></td><td><code>mods/ec-studio/hooks/issues/gh.ts:216</code></td><td>Um título malicioso é lido pelo modelo como parte do pedido da pessoa; a mitigação é só a revisão antes de enviar</td><td>Deixar na instrução apenas número e URL, e o título somente dentro do bloco</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>4</td><td>Se o corpo não puder ser lido, <code>n</code> monta o pedido com corpo vazio e sem aviso</td><td><code>mods/ec-studio/hooks/issues/gh.ts:134</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:132</code></td><td>A change pode ser proposta sem os requisitos da issue, e o aviso mostrado é de sucesso</td><td>Fazer <code>issueBody</code> devolver erro e não preencher o prompt (ou avisar)</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>5</td><td>A checagem de falha ambígua depende da busca do GitHub com o título cru</td><td><code>mods/ec-studio/hooks/issues/gh.ts:294</code></td><td>Inferência: a busca tem atraso de indexação e o título pode conter qualificadores; a issue recém-criada não é achada e a nova tentativa a duplica</td><td>Listar as issues de <code>@me</code> sem <code>--search</code> e comparar o título localmente (o <code>madeLately</code> já faz a comparação)</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>6</td><td>A releitura após criar ou comentar reaproveita uma leitura já em andamento</td><td><code>mods/ec-studio/hooks/issues/state.ts:141</code></td><td>A leitura antiga pode não trazer a issue nova; o cursor aponta para uma linha que não existe até o próximo ciclo de 60 s</td><td>Marcar "ler de novo" como fazem <code>refreshSpec</code> e <code>refresh</code> (<code>isRefreshAgain</code>)</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>7</td><td>Comentar e fechar podem publicar comentário repetido ao tentar de novo</td><td><code>mods/ec-studio/hooks/issues/gh.ts:200</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:153</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:177</code></td><td>Inferência sobre o <code>gh</code>: <code>issue close --comment</code> comenta antes de fechar; sem permissão de fechar, cada tentativa deixa outro comentário. Um tempo esgotado no <code>comment</code> já publicado também duplica. O <code>x</code> não tem trava de execução em andamento</td><td>Conferir o último comentário antes de repetir, avisar sobre falha ambígua e travar o <code>x</code> como <code>isPosting</code></td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>8</td><td>Em fork sem <code>gh repo set-default</code>, o repositório escolhido pode ser o <code>upstream</code>, não o <code>origin</code></td><td><code>mods/ec-studio/hooks/issues/gh.ts:98</code></td><td>Inferência sobre o <code>gh</code> (não testada): com vários remotos ele prefere <code>upstream</code>. A spec promete <code>origin</code>; uma issue nova iria para o projeto original. O rótulo mostra o repositório, o que atenua</td><td>Verificar num fork; se confirmar, resolver o <code>origin</code> explicitamente quando não houver default</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>9</td><td>Os campos de comentário e de nova issue não se fecham sem publicar; comentar outra issue descarta o texto sem confirmar</td><td><code>mods/ec-studio/hooks/issues/pane.tsx:142</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:336</code>; <code>mods/ec-studio/hooks/issues/draft.tsx:237</code></td><td>O campo ocupa o painel e um comentário guardado se perde</td><td>Botão de descartar e dois toques antes de trocar de issue, como no rascunho da issue</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>10</td><td>A faixa <code>pronta para fechar</code> não sai após fechar pelo <code>x</code>, ignora a regra de reabertura e se perde se o <code>gh repo view</code> falhar</td><td><code>mods/ec-studio/hooks/issues/state.ts:197</code>; <code>mods/ec-studio/hooks/issues/state.ts:214</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:190</code></td><td>Aviso desatualizado ou que nunca aparece</td><td>Tirar o número da faixa ao fechar, aplicar <code>canClose</code> e só atualizar <code>seenArchived</code> após a consulta dar certo</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>11</td><td><code>canClose</code> compara o dia em UTC do GitHub com o dia do nome da pasta arquivada</td><td><code>mods/ec-studio/hooks/issues/state.ts:84</code></td><td>Inferência: em fuso negativo, uma atualização à noite no dia do arquivamento já conta como dia seguinte e o <code>x</code> não aparece</td><td>Converter <code>updatedAt</code> para o mesmo fuso usado no nome da pasta</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>12</td><td>Issues vinculadas fora da lista são relidas a cada 60 s, só 10 por vez, e qualquer falha vira <code>não encontrada</code></td><td><code>mods/ec-studio/hooks/issues/state.ts:117</code>; <code>mods/ec-studio/hooks/issues/gh.ts:123</code></td><td>Chamadas repetidas (o design previa cache até o <code>r</code>), vínculos além do décimo sem estado e rótulo enganoso em erro transitório</td><td>Guardar em cache as fechadas e distinguir erro de rede de issue inexistente</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>13</td><td>Menção a time (<code>@org/time</code>) não entra no aviso de pessoas mencionadas</td><td><code>mods/ec-studio/hooks/issues/gh.ts:252</code></td><td>Publicar notifica o time inteiro sem o rótulo avisar</td><td>Aceitar <code>@org/time</code> na expressão, mantendo fora os pacotes dentro de código</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>14</td><td>Sem <code>XDG_RUNTIME_DIR</code>, o Markdown da issue vai para <code>/tmp</code></td><td><code>mods/ec-studio/hooks/issues/pane.tsx:210</code>; <code>mods/ec-studio/hooks/ui-kit.ts:119</code></td><td>Inferência: em máquina compartilhada, o conteúdo de um repositório privado pode ficar legível, conforme as permissões que o motor usar</td><td>Criar a pasta com permissão restrita ou usar um diretório do usuário</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>1</td><td>Falha no <code>gh repo view</code> (queda de rede) apaga o nome do repositório, mas mantém a lista antiga acionável</td><td><code>mods/ec-studio/hooks/issues/state.ts:113</code>; <code>mods/ec-studio/hooks/issues/gh.ts:65</code></td><td>Somem o <code>o</code>, o botão <code>nova issue</code> e agora o botão de problemas do manual; o topo vira <code>GitHub</code> e <code>e</code>, <code>n</code>, <code>c</code> e <code>x</code> passam a chamar o <code>gh</code> com <code>-R</code> vazio (inferência: o <code>gh</code> cai no repositório da pasta, que pode não ser o da lista). Contraria o cenário Falha de rede da spec</td><td>Em falha <code>failed</code>, preservar <code>repo</code> e <code>repoUrl</code> do estado anterior; testar a falha já no <code>gh repo view</code></td><td><span class="sev sev-alta">Alta</span></td></tr>
+<tr><td>2</td><td>O título da issue (texto de terceiros) entra na linha de instrução, fora do bloco <code>issue-data</code></td><td><code>mods/ec-studio/hooks/issues/gh.ts:233</code></td><td>Um título malicioso é lido pelo modelo como parte do pedido da pessoa; a mitigação é só a revisão antes de enviar</td><td>Deixar na instrução apenas número e URL, e o título somente dentro do bloco</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>3</td><td>Se o corpo não puder ser lido, <code>n</code> monta o pedido com corpo vazio e sem aviso</td><td><code>mods/ec-studio/hooks/issues/gh.ts:151</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:158</code></td><td>A change pode ser proposta sem os requisitos da issue, e o aviso mostrado é de sucesso</td><td>Fazer <code>issueBody</code> devolver erro e não preencher o prompt (ou avisar)</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>4</td><td>A checagem de falha ambígua depende da busca do GitHub com o título cru</td><td><code>mods/ec-studio/hooks/issues/gh.ts:318</code></td><td>Inferência: a busca tem atraso de indexação e o título pode conter qualificadores; a issue recém-criada não é achada e a nova tentativa a duplica. Os títulos de problemas do manual, longos e com caminhos e dois-pontos, agravam</td><td>Listar as issues de <code>@me</code> sem <code>--search</code> e comparar o título localmente (o <code>madeLately</code> já faz a comparação)</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>5</td><td>A releitura após criar ou comentar reaproveita uma leitura já em andamento</td><td><code>mods/ec-studio/hooks/issues/state.ts:153</code>; <code>mods/ec-studio/hooks/issues/state.ts:285</code></td><td>A leitura antiga pode não trazer a issue nova; o cursor aponta para uma linha que não existe até o próximo ciclo de 60 s. O mesmo vale para <code>refreshManualIssues</code>, atenuado por <code>madeHere</code></td><td>Marcar "ler de novo" como fazem <code>refreshSpec</code> e <code>refresh</code> (<code>isRefreshAgain</code>)</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>6</td><td>Comentar e fechar podem publicar comentário repetido ao tentar de novo</td><td><code>mods/ec-studio/hooks/issues/gh.ts:217</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:179</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:203</code></td><td>Inferência sobre o <code>gh</code>: <code>issue close --comment</code> comenta antes de fechar; sem permissão de fechar, cada tentativa deixa outro comentário. Um tempo esgotado no <code>comment</code> já publicado também duplica. O <code>x</code> não tem trava de execução em andamento</td><td>Conferir o último comentário antes de repetir, avisar sobre falha ambígua e travar o <code>x</code> como <code>isPosting</code></td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>7</td><td>Em fork sem <code>gh repo set-default</code>, o repositório escolhido pode ser o <code>upstream</code>, não o <code>origin</code></td><td><code>mods/ec-studio/hooks/issues/gh.ts:114</code></td><td>Inferência sobre o <code>gh</code> (não testada): com vários remotos ele prefere <code>upstream</code>. A spec promete <code>origin</code>; uma issue nova (ou um lote inteiro de problemas do manual, com rótulos criados) iria para o projeto original. O rótulo mostra o repositório, o que atenua</td><td>Verificar num fork; se confirmar, resolver o <code>origin</code> explicitamente quando não houver default</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Os campos de comentário e de nova issue não se fecham sem publicar; comentar outra issue descarta o texto sem confirmar</td><td><code>mods/ec-studio/hooks/issues/pane.tsx:168</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:370</code>; <code>mods/ec-studio/hooks/issues/draft.tsx:393</code></td><td>O campo ocupa o painel e um comentário guardado se perde</td><td>Botão de descartar e dois toques antes de trocar de issue, como no rascunho da issue</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>9</td><td>A faixa <code>pronta para fechar</code> ignora a regra de reabertura e se perde se o <code>gh repo view</code> falhar</td><td><code>mods/ec-studio/hooks/issues/state.ts:209</code>; <code>mods/ec-studio/hooks/issues/state.ts:233</code></td><td>Aviso para issue que o <code>x</code> não deixa fechar, ou aviso que nunca aparece (<code>seenArchived</code> é atualizado antes da consulta). A parte de sair após o <code>x</code> foi corrigida (ver 8.1)</td><td>Aplicar <code>canClose</code> em <code>noteArchived</code> e só atualizar <code>seenArchived</code> após a consulta dar certo</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>10</td><td><code>canClose</code> compara o dia em UTC do GitHub com o dia do nome da pasta arquivada</td><td><code>mods/ec-studio/hooks/issues/state.ts:93</code></td><td>Inferência: em fuso negativo, uma atualização à noite no dia do arquivamento já conta como dia seguinte e o <code>x</code> não aparece</td><td>Converter <code>updatedAt</code> para o mesmo fuso usado no nome da pasta</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>Issues vinculadas fora da lista são relidas a cada 60 s, só 10 por vez, e qualquer falha vira <code>não encontrada</code></td><td><code>mods/ec-studio/hooks/issues/state.ts:126</code>; <code>mods/ec-studio/hooks/issues/gh.ts:139</code></td><td>Chamadas repetidas (o design previa cache até o <code>r</code>), vínculos além do décimo sem estado e rótulo enganoso em erro transitório</td><td>Guardar em cache as fechadas e distinguir erro de rede de issue inexistente</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>Menção a time (<code>@org/time</code>) não entra no aviso de pessoas mencionadas</td><td><code>mods/ec-studio/hooks/issues/gh.ts:269</code></td><td>Publicar notifica o time inteiro sem o rótulo avisar</td><td>Aceitar <code>@org/time</code> na expressão, mantendo fora os pacotes dentro de código</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>13</td><td>Sem <code>XDG_RUNTIME_DIR</code>, o Markdown da issue vai para <code>/tmp</code></td><td><code>mods/ec-studio/hooks/issues/pane.tsx:237</code>; <code>mods/ec-studio/hooks/ui-kit.ts:119</code></td><td>Inferência: em máquina compartilhada, o conteúdo de um repositório privado pode ficar legível, conforme as permissões que o motor usar</td><td>Criar a pasta com permissão restrita ou usar um diretório do usuário</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>14</td><td>Novo: o lote não relê as ligações antes de cada problema e o <code>a</code> continua ativo durante ele</td><td><code>mods/ec-studio/hooks/issues/problems.tsx:157</code>; <code>mods/ec-studio/hooks/issues/problems.tsx:225</code>; <code>mods/ec-studio/hooks/issues/draft.tsx:311</code></td><td>Se a pessoa criar pelo <code>a</code> a issue de um problema que ainda está na fila (ou outra sessão o fizer), o lote cria uma segunda; <code>isCreating</code> só cobre o <code>a</code></td><td>No passo, pular o problema que já está em <code>readManualIssues().byId</code> (que <code>linkManualIssue</code> atualiza na hora) e bloquear o <code>a</code> com lote em andamento</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>15</td><td>Novo: qualquer erro com <code>timeout</code> conta como limite do GitHub, mas só o tempo esgotado do painel (código -1) relê as ligações antes de repetir</td><td><code>mods/ec-studio/hooks/issues/gh.ts:279</code>; <code>mods/ec-studio/hooks/issues/gh.ts:330</code>; <code>mods/ec-studio/hooks/issues/problems.tsx:242</code></td><td>Inferência sobre o <code>gh</code>: um <code>i/o timeout</code> de rede depois de o pedido chegar sai com código 1; a busca pelo título pode não achar a issue (atraso de índice) e a repetição, 60 s depois, a duplica. O design aceita o caso como inofensivo, sem discutir a duplicata</td><td>Reler as ligações pela marca antes de qualquer repetição de um <code>gh issue create</code> ambíguo (<code>isAmbiguous</code>), não só no código -1</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>16</td><td>Novo: lista de problemas e de issues recalculadas a cada desenho, com busca quadrática e hash <code>BigInt</code></td><td><code>mods/ec-studio/hooks/issues/manual-problems.ts:144</code>; <code>mods/ec-studio/hooks/issues/problems.tsx:331</code>; <code>mods/ec-studio/hooks/issues/pane.tsx:120</code></td><td>Custo de CPU por desenho que cresce com o tamanho do manual e com o teto de 1000 issues; hoje pequeno (inferência, sem medição)</td><td>Guardar as linhas e identidades por versão do manual e trocar o <code>rows.find</code> por um mapa</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>17</td><td>Novo: higiene: comentários de documentação deslocados, comentário que ainda fala em 100, texto do limite de 500 duplicado e literal <code>'manual:'</code></td><td><code>mods/ec-studio/hooks/issues/state.ts:256</code>; <code>mods/ec-studio/hooks/issues/state.ts:317</code>; <code>mods/ec-studio/hooks/issues/state.ts:147</code>; <code>mods/ec-studio/hooks/issues/problems.tsx:357</code>; <code>mods/ec-studio/hooks/issues/problems.tsx:359</code></td><td>Leitura enganosa do código e risco de os textos divergirem</td><td>Mover os comentários, atualizar o 100 para o teto, usar <code>linksBlockOf</code> e <code>MANUAL_ORIGIN</code></td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody>
+</table></div>
+
+<h3 id="corrigidos">8.1 Corrigidos desde a última análise</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Problema anterior</th><th>Como foi verificado</th><th>Urgência antiga</th></tr></thead>
+<tbody>
+<tr><td>Com mais de 100 issues, as listadas não eram as 100 atualizadas mais recentemente, contra a spec</td><td>Resolvido por decisão registrada: a change issues-urgency-order (D1) subiu o teto para 1000 (<code>mods/ec-studio/hooks/issues/gh.ts:15</code>), aumentou o limite de tempo para 60 s (<code>gh.ts:127</code>) e reescreveu a spec para dizer que o corte fica com as criadas mais recentemente (<code>openspec/specs/github-issues/spec.md:28</code>). Código e spec agora concordam; o risco restante (Crítica antiga acima de 1000) é aceito e documentado</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>A faixa <code>pronta para fechar</code> não saía após fechar pelo <code>x</code></td><td><code>close</code> chama <code>dropFromNotice</code> depois de fechar ou pular (<code>mods/ec-studio/hooks/issues/pane.tsx:217</code>), e cada leitura completa tira da faixa as que não estão mais abertas (<code>mods/ec-studio/hooks/issues/state.ts:148</code>); commit <code>f9ab11b</code>. As outras duas partes do item continuam no #9</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
 </tbody>
 </table></div>
 
   </main>
 </div>
-<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+<div class="footer">Manual Técnico · gerado em 20/12/2026 por análise estática do código</div>
 </body>
 </html>

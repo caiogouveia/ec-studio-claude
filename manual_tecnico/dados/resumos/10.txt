@@ -6,24 +6,29 @@ ACERTOS:
 - Validação, testes e documentação rodam antes de qualquer alteração de versão.
 - A migração instala o novo antes de remover os antigos e pode ser repetida.
 - Atalhos do usuário são preservados, com aviso de conflito e backup com data e hora.
-- A migração tem teste isolado, com HOME temporário e claude falso.
-- A igualdade entre mapa de teclas, exemplo de atalhos e README é conferida automaticamente.
+- A migração e o instalador de atalhos têm testes isolados, com HOME temporário e claude falso.
+- A troca do ctrl+x 6 do Workbench é migrada numa gravação só, com testes por cenário.
 ERROS:
 - O commit do release não é restrito à pasta do mod.
 - O release não se recupera de um push que falhou.
 - Falhas do claude e um keybindings.json vazio podem terminar em mensagem de sucesso.
 - O release.sh não tem teste e a conferência da previsão de merge fica de fora.
-- Os scripts não chegam a quem instala só o plugin, e isso não é explicado.
+- Os scripts não chegam a quem instala só o plugin, e o update.sh comum não migra os atalhos.
 PROBLEMAS:
 - Alta | O commit do release leva tudo o que já estiver no índice do git, não só a pasta do mod | scripts/release.sh:64-65
 - Alta | Push recusado deixa versão, commit e tag locais, e rodar o release de novo responde que não há nada a publicar; o envio não é atômico | scripts/release.sh:68, scripts/release.sh:36-42
-- Média | keybindings.json vazio passa na validação e o script diz que juntou os atalhos, sem gravar nenhum | scripts/install-keybindings.sh:45, scripts/install-keybindings.sh:101-122
+- Média | keybindings.json vazio passa na validação, o script cria um .bak e diz que gravou os atalhos, mas o arquivo continua vazio | scripts/install-keybindings.sh:51, scripts/install-keybindings.sh:141-160
 - Média | Mod antigo instalado em escopo project ou local interrompe a migração (inferência) | scripts/update.sh:45-46
 - Média | Falha do comando de listagem do claude é tratada como "não instalado" | scripts/update.sh:31-32, scripts/release.sh:70
 - Média | O release não roda a conferência da previsão de merge nem checagem de tipos | scripts/release.sh:44-51
-- Média | release.sh e o modo comum do update.sh não têm teste automatizado | scripts/test-scripts.sh:52-74
-- Média | Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório | .claude-plugin/marketplace.json:9, mods/ec-studio/hooks/legacy.ts:30, README.md:34
-- Baixa | Com dois blocos Global no keybindings.json, os atalhos do ec-studio entram em todos e podem encobrir uma tecla personalizada | scripts/install-keybindings.sh:117-118
+- Média | release.sh e o modo comum do update.sh não têm teste automatizado | scripts/test-scripts.sh:51-74
+- Média | Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório | .claude-plugin/marketplace.json:9, mods/ec-studio/hooks/legacy.ts:30, README.md:32-36
+- Média | O update.sh comum atualiza para a 0.9 sem migrar os atalhos nem avisar: a aba Testes fica sem acorde e o Workbench continua em ctrl+x 6 | scripts/update.sh:69-71, mods/ec-studio/hooks/tabs.ts:30
+- Baixa | Com dois blocos Global, a migração do ctrl+x 6 grava a tecla em todos os blocos e pode sobrescrever uma personalização; a junção duplica as teclas novas | scripts/install-keybindings.sh:72-79, scripts/install-keybindings.sh:116-122, scripts/install-keybindings.sh:143-145
 - Baixa | A versão mínima do Node para os dois scripts .mts não é declarada nem conferida | scripts/check-docs.mts:9, scripts/check-merge-preview.mts:8
-- Baixa | Falha da migração dentro do teste encerra o test-scripts.sh sem mostrar a saída | scripts/test-scripts.sh:53, scripts/test-scripts.sh:10
-- Baixa | Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts | mods/ec-studio/hooks/tabs.ts:4, mods/ec-studio/tests/tabs.test.tsx:112-113
+- Baixa | Falha da migração ou do instalador de atalhos dentro do teste encerra o test-scripts.sh sem mostrar a saída | scripts/test-scripts.sh:53, scripts/test-scripts.sh:85, scripts/test-scripts.sh:10
+- Baixa | Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts | mods/ec-studio/hooks/tabs.ts:4, mods/ec-studio/tests/tabs.test.tsx:114-115
+- Baixa | Com ctrl+x 6 e ctrl+x 7 ambos no Workbench, o script diz que ctrl+x 7 está ocupado e a aba Testes fica sem acorde | scripts/install-keybindings.sh:119-131
+- Baixa | O teste do descarte de arquivo de git add -N repete os comandos do discardChange em vez de chamá-lo | scripts/test-scripts.sh:147-169, mods/ec-studio/hooks/git.ts:420-425
+CORRIGIDOS:
+- Baixa | Com dois blocos Global, a junção punha os atalhos do ec-studio em todos e podia encobrir uma tecla personalizada | a junção só acrescenta teclas ausentes da soma dos blocos, reproduzido com jq, scripts/install-keybindings.sh:141-145

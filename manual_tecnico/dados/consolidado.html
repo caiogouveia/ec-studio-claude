@@ -1,4 +1,4 @@
-<p>O ec-studio tem uma base cuidadosa: os comandos externos vão em lista, sem shell, as ações destrutivas pedem dois toques e nada é enviado sozinho ao agente. Os riscos se concentram em dois pontos. O primeiro é o <strong>Git</strong> (módulos 03 e 04), onde estão os dois problemas críticos, ambos de perda de trabalho ao descartar. O segundo é transversal: quando um comando externo falha, várias telas mostram um estado vazio, limpo ou em dia, no lugar do erro.</p>
+<p>O ec-studio tem uma base cuidadosa: os comandos externos vão em lista, sem shell, as ações destrutivas pedem dois toques e nada é enviado sozinho ao agente. Os riscos se concentram em dois pontos. O primeiro é o <strong>Git</strong> (módulos 03 e 04), onde está o único problema crítico, de perda de trabalho ao descartar um arquivo com caracteres de glob no nome. O segundo é transversal: quando um comando externo falha, várias telas mostram um estado vazio, limpo ou em dia, no lugar do erro.</p>
 
 <h3 id="acertos-gerais">Acertos gerais</h3>
 <ul class="ok-list">
@@ -25,19 +25,18 @@
 </table>
 </div>
 
-<h3 id="imediato">Ação imediata: 2 críticos distintos</h3>
+<h3 id="imediato">Ação imediata: 1 crítico distinto</h3>
 <ol>
-  <li><span class="sev sev-critica">Crítica</span> <strong>Descartar apaga outros arquivos</strong>: o caminho vai ao git como pathspec com glob, e descartar <code>n[1].txt</code> também desfaz o trabalho não salvo de <code>n1.txt</code> (módulo 03, <code>mods/ec-studio/hooks/git.ts:408</code>). Correção provável: passar o caminho como literal (<code>--literal-pathspecs</code>), também no stage e no unstage.</li>
-  <li><span class="sev sev-critica">Crítica</span> <strong>Descartar um arquivo de <code>git add -N</code> o esvazia</strong>: o arquivo fica com 0 byte (módulo 03, <code>mods/ec-studio/hooks/git.ts:408</code>).</li>
+  <li><span class="sev sev-critica">Crítica</span> <strong>Ações sobre um arquivo atingem outros</strong>: o caminho vai ao git como pathspec com glob. Descartar <code>a[0-9].txt</code> também desfaz ou apaga <code>a1.txt</code>, com o trabalho não salvo; desde o descarte de arquivos de <code>git add -N</code> por <code>git rm -f</code>, o vizinho é apagado do disco. Stage e unstage têm o mesmo defeito (módulo 03, <code>mods/ec-studio/hooks/git.ts:422</code>, <code>:424</code>, <code>:217</code>, <code>:218</code>). Correção em andamento: change <code>git-literal-pathspecs</code>, com <code>--literal-pathspecs</code> em todo comando git do painel.</li>
 </ol>
-<p class="meta">Os dois foram reproduzidos com os mesmos comandos do git num repositório temporário, sem passar pelo painel.</p>
+<p class="meta">Reproduzido com os mesmos comandos do git num repositório temporário, sem passar pelo painel. Corrigido desde a última revisão: descartar um arquivo de <code>git add -N</code> não o deixa mais com 0 byte (change <code>discard-intent-to-add</code>, issue #3).</p>
 
 <h3 id="plano">Plano por urgência</h3>
 <div class="table-wrap">
 <table>
   <thead><tr><th>Urgência</th><th>Prazo sugerido</th><th>Foco</th></tr></thead>
   <tbody>
-    <tr><td><span class="sev sev-critica">Crítica</span></td><td>Antes da próxima versão</td><td>Descartar no Git (módulo 03).</td></tr>
+    <tr><td><span class="sev sev-critica">Crítica</span></td><td>Antes da próxima versão</td><td>Caminhos literais no Git (módulo 03).</td></tr>
     <tr><td><span class="sev sev-alta">Alta</span></td><td>Próximas duas versões</td><td>Perda de resolução de conflito e de stash (03, 04), mensagens de erro que se perdem (04), falhas lidas como vazio (05, 06), release e status do manual (08, 10), credencial na URL do remoto (07).</td></tr>
     <tr><td><span class="sev sev-media">Média</span></td><td>Em ciclos normais</td><td>Nomes de arquivo, cortes sem aviso, releitura periódica e testes que faltam.</td></tr>
     <tr><td><span class="sev sev-baixa">Baixa</span></td><td>Quando tocar no código</td><td>Higiene e consistência.</td></tr>

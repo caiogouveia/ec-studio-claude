@@ -32,6 +32,7 @@
       <li><a href="#decisoes">6. Por que está assim</a></li>
       <li><a href="#analise">7. Análise crítica</a></li>
       <li><a href="#resumo">8. Resumo e urgências</a></li>
+      <li><a href="#corrigidos">Corrigidos desde a última análise</a></li>
     </ol>
   </aside>
 
@@ -60,9 +61,9 @@
 <thead><tr><th>Arquivo</th><th>Papel</th><th>Conteúdo relevante</th></tr></thead>
 <tbody>
 <tr><td><code>.claude-plugin/marketplace.json</code></td><td>Marketplace <code>ec-studio</code></td><td>Um plugin, com <code>source</code> <code>./mods/ec-studio</code>.</td></tr>
-<tr><td><code>mods/ec-studio/.claude-plugin/plugin.json</code></td><td>Manifesto do plugin</td><td>Nome, <code>version</code> (0.5.1), descrição, autor, licença Apache-2.0 e <code>types</code>.</td></tr>
+<tr><td><code>mods/ec-studio/.claude-plugin/plugin.json</code></td><td>Manifesto do plugin</td><td>Nome, <code>version</code> (0.9.1, tag <code>ec-studio-v0.9.1</code>), descrição, autor, licença Apache-2.0 e <code>types</code>.</td></tr>
 <tr><td><code>mods/ec-studio/hooks/hooks.json</code></td><td>Entrada do mod</td><td><code>modules: ["./register.tsx"]</code>.</td></tr>
-<tr><td><code>mods/ec-studio/keybindings.example.json</code></td><td>Atalhos de exemplo</td><td>Sete acordes <code>ctrl+x 0</code> a <code>6</code> no contexto <code>Global</code>.</td></tr>
+<tr><td><code>mods/ec-studio/keybindings.example.json</code></td><td>Atalhos de exemplo</td><td>Oito acordes <code>ctrl+x 0</code> a <code>7</code> no contexto <code>Global</code>. Desde a change <code>testing-tab</code>, <code>ctrl+x 6</code> é a aba Testes (<code>settings:sortByTokens</code>) e <code>ctrl+x 7</code> é o Workbench (<code>settings:periodWeek</code>).</td></tr>
 <tr><td><code>mods/ec-studio/.claude-plugin/types/</code></td><td>Tipos gerados</td><td>Ignorados pelo git; o <code>tsconfig.json</code> do mod estende o que há ali.</td></tr>
 </tbody>
 </table></div>
@@ -71,11 +72,11 @@
 <thead><tr><th>Script</th><th>Uso</th><th>Exige</th><th>O que altera</th></tr></thead>
 <tbody>
 <tr><td><code>scripts/release.sh</code></td><td><code>[patch|minor|major] [-m "msg"]</code></td><td><code>jq</code>, <code>git</code>, <code>claude</code>, <code>node</code>, <code>python3</code> (para os testes)</td><td><code>plugin.json</code>, commit, tag, GitHub e cópia instalada.</td></tr>
-<tr><td><code>scripts/update.sh</code></td><td><code>[--migrate]</code></td><td><code>jq</code>, <code>claude</code></td><td>Plugins e marketplaces; com <code>--migrate</code>, também o <code>keybindings.json</code>.</td></tr>
-<tr><td><code>scripts/install-keybindings.sh</code></td><td><code>[--prune [--yes]]</code></td><td><code>jq</code></td><td><code>keybindings.json</code> em <code>CLAUDE_CONFIG_DIR</code> ou <code>~/.claude</code>, com <code>.bak</code>.</td></tr>
-<tr><td><code>scripts/check-docs.mts</code></td><td><code>node scripts/check-docs.mts</code></td><td>Node com remoção de tipos</td><td>Nada.</td></tr>
+<tr><td><code>scripts/update.sh</code></td><td><code>[--migrate]</code></td><td><code>jq</code>, <code>claude</code></td><td>Plugins e marketplaces; com <code>--migrate</code>, também o <code>keybindings.json</code> (uma chamada a <code>install-keybindings.sh --prune --yes</code>).</td></tr>
+<tr><td><code>scripts/install-keybindings.sh</code></td><td><code>[--prune [--yes]]</code></td><td><code>jq</code></td><td><code>keybindings.json</code> em <code>CLAUDE_CONFIG_DIR</code> ou <code>~/.claude</code>, numa gravação só, com <code>.bak</code>: poda, migração do <code>ctrl+x 6</code> do Workbench e junção.</td></tr>
+<tr><td><code>scripts/check-docs.mts</code></td><td><code>node scripts/check-docs.mts</code></td><td>Node com remoção de tipos</td><td>Nada. Confere também a seção Aba Testes do README e o <code>ctrl+x 7</code> do Workbench.</td></tr>
 <tr><td><code>scripts/check-merge-preview.mts</code></td><td><code>node scripts/check-merge-preview.mts</code></td><td>Node com <code>registerHooks</code>, <code>git</code></td><td>Só um repositório temporário.</td></tr>
-<tr><td><code>scripts/test-scripts.sh</code></td><td><code>scripts/test-scripts.sh</code></td><td><code>jq</code>, <code>python3</code></td><td>Só um <code>HOME</code> temporário.</td></tr>
+<tr><td><code>scripts/test-scripts.sh</code></td><td><code>scripts/test-scripts.sh</code></td><td><code>jq</code>, <code>python3</code>, <code>git</code></td><td>Só um <code>HOME</code> e repositórios temporários. Cobre a migração, sete cenários do <code>install-keybindings.sh</code>, os testes do <code>manual.py</code> e do <code>qualidade.py</code> e o descarte de arquivo de <code>git add -N</code>.</td></tr>
 </tbody>
 </table></div>
 <h3>Peças dentro do mod ligadas à distribuição</h3>
@@ -115,27 +116,36 @@ flowchart TD
   B -- falhou --> X[Para e mantém os antigos]
   B -- ok --> C[Desinstala ec-ide e ec-spec]
   C --> D[Remove os marketplaces antigos]
-  D --> E[Junta os atalhos do ec-studio]
-  E --> F[Poda os atalhos exclusivos antigos]
-  F --> G[Pede para reiniciar ou recarregar]
+  D --> E[install-keybindings com prune e yes]
+  E --> G[Pede para reiniciar ou recarregar]
 </pre>
-<p>Sem <code>--migrate</code>, o script só atualiza o marketplace e o plugin; se o plugin não estiver instalado, mostra os comandos e sai com código 1.</p>
+<p>Até a 0.8 eram duas chamadas ao instalador de atalhos (junção e depois poda), com dois <code>.bak</code>. Agora é uma só (<code>update.sh:53-54</code>), e o teste espera um único <code>.bak</code> (<code>test-scripts.sh:60</code>). Sem <code>--migrate</code>, o script só atualiza o marketplace e o plugin e não mexe nos atalhos (<code>update.sh:69-71</code>); se o plugin não estiver instalado, mostra os comandos e sai com código 1.</p>
 
-    <h3>Junção e poda de atalhos</h3>
+    <h3>Atalhos: poda, migração do ctrl+x 6 e junção</h3>
+<p>Desde a change <code>testing-tab</code>, o <code>install-keybindings.sh</code> trabalha sobre uma cópia do arquivo em memória (<code>doc</code>) e grava uma vez só no fim, se algo mudou (<code>install-keybindings.sh:82-160</code>).</p>
 <pre class="mermaid">
 flowchart TD
-  A[install-keybindings] --> B{Modo prune}
-  B -- não --> C{Arquivo existe}
-  C -- não --> D[Copia o exemplo]
-  C -- sim --> E{JSON válido e gravável}
-  E -- não --> X[Erro sem gravar]
-  E -- sim --> F{Falta algum atalho}
-  F -- não --> G[Nada muda]
-  F -- sim --> H[Backup e junção]
-  B -- sim --> I[Lista os pares antigos]
-  I --> J{Confirmado ou yes}
-  J -- não --> G
-  J -- sim --> K[Backup e remoção]
+  A[install-keybindings] --> B{Arquivo existe}
+  B -- não --> C[Copia o exemplo e sai]
+  B -- sim --> D{JSON válido e gravável}
+  D -- não --> X[Erro sem gravar]
+  D -- sim --> E{Modo prune}
+  E -- sim --> F{Há pares antigos}
+  F -- sim --> G{Confirmado ou yes}
+  G -- não --> N[Nada mudou e sai]
+  G -- sim --> H[Tira os pares em memória]
+  F -- não --> I
+  H --> I{ctrl+x 6 é o Workbench antigo}
+  E -- não --> I
+  I -- não --> L[Junção das teclas ausentes]
+  I -- sim --> J{ctrl+x 7 livre}
+  J -- sim --> K[6 vira Testes e 7 vira Workbench]
+  J -- não --> M[Avisa e não mexe em 6 e 7]
+  K --> L
+  M --> L
+  L --> O{Algo mudou}
+  O -- não --> P[Nada mudou]
+  O -- sim --> Q[Backup e gravação única]
 </pre>
 
     <h3>Aviso de convivência</h3>
@@ -167,15 +177,19 @@ sequenceDiagram
       <li>O novo é instalado antes de os antigos saírem, para a máquina nunca ficar sem painel.</li>
       <li>Cada passo confere o estado antes de agir; repetir a migração não muda nada.</li>
       <li>Nenhuma tecla do usuário é sobrescrita: conflito gera aviso.</li>
-      <li>A poda remove só o par exato tecla e ação: <code>ctrl+x 7</code> <code>settings:sortByTokens</code>, <code>8</code> <code>modelPicker:decreaseEffort</code> e <code>9</code> <code>modelPicker:increaseEffort</code>.</li>
-      <li>Toda gravação num arquivo existente cria antes <code>keybindings.json.&lt;data-hora&gt;.bak</code>, sem sobrescrever cópias.</li>
+      <li>A poda remove só o par exato tecla e ação: <code>ctrl+x 7</code> <code>settings:sortByTokens</code>, <code>8</code> <code>modelPicker:decreaseEffort</code> e <code>9</code> <code>modelPicker:increaseEffort</code> (<code>install-keybindings.sh:33</code>). Um <code>ctrl+x 7</code> que já é o Workbench do ec-studio não gera aviso de tecla personalizada (<code>install-keybindings.sh:92-95</code>).</li>
+      <li>Migração do Workbench: se <code>ctrl+x 6</code> ainda é <code>settings:periodWeek</code> e <code>ctrl+x 7</code> está livre, <code>ctrl+x 6</code> passa à ação da aba Testes, lida do exemplo, e <code>ctrl+x 7</code> ao Workbench (<code>install-keybindings.sh:119-124</code>).</li>
+      <li>Se <code>ctrl+x 7</code> ainda é o atalho do ec-spec, o script sugere <code>--prune</code>; se é outra ação, pede para liberar a tecla. Nos dois casos, <code>6</code> e <code>7</code> ficam como estão e a junção não repete o aviso dessas teclas (<code>install-keybindings.sh:125-131</code>, <code>:136-140</code>).</li>
+      <li>Quem não migra continua abrindo o Workbench por <code>ctrl+x 6</code>, porque é a ação que decide a aba, não o acorde (design D7 da <code>testing-tab</code>).</li>
+      <li>A junção acrescenta só as teclas ausentes de todos os blocos <code>Global</code> somados; um conflito com uma ação do ec-spec ganha a dica <code>--prune</code> (<code>install-keybindings.sh:136-147</code>).</li>
+      <li>A gravação é única e só acontece se algo mudou; antes dela, cria <code>keybindings.json.&lt;data-hora&gt;.bak</code>, sem sobrescrever cópias (<code>install-keybindings.sh:151-159</code>).</li>
       <li>A criação do arquivo, quando ele não existe, é uma cópia do exemplo.</li>
     </ul>
     <h3>Conferência da documentação</h3>
     <ul>
       <li>Os atalhos do exemplo precisam ser iguais a <code>CHORDS</code> do <code>tabs.ts</code>.</li>
       <li>Toda tecla do mapa aparece na seção Teclado do README do mod, e todo acorde é citado.</li>
-      <li>Cada seção de aba precisa conter uma lista fixa de termos.</li>
+      <li>Cada seção de aba precisa conter uma lista fixa de termos (<code>check-docs.mts:48-57</code>), agora com a seção Aba Testes e o <code>ctrl+x 7</code> do Workbench.</li>
     </ul>
 
     <h2 id="exemplos">5. Exemplos práticos</h2>
@@ -188,8 +202,8 @@ claude plugin install ec-studio@ec-studio
 git clone https://github.com/eusener/ec-studio-claude
 ec-studio-claude/scripts/install-keybindings.sh</code></pre>
 <h3>Publicar</h3>
-<pre><code>scripts/release.sh                                        # 0.5.1 -&gt; 0.5.2
-scripts/release.sh minor -m "feat(ec-studio): nova aba"   # 0.5.1 -&gt; 0.6.0</code></pre>
+<pre><code>scripts/release.sh                                        # 0.9.1 -&gt; 0.9.2
+scripts/release.sh minor -m "feat(ec-studio): nova aba"   # 0.9.1 -&gt; 0.10.0</code></pre>
 <p>Se o push falhar, hoje a saída é manual: conferir o estado com <code>git log</code> e <code>git ls-remote --tags origin</code> e, depois de resolver a causa, enviar o <code>main</code> e a tag criada (ver problema 2).</p>
 <h3>Atualizar e migrar</h3>
 <pre><code>scripts/update.sh
@@ -197,6 +211,12 @@ scripts/update.sh --migrate
 scripts/install-keybindings.sh --prune        # lista e pergunta (s/N)</code></pre>
 <h3>Saída típica de um conflito de tecla</h3>
 <pre><code>  ⚠ ctrl+x 5 já faz chat:stash; mantido (o settings:periodDay do ec-studio fica sem tecla)</code></pre>
+<h3>Quem já usava o ec-studio até a 0.8 e atualizou para a 0.9</h3>
+<pre><code>scripts/update.sh                 # traz a 0.9.1, mas não mexe nos atalhos
+scripts/install-keybindings.sh
+  ctrl+x 6 agora abre a aba Testes; o Workbench passou para ctrl+x 7
+✔ Atalhos do ec-studio gravados em ~/.claude/keybindings.json (cópia anterior em ….bak).</code></pre>
+<p>Se <code>ctrl+x 7</code> ainda for o <code>settings:sortByTokens</code> do ec-spec, o script avisa e pede <code>--prune</code>; com <code>scripts/install-keybindings.sh --prune --yes</code>, a poda e a migração saem na mesma gravação.</p>
 <h3>Conferir antes de publicar</h3>
 <pre><code>claude plugin validate mods/ec-studio
 claude plugin test mods/ec-studio
@@ -210,6 +230,8 @@ scripts/test-scripts.sh</code></pre>
 <div class="callout why"><strong>Testes antes do bump</strong>Exigência da spec <code>studio-distribution</code>: uma falha não pode deixar versão, commit ou tag. Os testes do <code>manual.py</code> entraram como seção do <code>test-scripts.sh</code> em vez de um passo novo.</div>
 <div class="callout why"><strong>Instalar antes de desinstalar</strong>Com repositório privado, a instalação é o passo que mais falha (credencial). Falhando ali, nada mais muda (design D11).</div>
 <div class="callout why"><strong>Poda com pares embutidos no script</strong>Os mods antigos já estarão desinstalados na hora da poda, então os pares deles ficam fixos no script, com os commits de origem. Só o par idêntico sai, para preservar personalizações.</div>
+<div class="callout why"><strong>Uma gravação só, a partir de uma cópia em memória</strong>Antes, junção e poda eram duas execuções e dois <code>.bak</code>. Com a migração do <code>ctrl+x 6</code> no meio, a ordem importa: a poda precisa liberar o <code>ctrl+x 7</code> do ec-spec antes de a migração olhar para ele. Por isso as três etapas rodam sobre <code>doc</code> e gravam juntas (<code>install-keybindings.sh:9-14</code>).</div>
+<div class="callout why"><strong>Reaproveitar a ação do ec-spec para a aba Testes</strong>Não há ação livre para um acorde novo: a aba Testes pegou <code>settings:sortByTokens</code>, que o ec-spec usava em <code>ctrl+x 7</code>, e o Workbench foi para <code>ctrl+x 7</code>. Como a ação decide a aba, quem não migra não perde o Workbench (design D7). Trade-off: o par <code>ctrl+x 7</code> <code>settings:sortByTokens</code> da poda agora é uma ação que o próprio ec-studio usa, em outra tecla.</div>
 <div class="callout why"><strong>Gravação por cat em vez de mv no keybindings.json</strong>Mantém permissões e um eventual link simbólico do arquivo (inferência). O preço é não ser atômico; o <code>.bak</code> cobre a recuperação.</div>
 <div class="callout why"><strong>Atalhos emprestam ações do motor</strong>Um mod não tem tecla própria a partir do prompt; por isso o usuário liga acordes <code>ctrl+x</code> a ações que só agem em janelas do Claude Code. O instalador não sobrescreve porque o arquivo é do usuário.</div>
 <div class="callout why"><strong>Conferências em Node, fora do claude plugin test</strong>O carregador de testes do plugin recusa importar <code>.json</code> e <code>.md</code> e não abre processos, daí os dois <code>.mts</code>.</div>
@@ -219,7 +241,8 @@ scripts/test-scripts.sh</code></pre>
     <h3>Pontos fortes</h3>
     <ul>
       <li>Os scripts usam <code>set -euo pipefail</code> e passam valores ao <code>jq</code> por <code>--arg</code> e <code>--argjson</code>.</li>
-      <li>A migração tem teste com <code>claude</code> falso cobrindo caminho feliz, repetição e falha de instalação (<code>test-scripts.sh:52-74</code>).</li>
+      <li>A migração tem teste com <code>claude</code> falso cobrindo caminho feliz, repetição e falha de instalação (<code>test-scripts.sh:51-74</code>).</li>
+      <li>O <code>install-keybindings.sh</code> ganhou testes por cenário da spec: tecla ocupada, atalho antigo do Workbench, repetição sem <code>.bak</code> novo, <code>ctrl+x 7</code> do ec-spec com e sem <code>--prune</code>, <code>ctrl+x 7</code> ocupado e ec-spec depois da migração (<code>test-scripts.sh:76-123</code>).</li>
       <li>Não há segredos nos manifestos nem nos scripts; a autenticação fica no <code>gh</code> e no git.</li>
     </ul>
     <h3>Segurança e integridade</h3>
@@ -227,41 +250,60 @@ scripts/test-scripts.sh</code></pre>
     <h3>Robustez</h3>
     <p>A sequência versão, commit, tag e push não é transacional. Além do push, uma falha no commit (um hook, por exemplo) deixa o <code>plugin.json</code> já alterado, e a próxima execução sobe a versão outra vez (inferência pela leitura de <code>release.sh:62-65</code>). O release também envia junto qualquer commit do <code>main</code> ainda não enviado.</p>
     <h3>Testes</h3>
-    <p>Não há pasta <code>.github</code>, portanto não há integração contínua: tudo depende de rodar o release na máquina de quem publica. O <code>claude</code> falso não simula escopos de instalação. Nenhum teste nem script foi executado para esta análise; só trechos de <code>jq</code> foram reproduzidos em arquivos temporários.</p>
+    <p>Não há pasta <code>.github</code>, portanto não há integração contínua: tudo depende de rodar o release na máquina de quem publica. O <code>claude</code> falso não simula escopos de instalação. Nenhum teste nem script foi executado para esta análise; só trechos de <code>jq</code> foram reproduzidos em arquivos temporários (arquivo vazio e dois blocos <code>Global</code>).</p>
+    <p>O <code>test-scripts.sh</code> virou o lugar de tudo o que o <code>claude plugin test</code> não roda: além dos scripts, testa o <code>qualidade.py</code> (módulo da skill qualidade) e o descarte de arquivo novo da aba Git (módulo 03) com um git real (<code>test-scripts.sh:136-169</code>). O teste do descarte repete os comandos do <code>discardChange</code> à mão em vez de chamá-lo, então uma mudança em <code>hooks/git.ts:420-425</code> não seria pega por ele.</p>
+    <h3>Mudanças desde a última análise</h3>
+    <ul>
+      <li>Versão de 0.5.1 para 0.9.1; o exemplo de atalhos ganhou <code>ctrl+x 7</code>.</li>
+      <li><code>install-keybindings.sh</code> reescrito em três etapas com gravação única; o <code>update.sh --migrate</code> passou a chamá-lo uma vez.</li>
+      <li>A junção deixou de encobrir teclas personalizadas em outro bloco <code>Global</code> (ver Corrigidos), mas a nova função <code>set_key</code> grava em todos os blocos (problema 10).</li>
+      <li>O arquivo vazio continua dando falso sucesso e agora também cria um <code>.bak</code> (problema 3).</li>
+      <li>O <code>update.sh</code> comum não leva a migração do <code>ctrl+x 6</code> a quem já usava o ec-studio (problema 9).</li>
+    </ul>
     <h3>Desempenho, acoplamento, duplicação e código morto</h3>
     <ul>
       <li>Desempenho não é uma preocupação: são scripts curtos e manuais.</li>
       <li>Os acordes aparecem no <code>tabs.ts</code>, no exemplo e no README; a duplicação é controlada pelo <code>check-docs.mts</code>.</li>
-      <li>O <code>check-docs.mts</code> depende dos títulos do README e de uma lista fixa de termos (<code>check-docs.mts:48-56</code>): renomear uma seção quebra o release.</li>
+      <li>O <code>check-docs.mts</code> depende dos títulos do README e de uma lista fixa de termos (<code>check-docs.mts:48-57</code>): renomear uma seção quebra o release.</li>
       <li><code>LICENSE</code> e <code>NOTICE</code> são cópias idênticas na raiz e no mod, o que faz sentido porque só a pasta do mod é distribuída.</li>
       <li>O <code>legacy.ts</code> e o <code>--migrate</code> servem só à transição e podem sair quando nenhuma máquina usar os mods antigos (inferência). Não há código morto hoje.</li>
     </ul>
 
     <h2 id="resumo">8. Resumo e urgências</h2>
     <h3>Acertos</h3>
-<ul class="ok-list"><li>Validação, testes e documentação rodam antes de qualquer alteração de versão.</li><li>A migração instala o novo antes de remover os antigos e pode ser repetida.</li><li>Atalhos do usuário são preservados, com aviso de conflito e backup com data e hora.</li><li>A migração tem teste isolado, com HOME temporário e claude falso.</li><li>A igualdade entre mapa de teclas, exemplo de atalhos e README é conferida automaticamente.</li></ul>
+<ul class="ok-list"><li>Validação, testes e documentação rodam antes de qualquer alteração de versão.</li><li>A migração instala o novo antes de remover os antigos e pode ser repetida.</li><li>Atalhos do usuário são preservados, com aviso de conflito e backup com data e hora.</li><li>A migração e o instalador de atalhos têm testes isolados, com HOME temporário e claude falso.</li><li>A troca do ctrl+x 6 do Workbench é migrada numa gravação só, com testes por cenário.</li></ul>
 <h3>Erros / fragilidades</h3>
-<ul class="bad-list"><li>O commit do release não é restrito à pasta do mod.</li><li>O release não se recupera de um push que falhou.</li><li>Falhas do claude e um keybindings.json vazio podem terminar em mensagem de sucesso.</li><li>O release.sh não tem teste e a conferência da previsão de merge fica de fora.</li><li>Os scripts não chegam a quem instala só o plugin, e isso não é explicado.</li></ul>
+<ul class="bad-list"><li>O commit do release não é restrito à pasta do mod.</li><li>O release não se recupera de um push que falhou.</li><li>Falhas do claude e um keybindings.json vazio podem terminar em mensagem de sucesso.</li><li>O release.sh não tem teste e a conferência da previsão de merge fica de fora.</li><li>Os scripts não chegam a quem instala só o plugin, e o update.sh comum não migra os atalhos.</li></ul>
 <h3>Problemas a corrigir</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>#</th><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Correção sugerida</th><th>Urgência</th></tr></thead>
 <tbody>
 <tr><td>1</td><td>O commit do release leva tudo o que já estiver no índice do git, não só a pasta do mod</td><td><code>scripts/release.sh:64-65</code></td><td>Um arquivo de fora de <code>mods/ec-studio/</code> preparado antes vai para o commit de versão, recebe a tag e é enviado ao GitHub. Contraria o README, que diz que o commit leva só essa pasta.</td><td>Usar <code>git commit -m … -- "$dir"</code>, ou parar se <code>git diff --cached --name-only</code> mostrar caminhos fora de <code>$dir</code>.</td><td><span class="sev sev-alta">Alta</span></td></tr>
 <tr><td>2</td><td>Push recusado deixa versão, commit e tag locais, e rodar o release de novo responde que não há nada a publicar; o envio não é atômico</td><td><code>scripts/release.sh:68</code><br><code>scripts/release.sh:36-42</code></td><td>Depois de uma falha, a publicação só termina à mão. Pelo comportamento documentado do git (inferência, não reproduzido), sem <code>--atomic</code> a tag pode subir mesmo com o <code>main</code> recusado por estar atrás do remoto.</td><td>Conferir antes do bump se o <code>main</code> não está atrás do <code>origin</code>; usar <code>git push --atomic</code>; reconhecer a tag local ainda não enviada e retomar o push.</td><td><span class="sev sev-alta">Alta</span></td></tr>
-<tr><td>3</td><td>keybindings.json vazio passa na validação e o script diz que juntou os atalhos, sem gravar nenhum</td><td><code>scripts/install-keybindings.sh:45</code><br><code>scripts/install-keybindings.sh:101-122</code></td><td>Falso sucesso: o arquivo continua vazio. <code>jq empty</code> aceita entrada vazia, <code>missing</code> fica vazio e o teste <code>-eq 0</code> só emite um erro do shell. Reproduzido com as mesmas expressões num arquivo temporário.</td><td>Tratar arquivo vazio ou só com espaços como inexistente (<code>[ ! -s "$target" ]</code>) ou exigir um objeto com <code>jq -e 'type == "object"'</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>3</td><td>keybindings.json vazio passa na validação, o script cria um .bak e diz que gravou os atalhos, mas o arquivo continua vazio</td><td><code>scripts/install-keybindings.sh:51</code><br><code>scripts/install-keybindings.sh:141-160</code></td><td>Falso sucesso. <code>jq empty</code> aceita entrada vazia; <code>missing</code> sai vazio, e <code>[ "$missing" != "{}" ]</code> marca mudança; a gravação escreve o mesmo vazio. Com a reescrita, agora também deixa um <code>.bak</code> inútil. Reproduzido com as mesmas expressões num arquivo temporário.</td><td>Tratar arquivo vazio ou só com espaços como inexistente (<code>[ ! -s "$target" ]</code>) ou exigir um objeto com <code>jq -e 'type == "object"'</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
 <tr><td>4</td><td>Mod antigo instalado em escopo project ou local interrompe a migração (inferência)</td><td><code>scripts/update.sh:45-46</code></td><td><code>claude plugin uninstall</code> usa o escopo <code>user</code> por padrão. A listagem considera o id sem olhar o escopo, a desinstalação tende a falhar e o <code>set -e</code> para o script com os painéis duplicados e os atalhos sem ajuste.</td><td>Ler o escopo em <code>claude plugin list --json</code> e passar <code>--scope</code>, ou avisar o comando manual e seguir.</td><td><span class="sev sev-media">Média</span></td></tr>
 <tr><td>5</td><td>Falha do comando de listagem do claude é tratada como "não instalado"</td><td><code>scripts/update.sh:31-32</code><br><code>scripts/release.sh:70</code></td><td>Na migração, um erro ao listar faz pular a desinstalação e ainda imprimir "Migração feita". No release, imprime que o marketplace não está adicionado e sai com código 0.</td><td>Capturar a saída da listagem uma vez, abortar se o comando falhar e só então filtrar com <code>jq</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
 <tr><td>6</td><td>O release não roda a conferência da previsão de merge nem checagem de tipos</td><td><code>scripts/release.sh:44-51</code></td><td><code>check-merge-preview.mts</code> é o único teste do <code>previewMerge</code> contra um git real e depende de alguém lembrar de rodá-lo. Uma regressão pode ser publicada.</td><td>Chamar <code>node scripts/check-merge-preview.mts</code> no <code>release.sh</code> e avaliar um <code>tsc --noEmit</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>7</td><td>release.sh e o modo comum do update.sh não têm teste automatizado</td><td><code>scripts/test-scripts.sh:52-74</code></td><td>Justamente o script que commita, cria tag e faz push só foi verificado à mão. Os dois problemas de urgência alta não seriam pegos.</td><td>Testar o <code>release.sh</code> num repositório temporário com <code>origin</code> local e o <code>claude</code> falso; cobrir também o <code>update.sh</code> sem argumentos.</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>8</td><td>Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório</td><td><code>.claude-plugin/marketplace.json:9</code><br><code>mods/ec-studio/hooks/legacy.ts:30</code><br><code>README.md:34</code></td><td>O plugin instalado contém só <code>mods/ec-studio/</code>. O aviso pede <code>scripts/update.sh --migrate</code>, que não existe na máquina sem um clone.</td><td>Dizer "no clone do repositório" no README e no aviso, com o <code>git clone</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
-<tr><td>9</td><td>Com dois blocos Global no keybindings.json, os atalhos do ec-studio entram em todos e podem encobrir uma tecla personalizada</td><td><code>scripts/install-keybindings.sh:117-118</code></td><td>O aviso diz que a tecla do usuário foi mantida, mas o outro bloco recebe a ação do ec-studio. Qual bloco vence depende do Claude Code (inferência).</td><td>Acrescentar só as teclas ausentes, em um único bloco Global.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>10</td><td>A versão mínima do Node para os dois scripts .mts não é declarada nem conferida</td><td><code>scripts/check-docs.mts:9</code><br><code>scripts/check-merge-preview.mts:8</code></td><td>Num Node sem remoção de tipos ou sem <code>module.registerHooks</code>, o release para com um erro pouco claro.</td><td>Documentar a versão mínima e conferi-la no <code>release.sh</code>, como já é feito com o <code>jq</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>11</td><td>Falha da migração dentro do teste encerra o test-scripts.sh sem mostrar a saída</td><td><code>scripts/test-scripts.sh:53</code><br><code>scripts/test-scripts.sh:10</code></td><td>O <code>set -e</code> mata o script e o <code>trap</code> apaga o arquivo <code>out</code>; o diagnóstico se perde.</td><td>Envolver a chamada em <code>if</code> e imprimir <code>$work/out</code> na falha.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
-<tr><td>12</td><td>Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts</td><td><code>mods/ec-studio/hooks/tabs.ts:4</code><br><code>mods/ec-studio/tests/tabs.test.tsx:112-113</code></td><td>Pode levar alguém a achar que <code>claude plugin test</code> cobre o arquivo de exemplo.</td><td>Corrigir o comentário para citar <code>scripts/check-docs.mts</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>7</td><td>release.sh e o modo comum do update.sh não têm teste automatizado</td><td><code>scripts/test-scripts.sh:51-74</code></td><td>Justamente o script que commita, cria tag e faz push só foi verificado à mão. Os dois problemas de urgência alta não seriam pegos.</td><td>Testar o <code>release.sh</code> num repositório temporário com <code>origin</code> local e o <code>claude</code> falso; cobrir também o <code>update.sh</code> sem argumentos.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>8</td><td>Quem instala pelo marketplace não recebe a pasta scripts, e nem o aviso de migração nem o README mandam clonar o repositório</td><td><code>.claude-plugin/marketplace.json:9</code><br><code>mods/ec-studio/hooks/legacy.ts:30</code><br><code>README.md:32-36</code></td><td>O plugin instalado contém só <code>mods/ec-studio/</code>. O aviso pede <code>scripts/update.sh --migrate</code> e o README pede <code>scripts/install-keybindings.sh</code>, que não existem na máquina sem um clone.</td><td>Dizer "no clone do repositório" no README e no aviso, com o <code>git clone</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>9</td><td>O update.sh comum atualiza para a 0.9 sem migrar os atalhos nem avisar: a aba Testes fica sem acorde e o Workbench continua em ctrl+x 6</td><td><code>scripts/update.sh:69-71</code><br><code>mods/ec-studio/hooks/tabs.ts:30</code></td><td>Quem já usava o ec-studio só descobre a aba Testes no prompt se ler o README. O acorde documentado (<code>ctrl+x 6</code> para Testes) não faz o que a ajuda do painel diz.</td><td>Depois do <code>claude plugin update</code>, rodar o <code>install-keybindings.sh</code> ou ao menos avisar quando <code>ctrl+x 6</code> ainda for <code>settings:periodWeek</code>.</td><td><span class="sev sev-media">Média</span></td></tr>
+<tr><td>10</td><td>Com dois blocos Global no keybindings.json, a migração do ctrl+x 6 grava a tecla em todos os blocos e pode sobrescrever uma personalização; a junção duplica as teclas novas em cada bloco</td><td><code>scripts/install-keybindings.sh:72-79</code><br><code>scripts/install-keybindings.sh:116-122</code><br><code>scripts/install-keybindings.sh:143-145</code></td><td><code>have</code> soma os blocos e o último vence; se ele tiver <code>ctrl+x 6</code> do Workbench e outro bloco tiver <code>ctrl+x 6</code> do usuário, <code>set_key</code> troca os dois. Reproduzido com <code>jq</code> num arquivo temporário. Caso raro.</td><td>Gravar a migração só no bloco que tem o par antigo e a junção só no primeiro bloco <code>Global</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>11</td><td>A versão mínima do Node para os dois scripts .mts não é declarada nem conferida</td><td><code>scripts/check-docs.mts:9</code><br><code>scripts/check-merge-preview.mts:8</code></td><td>Num Node sem remoção de tipos ou sem <code>module.registerHooks</code>, o release para com um erro pouco claro.</td><td>Documentar a versão mínima e conferi-la no <code>release.sh</code>, como já é feito com o <code>jq</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>12</td><td>Falha da migração ou do instalador de atalhos dentro do teste encerra o test-scripts.sh sem mostrar a saída</td><td><code>scripts/test-scripts.sh:53</code><br><code>scripts/test-scripts.sh:85</code><br><code>scripts/test-scripts.sh:10</code></td><td>O <code>set -e</code> mata o script e o <code>trap</code> apaga o arquivo <code>out</code>; o diagnóstico se perde. A nova função <code>install</code> repete o padrão.</td><td>Envolver as chamadas em <code>if</code> e imprimir <code>$work/out</code> na falha.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>13</td><td>Comentário afirma que o teste tabs.test.tsx mantém o exemplo de atalhos igual ao mapa, mas quem confere é o check-docs.mts</td><td><code>mods/ec-studio/hooks/tabs.ts:4</code><br><code>mods/ec-studio/tests/tabs.test.tsx:114-115</code></td><td>Pode levar alguém a achar que <code>claude plugin test</code> cobre o arquivo de exemplo; o próprio teste diz que não confere o <code>.json</code>.</td><td>Corrigir o comentário para citar <code>scripts/check-docs.mts</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>14</td><td>Com ctrl+x 6 e ctrl+x 7 ambos no Workbench, o script diz que ctrl+x 7 está ocupado e a aba Testes fica sem acorde</td><td><code>scripts/install-keybindings.sh:119-131</code></td><td>O <code>ctrl+x 7</code> já é o destino da migração, mas cai no ramo de tecla ocupada; a mensagem pede para liberá-lo, o que é confuso. Inferência pela leitura; caso de quem editou o arquivo à mão.</td><td>Quando <code>ctrl+x 7</code> já for <code>settings:periodWeek</code>, trocar só o <code>ctrl+x 6</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+<tr><td>15</td><td>O teste do descarte de arquivo de git add -N repete os comandos do discardChange em vez de chamá-lo</td><td><code>scripts/test-scripts.sh:147-169</code><br><code>mods/ec-studio/hooks/git.ts:420-425</code></td><td>Prova o comportamento do git, não o do mod: se o <code>discardChange</code> voltar a usar <code>restore</code>, o teste continua passando. Também acopla o teste dos scripts ao módulo 03.</td><td>Chamar o <code>discardChange</code> por um <code>.mts</code> com <code>registerHooks</code>, como faz o <code>check-merge-preview.mts</code>.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
+</tbody>
+</table></div>
+<h3 id="corrigidos">Corrigidos desde a última análise</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Problema anterior</th><th>Como foi verificado</th><th>Urgência anterior</th></tr></thead>
+<tbody>
+<tr><td>Com dois blocos Global, a junção punha os atalhos do ec-studio em todos e podia encobrir uma tecla personalizada (era o problema 9)</td><td>A junção agora calcula as teclas ausentes sobre a soma dos blocos (<code>scripts/install-keybindings.sh:141</code>) e só acrescenta essas, com a do usuário vencendo no <code>+</code> (<code>:143-145</code>). Reproduzido com <code>jq</code>: uma tecla presente só no primeiro bloco não é posta no segundo. O risco que sobrou é outro, na migração, e virou o problema 10.</td><td><span class="sev sev-baixa">Baixa</span></td></tr>
 </tbody>
 </table></div>
   </main>
 </div>
-<div class="footer">Manual Técnico · gerado em 19/12/2026 por análise estática do código</div>
+<div class="footer">Manual Técnico · gerado em 20/12/2026 por análise estática do código</div>
 </body>
 </html>
