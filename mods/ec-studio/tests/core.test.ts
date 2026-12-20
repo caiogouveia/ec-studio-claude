@@ -62,5 +62,5 @@ test('gitIn runs git in its folder', async () => {
   })
 
   await gitIn($, '/repo')(['status'], 1000)
-  expect(seen).toEqual([{ argv: ['git', 'status'], init: { cwd: '/repo', timeoutMs: 1000 } }])
+  expect(seen).toEqual([{ argv: ['git', '--literal-pathspecs', 'status'], init: { cwd: '/repo', timeoutMs: 1000 } }])
 })

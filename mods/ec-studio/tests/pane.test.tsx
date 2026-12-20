@@ -1,5 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { withoutLiteral } from './world.js'
+
 const PANE = {
   plugin: 'ec-studio',
   component: 'Pane',
@@ -46,7 +48,7 @@ test('the pane browses, stages, and opens Helix in a zoomed herdr pane', async (
     ] as never,
   }))
   on('process.run', (_, e) => {
-    const argv = [...(e as { argv: readonly string[] }).argv]
+    const argv = withoutLiteral((e as { argv: readonly string[] }).argv)
     ran.push(argv)
     const line = argv.join(' ')
     const stdout = line.includes('--git-path')
@@ -195,7 +197,7 @@ test('the footer covers its two rows over a tab taller than the window', async (
   on('fs.exists', () => ({ value: false as never }))
   on('fs.list', () => ({ value: [] as never }))
   on('process.run', (_, e) => {
-    const line = [...(e as { argv: readonly string[] }).argv].join(' ')
+    const line = withoutLiteral((e as { argv: readonly string[] }).argv).join(' ')
     const stdout = line.includes('rev-parse')
       ? '/repo\n'
       : line.includes('for-each-ref')

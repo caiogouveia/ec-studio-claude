@@ -34,8 +34,15 @@ export function run($: Engine, argv: readonly string[], cwd?: string, timeoutMs 
   })()
 }
 
+/**
+ * Every git the pane runs with a file's path goes through here, with
+ * `--literal-pathspecs` (change git-literal-pathspecs): a name with `*`, `?`
+ * or `[` is that one file, never a pattern that reaches its neighbours. The
+ * other git runs (`project/collect.ts`, `issues/gh.ts`, the clone) take no
+ * path of a file, and no call here uses magic pathspecs (`:(…)`, `:/`, `:!`).
+ */
 export function git($: Engine, cwd: string, args: readonly string[], timeoutMs?: number): Promise<Ran> {
-  return run($, ['git', ...args], cwd, timeoutMs)
+  return run($, ['git', '--literal-pathspecs', ...args], cwd, timeoutMs)
 }
 
 /** The runner of git in `root`, for the functions below. */

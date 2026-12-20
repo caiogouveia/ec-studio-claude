@@ -7,6 +7,7 @@ import { BULK_GAP_MS, LIMIT_RETRIES, LIMIT_WAIT_MS } from '../hooks/issues/probl
 import { EMPTY_ISSUES } from '../hooks/issues/state.js'
 import { MARK_ROOM, NO_URGENCY, fnv64, urgencyOf, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
 import type { ManualProblemRow } from '../hooks/issues/manual-problems.js'
+import { withoutLiteral } from './world.js'
 import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
 
 // The Specs tab (group 6 of port-ec-studio-claude-code): sub-tabs, the
@@ -49,6 +50,8 @@ type World = {
   answer?: (line: string) => readonly [string, number] | undefined
   validate: string
   ran: string[][]
+  /** The argv as the pane ran them, --literal-pathspecs and all. */
+  rawRan: string[][]
   writes: Map<string, string>
   toasts: string[]
   submitted: string[]
@@ -129,6 +132,7 @@ const world = (on: On): World => {
     branches: ['main'],
     validate: '{"items":[{"valid":true,"issues":[]}]}',
     ran: [],
+    rawRan: [],
     writes: new Map(),
     toasts: [],
     submitted: [],
@@ -239,7 +243,11 @@ const world = (on: On): World => {
     return { value: undefined as never }
   })
   on('process.run', async (_, e) => {
-    const argv = [...(e as { argv: readonly string[] }).argv]
+    const raw = [...(e as { argv: readonly string[] }).argv]
+    w.rawRan.push(raw)
+    // The pane's git always carries --literal-pathspecs (change git-literal-pathspecs);
+    // the answers and the argv the tests compare are the ones without it.
+    const argv = withoutLiteral(raw)
     w.ran.push(argv)
     const line = argv.join(' ')
     const done = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: exitCode === 0 ? '' : stdout } as never })

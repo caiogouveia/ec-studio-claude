@@ -9,6 +9,10 @@ export type Engine = Parameters<TestBody>[0]
 export type Found = { key: string | undefined; text: string; props: Record<string, unknown> }
 export type Mounted = { findAll: (query: { type: string }) => Promise<readonly Found[]> }
 
+/** The argv without the pane's --literal-pathspecs right after git (change git-literal-pathspecs). */
+export const withoutLiteral = (argv: readonly string[]): string[] =>
+  argv[0] === 'git' && argv[1] === '--literal-pathspecs' ? [argv[0], ...argv.slice(2)] : [...argv]
+
 export const RUNTIME = '/run/user/1000'
 export const MODE_FILE = `${RUNTIME}/claude-mods/sess-1/ec-studio.mode`
 
@@ -70,6 +74,8 @@ export type World = {
   /** Every path fs.read was asked for. */
   reads: string[]
   ran: string[][]
+  /** The argv as the pane ran them, --literal-pathspecs and all. */
+  rawRan: string[][]
   writes: Map<string, string>
   toasts: string[]
   opened: { focus?: boolean }[]
@@ -106,6 +112,7 @@ export const world = (on: On): World => {
     closes: 0,
     asked: [],
     ran: [],
+    rawRan: [],
     writes: new Map(),
     toasts: [],
     opened: [],
@@ -205,7 +212,11 @@ export const world = (on: On): World => {
     return { value: undefined as never }
   })
   on('process.run', async (_, e) => {
-    const argv = [...(e as { argv: readonly string[] }).argv]
+    const raw = [...(e as { argv: readonly string[] }).argv]
+    w.rawRan.push(raw)
+    // The pane's git always carries --literal-pathspecs (change git-literal-pathspecs);
+    // the answers and the argv the tests compare are the ones without it.
+    const argv = withoutLiteral(raw)
     w.ran.push(argv)
     const line = argv.join(' ')
     await w.hold?.(line)

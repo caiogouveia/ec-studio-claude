@@ -149,23 +149,51 @@ echo "descarte de arquivo novo com o git de verdade (change discard-intent-to-ad
 g=$work/ita
 rm -rf "$g" && mkdir -p "$g"
 ita() { git -C "$g" "$@"; }
+# O que o mod roda leva --literal-pathspecs (hooks/git.ts, git(); change git-literal-pathspecs).
+lit() { git -C "$g" --literal-pathspecs "$@"; }
 ita init -q && ita -c user.name=t -c user.email=t@t commit -q --allow-empty -m i
 printf 'em stage\n' > "$g/s.txt" && ita add s.txt
 staged_before=$(ita diff --cached)
 printf 'conteudo\n' > "$g/zerado.txt" && ita add -N zerado.txt
-ita restore --worktree -- zerado.txt
+lit restore --worktree -- zerado.txt
 check "o defeito: restore num ' A' deixa 0 byte" '[ "$(wc -c < "$g/zerado.txt")" = 0 ]'
-ita rm -q -f -- zerado.txt
+lit rm -q -f -- zerado.txt
 printf 'conteudo\n' > "$g/novo.txt" && ita add -N novo.txt
 check "arquivo marcado com git add -N aparece como ' A'" '[ "$(ita status --porcelain=v1 -- novo.txt)" = " A novo.txt" ]'
-ita rm -q -f -- novo.txt
+lit rm -q -f -- novo.txt
 check "arquivo marcado com git add -N: rm -f o apaga e tira do índice" '[ ! -e "$g/novo.txt" ] && [ -z "$(ita status --porcelain=v1 -- novo.txt)" ]'
 check "o stage de outro arquivo não muda" '[ "$(ita diff --cached)" = "$staged_before" ]'
 ita -c user.name=t -c user.email=t@t commit -q -m s
 printf 'antigo\n' > "$g/antigo.txt" && ita add antigo.txt && ita -c user.name=t -c user.email=t@t commit -q -m a
 mv "$g/antigo.txt" "$g/movido.txt" && ita add -N movido.txt
 check "renomeação marcada com git add -N aparece como ' R'" 'ita status --porcelain=v1 | grep -qx " R antigo.txt -> movido.txt"'
-ita rm -q -f -- movido.txt
+lit rm -q -f -- movido.txt
 check "renomeação marcada com git add -N: o novo apagado, o antigo como ' D'" '[ ! -e "$g/movido.txt" ] && [ "$(ita status --porcelain=v1)" = " D antigo.txt" ]'
+
+echo "caminhos literais com o git de verdade (change git-literal-pathspecs)"
+# Os mesmos argv que os testes de mods/ec-studio/tests/modal.test.tsx fixam
+# ("Descartar arquivo com colchetes no nome" e seguintes): mantenha os dois iguais.
+g=$work/literal
+rm -rf "$g" && mkdir -p "$g"
+ita init -q
+printf 'v\n' > "$g/a1.txt" && printf 'w\n' > "$g/xy.ts" && printf 'z\n' > "$g/x*.ts"
+ita add a1.txt xy.ts 'x*.ts' && ita -c user.name=t -c user.email=t@t commit -q -m i
+printf 'edit\n' >> "$g/a1.txt"
+printf 'n\n' > "$g/a[0-9].txt" && lit add -N -- 'a[0-9].txt'
+lit rm -q -f -- 'a[0-9].txt'
+check "descartar a[0-9].txt de git add -N apaga só ele" '[ ! -e "$g/a[0-9].txt" ] && [ "$(tail -n1 "$g/a1.txt")" = edit ] && [ "$(ita status --porcelain=v1)" = " M a1.txt" ]'
+printf 'n\n' > "$g/a[0-9].txt" && lit add -- 'a[0-9].txt' && ita -c user.name=t -c user.email=t@t commit -q -m b
+printf 'mudou\n' >> "$g/a[0-9].txt"
+lit restore --worktree -- 'a[0-9].txt'
+check "descartar a[0-9].txt rastreado restaura só ele" '[ "$(cat "$g/a[0-9].txt")" = n ] && [ "$(tail -n1 "$g/a1.txt")" = edit ] && [ "$(ita status --porcelain=v1)" = " M a1.txt" ]'
+printf 'mx\n' >> "$g/x*.ts" && printf 'my\n' >> "$g/xy.ts"
+lit add -- 'x*.ts'
+check "stage de x*.ts põe só ele em stage" '[ "$(ita diff --cached --name-only)" = "x*.ts" ]'
+lit restore --staged -- .
+lit add -- .
+check "add -- . ainda põe tudo em stage" '[ "$(ita diff --cached --name-only | wc -l)" = 3 ]'
+lit restore --staged -- .
+printf 'novo\nduas\n' > "$g/b[1].txt"
+check "diff --no-index conta as linhas de b[1].txt" '[ "$(lit diff --no-index --numstat -- /dev/null "b[1].txt" | cut -f1,2)" = "$(printf "2\t0")" ]'
 
 [ "$fails" -eq 0 ] && echo "✔ scripts ok" || { echo "✘ $fails falha(s)"; exit 1; }

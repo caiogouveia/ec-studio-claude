@@ -1,7 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { isNewFile } from '../hooks/git.js'
+import { discardChange, fileBlame, fileHistory, gitIn, isNewFile, keepSide, markResolved, readDiff, stage, unstage } from '../hooks/git.js'
 import { MODE_FILE, RUNTIME, STATUS_LINE, gitTabOf, legend, marked, pane, start, world } from './world.js'
+import type { Change } from '../types'
 import type { Engine, Found, Mounted, On, World } from './world.js'
 // The pane's look and its modal keyboard (change unify-mods-ui-modal-keys).
 
@@ -1232,5 +1233,86 @@ test('Git: e opens the cursor\'s file in Helix, y asks the agent to review it', 
   expect(w.filled.at(-1)?.text).toBe('Revise o diff de @a.ts ')
   await ui.press({ key: 'key-helix' })
   expect(w.spawned).toEqual([['xdg-terminal-exec', 'hx', '/repo/a.ts']])
+  await ui.unmount()
+})
+
+// ── git-literal-pathspecs: a file's name is that file, never a pattern ──────
+// scripts/test-scripts.sh runs these same argv on a real git (the
+// "git-literal-pathspecs" block there): keep the two in step.
+
+test('Comando com a opção', async () => {
+  const seen: string[][] = []
+  const $ = {
+    process: {
+      run: async (argv: readonly string[]) => {
+        seen.push([...argv])
+        // `log -1` says the file has commits, so history and blame run too.
+        return { exitCode: 0, stdout: argv.includes('-1') ? 'abc1234\n' : '', stderr: '' }
+      },
+    },
+  } as unknown as Parameters<typeof gitIn>[0]
+  const git = gitIn($, '/r')
+  const name = 'a[0-9]*?.txt'
+  const change = (x: string, y: string): Change => ({ path: name, x, y, added: 0, removed: 0 })
+
+  await stage(git, name)
+  await unstage(git, name)
+  await discardChange(git, change('?', '?'))
+  await discardChange(git, change(' ', 'A'))
+  await discardChange(git, change(' ', 'M'))
+  await keepSide(git, change('U', 'U'), 'ours')
+  await keepSide(git, change('U', 'U'), 'theirs')
+  await keepSide(git, change('D', 'U'), 'ours')
+  await markResolved(git, name)
+  await readDiff(git, change('?', '?'), name)
+  await readDiff(git, change(' ', 'M'), name)
+  await fileHistory(git, name)
+  await fileBlame(git, name)
+
+  expect(seen.length).toBeGreaterThan(13)
+  expect(seen.filter(argv => argv[0] !== 'git' || argv[1] !== '--literal-pathspecs')).toEqual([])
+  // Each one still names the file as given, after --.
+  expect(seen.filter(argv => argv.at(-1) === name).length).toBeGreaterThan(12)
+})
+
+test('Comando com a opção: a contagem dos não rastreados', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', '?? x*.ts', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  expect(w.rawRan).toContainEqual(['git', '--literal-pathspecs', 'diff', '--no-index', '--numstat', '--', '/dev/null', 'x*.ts'])
+  await ui.unmount()
+})
+
+test('Descartar arquivo com colchetes no nome', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', ' M a1.txt', ' A a[0-9].txt', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'a[0-9].txt')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.rawRan).toContainEqual(['git', '--literal-pathspecs', 'rm', '-f', '--', 'a[0-9].txt'])
+  expect(w.rawRan.some(argv => argv.includes('a1.txt') && (argv.includes('rm') || argv.includes('restore')))).toBe(false)
+  await ui.unmount()
+})
+
+test('Descartar arquivo rastreado com colchetes no nome', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', ' M a1.txt', ' M a[0-9].txt', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await cursorOnTree(ui, 'a[0-9].txt')
+  await ui.press({ key: 'key-discard' })
+  await ui.press({ key: 'key-discard' })
+  expect(w.rawRan).toContainEqual(['git', '--literal-pathspecs', 'restore', '--worktree', '--', 'a[0-9].txt'])
+  expect(w.rawRan.some(argv => argv.includes('a1.txt') && argv.includes('restore'))).toBe(false)
+  await ui.unmount()
+})
+
+test('Stage de arquivo com asterisco no nome', async ($, on) => {
+  const w = world(on)
+  w.status = ['## main', ' M x*.ts', ' M xy.ts', ''].join('\0')
+  const ui = await gitTabOf($, w)
+  await ui.press({ key: 'tree:x*.ts' })
+  expect(w.rawRan).toContainEqual(['git', '--literal-pathspecs', 'add', '--', 'x*.ts'])
+  expect(w.rawRan.some(argv => argv.includes('xy.ts') && argv.includes('add'))).toBe(false)
   await ui.unmount()
 })
