@@ -5,6 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Issue, IssuesFailure, IssuesState, LinkedIssue } from '../../types'
 import { run } from '../git.js'
 import { firstLine } from '../paths.js'
+import { MANUAL_LABEL, linksOf } from './manual-problems.js'
 
 type Engine = EngineInterface
 type Ran = { exitCode: number; stdout: string; stderr: string }
@@ -282,8 +283,8 @@ export const madeLately = (stdout: string, title: string, now: number): number =
  * of the last 10 minutes, so a second try never doubles it. A made issue
  * whose number gh did not print is `created` with 0.
  */
-export async function createIssue($: Engine, cwd: string, repo: string, title: string, body: string): Promise<Created> {
-  const ran = await run($, ['gh', 'issue', 'create', '-R', repo, `--title=${title}`, `--body=${body}`], cwd, 60000)
+export async function createIssue($: Engine, cwd: string, repo: string, title: string, body: string, labels: readonly string[] = []): Promise<Created> {
+  const ran = await run($, ['gh', 'issue', 'create', '-R', repo, `--title=${title}`, `--body=${body}`, ...labels.map(label => `--label=${label}`)], cwd, 60000)
 
   if (ran.exitCode === 0) {
     return { kind: 'created', number: issueNumberOf(ran.stdout) }
@@ -318,3 +319,59 @@ export const failureTitleOf = (state: Pick<IssuesState, 'failure' | 'repo' | 'er
           : state.failure === 'failed'
             ? state.error
             : ''
+
+// ── Issues of manual problems (change manual-problems-to-issues) ────────────
+
+/** The issues with the label read at most; one more says there are more. */
+export const MAX_MANUAL_ISSUES = 500
+
+export type ManualLinks = { byId: Record<string, { number: number; state: 'open' | 'closed' }>; isPartial: boolean } | { error: string }
+
+/** The issues with the label, open and closed, and the problems their marks name (design D4). */
+export async function listManualIssues($: Engine, cwd: string, repo: string): Promise<ManualLinks> {
+  const ran = await run(
+    $,
+    ['gh', 'issue', 'list', '-R', repo, '--label', MANUAL_LABEL, '--state', 'all', '--limit', String(MAX_MANUAL_ISSUES + 1), '--json', 'number,state,body'],
+    cwd,
+    30000,
+  )
+
+  if (ran.exitCode !== 0) {
+    return { error: firstLine(ran.stderr || ran.stdout) || `gh saiu com ${ran.exitCode}` }
+  }
+  const listed = parseJson(ran.stdout)
+
+  if (!Array.isArray(listed)) {
+    return { error: 'gh issue list: resposta inesperada' }
+  }
+  const issues = (listed as { number?: number; state?: string; body?: string }[])
+    .map(one => ({ number: one.number ?? 0, state: one.state ?? '', body: one.body ?? '' }))
+    .filter(one => one.number > 0)
+
+  return { byId: linksOf(issues), isPartial: issues.length > MAX_MANUAL_ISSUES }
+}
+
+/** Whether the repository has the label, whatever its case; undefined when gh could not say. */
+async function hasLabel($: Engine, cwd: string, repo: string): Promise<boolean | undefined> {
+  const ran = await run($, ['gh', 'label', 'list', '-R', repo, '--search', MANUAL_LABEL, '--json', 'name', '--limit', '100'], cwd, 30000)
+  const listed = ran.exitCode === 0 ? parseJson(ran.stdout) : undefined
+
+  return Array.isArray(listed) ? (listed as { name?: string }[]).some(one => (one.name ?? '').toLowerCase() === MANUAL_LABEL) : undefined
+}
+
+/**
+ * The label is there, made if missing and never changed if it exists (no
+ * --force): '' when it is, else the first line of what failed (design D6).
+ */
+export async function ensureLabel($: Engine, cwd: string, repo: string): Promise<string> {
+  if ((await hasLabel($, cwd, repo)) === true) {
+    return ''
+  }
+  const made = await run($, ['gh', 'label', 'create', MANUAL_LABEL, '-R', repo, '--color', '5319E7', '--description', 'Problema do manual técnico'], cwd, 30000)
+
+  if (made.exitCode === 0 || (await hasLabel($, cwd, repo)) === true) {
+    return ''
+  }
+
+  return firstLine(made.stderr || made.stdout) || `gh saiu com ${made.exitCode}`
+}

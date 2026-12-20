@@ -6,11 +6,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Issue, IssuesState, LinkedIssue, SpecProject } from '../../types'
+import type { Issue, IssuesState, LinkedIssue, ManualIssuesState, SpecProject } from '../../types'
 import { PANE } from '../mode.js'
 import { readView } from '../repo.js'
 import { readSpec } from '../spec/state.js'
-import { MAX_LINKED_READS, hasGh, listIssues, viewIssue, viewRepo } from './gh.js'
+import { MAX_LINKED_READS, hasGh, listIssues, listManualIssues, viewIssue, viewRepo } from './gh.js'
 
 type Engine = EngineInterface
 
@@ -226,4 +226,92 @@ export async function noteArchived($: Engine, spec: SpecProject): Promise<void> 
   if (open.length > 0) {
     await update($, notice, shown => [...new Set([...shown, ...open])])
   }
+}
+
+// ── Issues of the manual's problems (change manual-problems-to-issues) ──────
+
+export const EMPTY_MANUAL_ISSUES: ManualIssuesState = { isRead: false, isLoading: false, error: '', isPartial: false, repo: '', byId: {} }
+
+const manualIssues = atom({ plugin: 'ec-studio', key: 'manualIssues' } as const, EMPTY_MANUAL_ISSUES, { shape: 'manual-issues-1' })
+
+export function readManualIssues($: Engine): Promise<ManualIssuesState> {
+  return read($, manualIssues)
+}
+
+let readingLinks: Promise<void> | undefined
+
+/**
+ * Reads which problems have issues (design D4): one read at a time, an ask
+ * meanwhile joins it; a failed read keeps what was linked and tells the error.
+ */
+// The issues this session made for a problem, by repository and problem: the
+// label's search at GitHub takes a while to see a new issue, and a read in that
+// gap must not drop the link (nor let a second issue in without the question).
+const madeHere = new Map<string, Map<string, number>>()
+
+/** The links read, with those made here that the read does not have yet. */
+function withMadeHere(repo: string, byId: ManualIssuesState['byId']): ManualIssuesState['byId'] {
+  const made = madeHere.get(repo)
+
+  if (made === undefined) {
+    return byId
+  }
+  const merged = { ...byId }
+
+  for (const [id, number] of made) {
+    if (byId[id] === undefined) {
+      merged[id] = { number, state: 'open' }
+    } else {
+      made.delete(id)
+    }
+  }
+
+  return merged
+}
+
+export function refreshManualIssues($: Engine): Promise<void> {
+  if (readingLinks !== undefined) {
+    return readingLinks
+  }
+  readingLinks = (async () => {
+    try {
+      await update($, manualIssues, (now): ManualIssuesState => ({ ...now, isLoading: true }))
+      const known = await read($, issues)
+      const repo = known.repo
+
+      if (repo === '') {
+        await update($, manualIssues, (now): ManualIssuesState => ({ ...now, isRead: true, isLoading: false, error: 'as issues ainda não foram lidas: tecle r' }))
+
+        return
+      }
+      const cwd = await $.session.cwd()
+      const listed = await listManualIssues($, cwd, repo)
+
+      await update($, manualIssues, (now): ManualIssuesState =>
+        'error' in listed
+          ? { ...now, isRead: true, isLoading: false, error: listed.error, byId: now.repo === repo ? now.byId : {}, repo }
+          : { isRead: true, isLoading: false, error: '', isPartial: listed.isPartial, repo, byId: withMadeHere(repo, listed.byId) },
+      )
+    } catch (error) {
+      await update($, manualIssues, (now): ManualIssuesState => ({ ...now, isRead: true, isLoading: false, error: String(error) }))
+    }
+  })().finally(() => {
+    readingLinks = undefined
+  })
+
+  return readingLinks
+}
+
+/** Links a problem to the issue just made, before any read says so. */
+export async function linkManualIssue($: Engine, id: string, number: number): Promise<void> {
+  if (number <= 0) {
+    return
+  }
+  await update($, manualIssues, (now): ManualIssuesState => {
+    if (now.repo !== '') {
+      madeHere.set(now.repo, (madeHere.get(now.repo) ?? new Map<string, number>()).set(id, number))
+    }
+
+    return { ...now, byId: { ...now.byId, [id]: { number, state: 'open' } } }
+  })
 }

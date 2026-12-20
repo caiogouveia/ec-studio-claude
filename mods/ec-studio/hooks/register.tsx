@@ -6,7 +6,7 @@ import { NEON_THEME, currentGeneration, loadTheme, lookOf } from './omarchy-them
 import { OVERVIEW_MS, readOverview, summary } from './project/collect.js'
 import { drawProjectTab } from './project/tab.js'
 import { manualTab } from './project/manual-tab.js'
-import { isManualShown, readManual, refreshManual, tickManual } from './project/manual.js'
+import { ensureManual, isManualShown, readManual, refreshManual, tickManual } from './project/manual.js'
 import { readVersion } from './version.js'
 import { makeCtx } from './pane/context.js'
 import { commonKeys } from './pane/cursor.js'
@@ -16,7 +16,8 @@ import { gitTab } from './pane/git.js'
 import { specTab } from './spec/tab.js'
 import { changeOfCall } from './spec/parse.js'
 import { APPLY_EXTENSION, ARCHIVE_EXTENSION, PROPOSE_EXTENSION, UPDATE_EXTENSION } from './spec/skill-ext.js'
-import { ISSUES_REFRESH_MS, clearNotice, readIssues, readNotice, refreshIssues, tickIssues } from './issues/state.js'
+import { manualTotalOf, refreshProblems } from './issues/problems.js'
+import { ISSUES_REFRESH_MS, clearNotice, readIssues, readManualIssues, readNotice, refreshIssues, tickIssues } from './issues/state.js'
 import { SPEC_REFRESH_MS, noteActivity, readActivity, readDoc, readSpec, refreshSpec, tickSpec } from './spec/state.js'
 import { FOOTER_ROWS, drawHeader, drawHelp, drawLegend } from './pane/chrome.js'
 import type { KeyDef } from './pane/cursor.js'
@@ -268,8 +269,9 @@ export const register: Register = on => {
           plain
           onPress={async () => {
             await clearNotice($)
-            await patch($, { tab: 'spec', subtab: 'issues', cursor: `issue:${ready[0]}`, armed: '', filter: '', isFiltering: false, help: false })
+            await patch($, { tab: 'spec', subtab: 'issues', issuesView: 'issues', cursor: `issue:${ready[0]}`, armed: '', filter: '', isFiltering: false, help: false })
             await openPane($, true)
+            void ensureManual($)
             await refreshIssues($)
           }}
         >
@@ -386,6 +388,7 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
           refreshOverview($),
           refreshSpec($),
           chosen.tab === 'spec' && chosen.subtab === 'issues' ? refreshIssues($, true) : undefined,
+          chosen.tab === 'spec' && chosen.subtab === 'issues' && chosen.issuesView === 'manual' ? refreshProblems($) : undefined,
           isManualShown($).then(isShown => (isShown ? refreshManual($) : undefined)),
         ]),
     })
@@ -397,11 +400,14 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
     // A tab that fails to draw says so in its place: the header, the other
     // tabs and the legend keep working (studio-pane-layout).
     // The Specs tab draws from what OpenSpec said at the last read.
+    const issuesNow = await readIssues($)
+    const isIssuesOn = chosen.tab === 'spec' && chosen.subtab === 'issues'
     const specData = {
       spec: await readSpec($),
       doc: await readDoc($),
       now: await readActivity($),
-      issues: await readIssues($),
+      issues: issuesNow,
+      manual: isIssuesOn ? { manual, links: await readManualIssues($), total: await manualTotalOf($, manual, issuesNow, state.root) } : undefined,
       at: await $.clock.now(),
       paneRows: e.props.placement === 'inline' ? 24 : e.props.scroll.bodyRows,
     }

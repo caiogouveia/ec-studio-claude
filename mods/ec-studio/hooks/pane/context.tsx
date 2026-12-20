@@ -132,6 +132,7 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
       void refreshSpec($)
       if (chosen.subtab === 'issues') {
         void ensureIssues($)
+        void ensureManual($)
       }
     }
     if (tab === 'project' && chosen.projectSubtab === 'manual') {
@@ -152,8 +153,10 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     }
     // The change under the Changes cursor is the one the other sub-tabs show.
     const picked = chosen.subtab === 'changes' && chosen.cursor.startsWith('change:') ? { specSelected: chosen.cursor.slice('change:'.length) } : {}
-    await patch($, { ...picked, subtab, armed: '', cursor: '', filter: '', isFiltering: false, help: false })
+    await patch($, { ...picked, subtab, issuesView: 'issues', armed: '', cursor: '', filter: '', isFiltering: false, help: false })
     if (subtab === 'issues') {
+      // The manual too: its problems' button shows here (change manual-problems-to-issues).
+      void ensureManual($)
       await ensureIssues($)
     }
   }

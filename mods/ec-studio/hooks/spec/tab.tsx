@@ -9,6 +9,7 @@ import { confirmed } from '../confirm.js'
 import { ICON } from '../icons.js'
 import type { DraftScope } from '../issues/draft.js'
 import { issuesTab } from '../issues/pane.js'
+import type { ManualData } from '../issues/problems.js'
 import { focusField } from '../mode.js'
 import type { PaneCtx } from '../pane/context.js'
 import { isEditLocked } from '../pane/context.js'
@@ -42,6 +43,8 @@ export type SpecData = {
   now: Activity
   /** What gh said of the issues at the last read. */
   issues: IssuesState
+  /** The manual's problems for the Issues sub-tab (change manual-problems-to-issues). */
+  manual?: ManualData
   /** The clock when drawing (`$.clock.now()`). */
   at: number
   /** The rows the pane's window has, for the edit field. */
@@ -354,7 +357,7 @@ export function specTab($: Engine, ctx: PaneCtx, data: SpecData): RenderChildren
   const { chosen } = ctx
 
   if (chosen.subtab === 'issues') {
-    return issuesTab($, ctx, { issues: data.issues, spec: data.spec })
+    return issuesTab($, ctx, { issues: data.issues, spec: data.spec, manual: data.manual })
   }
   if (!data.spec.isProject) {
     return notProjectOf(ctx, data.spec)

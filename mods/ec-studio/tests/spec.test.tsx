@@ -1,8 +1,10 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { publishLabel } from '../hooks/issues/draft.js'
+import { forgetLabels, publishLabel } from '../hooks/issues/draft.js'
 import { classifyRepoView, isAmbiguous, issueAsk, issueMarkdown, mentionsOf, parseIssueList, splitIssueText } from '../hooks/issues/gh.js'
+import { MARK_ROOM, fnv64, idsInBody, linksOf, manualProblemsAvailable, markOf, matchesProblem, problemDraft, problemId, problemTitle, problemsOf } from '../hooks/issues/manual-problems.js'
+import type { ManualProblemRow } from '../hooks/issues/manual-problems.js'
 import { addIssue, issueFromIntent, issueIndex, parseIssues, planningFiles, toSave } from '../hooks/spec/parse.js'
 
 // The Specs tab (group 6 of port-ec-studio-claude-code): sub-tabs, the
@@ -74,6 +76,21 @@ type World = {
   clock: ReturnType<typeof mock.clock>
   /** What the editor leaves in the file when process.spawn's child ends; undefined leaves it. */
   helixWrites?: string
+  /** What `manual.py painel --json` prints; undefined: no manual (exit 2). */
+  manualPanel?: unknown
+  /** Paths fs.stat resolves elsewhere (a link). */
+  statLinks: Map<string, string>
+  /** The repository's labels, and what `gh label create` does instead of making one. */
+  labels: string[]
+  labelFails?: string
+  /** `gh label create` fails, but the label is there afterwards (made meanwhile). */
+  isLabelRace?: boolean
+  /** The issues with the label manual-tecnico, as `gh issue list --label` gives them, or its failure, or a wait. */
+  manualIssues: { number: number; state: string; body: string }[]
+  manualListFails?: string
+  manualGate?: Promise<void>
+  /** The labels each `gh issue create` got. */
+  createdLabels: string[][]
 }
 
 const intentOf = (goal: string, head: string) => `---\nchange: x\n${head}\n---\n\n# Intent: x\n\n## Objetivo\n\n${goal}\n`
@@ -116,6 +133,10 @@ const world = (on: On): World => {
     isCommentFailing: false,
     draft: '',
     filled: [],
+    statLinks: new Map(),
+    labels: [],
+    manualIssues: [],
+    createdLabels: [],
   }
   const listed = {
     changes: [
@@ -191,6 +212,11 @@ const world = (on: On): World => {
     return { value: '{"name":"ec-studio","version":"9.8.7"}' as never }
   })
   on('fs.exists', (_, e) => ({ value: w.files.has(String((e as { path: string }).path)) as never }))
+  on('fs.stat', (_, e) => {
+    const path = String((e as { path: string }).path)
+
+    return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: w.statLinks.has(path), realPath: w.statLinks.get(path) ?? path } as never }
+  })
   on('fs.list', (_, e) => ({ value: (w.dirs.get(String((e as { path: string }).path)) ?? []).map(one => ({ size: 0, ...one })) as never }))
   on('fs.write', (_, e) => {
     const { path, text } = e as unknown as { path: string; text: string }
@@ -209,6 +235,7 @@ const world = (on: On): World => {
     if (argv[0] === 'openspec' && w.openspec === 'missing') throw new Error('spawn openspec ENOENT')
     const own = w.answer?.(line)
     if (own !== undefined) return done(own[0], own[1])
+    if (line.includes('manual.py painel --json')) return w.manualPanel === undefined ? done('sem manual_tecnico/', 2) : done(JSON.stringify(w.manualPanel))
     if (line === 'openspec list --json') {
       return w.openspec === 'project'
         ? done(JSON.stringify(listed))
@@ -226,13 +253,30 @@ const world = (on: On): World => {
             ? done('none of the git remotes configured for this repository point to a known GitHub host.', 1)
             : done(JSON.stringify({ nameWithOwner: 'acme/app', hasIssuesEnabled: w.gh !== 'disabled', url: 'https://github.com/acme/app' }))
       }
+      if (argv[1] === 'label' && argv[2] === 'list') return done(JSON.stringify(w.labels.map(name => ({ name }))))
+      if (argv[1] === 'label' && argv[2] === 'create') {
+        if (w.isLabelRace === true) {
+          w.labels.push(argv[3] ?? '')
+          return done('HTTP 422: Validation Failed (already_exists)', 1)
+        }
+        if (w.labelFails !== undefined) return done(w.labelFails, 1)
+        w.labels.push(argv[3] ?? '')
+        return done('')
+      }
+      if (argv[1] === 'issue' && argv[2] === 'list' && argv.includes('--label')) {
+        await w.manualGate
+        return w.manualListFails !== undefined ? done(w.manualListFails, 1) : done(JSON.stringify(w.manualIssues))
+      }
       if (argv[1] === 'issue' && argv[2] === 'create') {
         await w.createGate
+        const labels = argv.filter(one => one.startsWith('--label=')).map(one => one.slice('--label='.length))
+        w.createdLabels.push(labels)
         const title = argv.find(one => one.startsWith('--title='))?.slice('--title='.length) ?? ''
         const body = argv.find(one => one.startsWith('--body='))?.slice('--body='.length) ?? ''
         const make = () => {
           const number = w.nextIssue++
           w.created.push({ title, body })
+          if (labels.includes('manual-tecnico')) w.manualIssues = [...w.manualIssues, { number, state: 'OPEN', body }]
           w.issues = [{ number, title, updatedAt: '2026-12-19T00:00:00Z', createdAt: new Date(1_800_000_000_000).toISOString() }, ...w.issues]
 
           return number
@@ -1425,5 +1469,581 @@ test('a change issue gh gives no number for: made, with the line to check issues
   expect(w.toasts.some(one => one.includes('issue criada (o gh não disse o número)'))).toBe(true)
   expect(w.writes.has(`${EXPORT}/INTENT.md`)).toBe(false)
   expect(await textOf(ui)).toContain('issue criada sem número: confira issues do INTENT.md')
+  await ui.unmount()
+})
+
+// ── The manual's problems in the Issues sub-tab (change manual-problems-to-issues) ──
+
+type Problems = Record<string, { txt: string; evid: string }[]>
+const manualModule = (num: string, titulo: string, arquivo: string, problemas: Problems) => ({ num, titulo, arquivo, alteracoes: 0, desatualizado: false, problemas, alterados: [], avisos: [] })
+const CRIT_A = 'Caminhos vão ao git como glob'
+const CRIT_B = 'Descartar um arquivo marcado com git add -N o deixa com 0 byte'
+const ACCENT = 'Arquivos com acento no nome ficam invisíveis'
+const manualPanelOf = (modulos: ReturnType<typeof manualModule>[], raiz = ROOT) => {
+  const contagem: Record<string, number> = { Crítica: 0, Alta: 0, Média: 0, Baixa: 0 }
+
+  for (const one of modulos) for (const [urgency, list] of Object.entries(one.problemas)) contagem[urgency] = (contagem[urgency] ?? 0) + list.length
+
+  return { raiz, heads: { app: 'abc1234' }, limiar: 3, modulos, criticos: [], contagem, benchmarks: [], validacao: { erros: [], avisos: [] }, cobertura: { total: 0, grupos: [] } }
+}
+const MODULES = [
+  manualModule('05', 'Aba Specs', '05-specs.html', {
+    Alta: [{ txt: 'Erro do openspec vira pasta sem OpenSpec', evid: 'hooks/spec/state.ts:184' }],
+    Baixa: [
+      { txt: 'Sem teste', evid: 'a.ts:1' },
+      { txt: 'Sem teste', evid: 'b.ts:2' },
+    ],
+  }),
+  manualModule('01', 'Núcleo', '01-nucleo.html', { Alta: [{ txt: 'Aviso de issues trava a navegação', evid: 'hooks/register.tsx:269' }] }),
+  manualModule('03', 'Git: status, commit e sincronização', '03-git.html', {
+    Crítica: [
+      { txt: CRIT_A, evid: 'mods/ec-studio/hooks/git.ts:216' },
+      { txt: CRIT_B, evid: 'mods/ec-studio/hooks/git.ts:408' },
+    ],
+  }),
+  manualModule('02', 'Arquivos', '02-arquivos.html', { Média: [{ txt: ACCENT, evid: 'hooks/repo.ts:155' }] }),
+  manualModule('08', 'Skill', '08-skill.html', { Média: [{ txt: ACCENT, evid: 'scripts/manual.py:261' }] }),
+]
+const MANUAL_PANEL = manualPanelOf(MODULES)
+const ROWS = problemsOf(MANUAL_PANEL as never)
+const rowOf = (txt: string, modulo = '03'): ManualProblemRow => ROWS.find(row => row.txt === txt && row.modulo === modulo) as ManualProblemRow
+const OK_MANUAL = { isRead: true, isLoading: false, result: { kind: 'ok', data: MANUAL_PANEL }, at: 1, isStale: false } as never
+const ISSUES_OK = { isRead: true, isLoading: false, failure: '', error: '', repo: 'acme/app', repoUrl: '', issues: [], hasMore: false, linked: {}, closeErrors: {} } as never
+
+test('manual problems: order, identity, mark, draft, filter, button and links', () => {
+  expect(ROWS.map(row => `${row.urgencia} ${row.modulo}`)).toEqual(['Crítica 03', 'Crítica 03', 'Alta 01', 'Alta 05', 'Média 02', 'Média 08', 'Baixa 05', 'Baixa 05'])
+  expect(fnv64('a')).toBe('af63dc4c8601ec8c')
+  // The same text in two modules: two problems; twice in one module: two too.
+  expect(rowOf(ACCENT, '02').id).not.toBe(rowOf(ACCENT, '08').id)
+  const twice = ROWS.filter(row => row.txt === 'Sem teste').map(row => row.id)
+  expect(new Set(twice).size).toBe(2)
+  expect(twice[1]).toBe(problemId('05', 'Sem teste', 2))
+  // Blanks inside and the evidence do not change it.
+  expect(problemId('03', ' a  b\n c ')).toBe(problemId('03', 'a b c'))
+  const moved = problemsOf(manualPanelOf([manualModule('03', 'Git', '03-git.html', { Crítica: [{ txt: CRIT_B, evid: 'mods/ec-studio/hooks/git.ts:412' }] })]) as never)
+  expect(moved[0]?.id).toBe(problemId('03', CRIT_B))
+  expect(rowOf(CRIT_B).id).toBe(problemId('03', CRIT_B, 2 - 1))
+
+  // The mark: only a valid identity goes in, and only a well-formed mark comes out.
+  const id = rowOf(CRIT_B).id
+  expect(idsInBody(`corpo\n\n${markOf(id)}`)).toEqual([id])
+  expect(idsInBody('<!-- ec-studio:manual-problema 3:abc -->')).toEqual([])
+  expect(idsInBody('sem marca')).toEqual([])
+  expect(() => markOf('03:x -->')).toThrow()
+  expect(MARK_ROOM).toBe(`\n\n${markOf(id)}`.length)
+
+  expect(problemDraft(rowOf(CRIT_B))).toBe(
+    [
+      CRIT_B,
+      '',
+      '**Urgência:** Crítica',
+      '**Módulo:** 03 · Git: status, commit e sincronização',
+      '**Manual:** `manual_tecnico/modulos/03-git.html`',
+      '',
+      '**Problema:**',
+      '',
+      '```text',
+      CRIT_B,
+      '```',
+      '',
+      '**Evidência:**',
+      '',
+      '```text',
+      'mods/ec-studio/hooks/git.ts:408',
+      '```',
+    ].join('\n'),
+  )
+  // Mentions, references and backticks stay inside a text block a longer fence closes.
+  const loud = problemDraft({ ...rowOf(CRIT_B), txt: 'olhem @admin e #12 ```x```' })
+  expect(loud).toContain('````text\nolhem @admin e #12 ```x```\n````')
+  expect(problemDraft({ ...rowOf(CRIT_B), txt: 'uma\nlinha' }).split('\n')[0]).toBe('uma linha')
+  const long = 'p'.repeat(300)
+  expect(problemTitle(long)).toHaveLength(256)
+  expect(problemTitle(long).endsWith('…')).toBe(true)
+  expect(problemDraft({ ...rowOf(CRIT_B), txt: long })).toContain(`\n${long}\n`)
+
+  expect(matchesProblem(rowOf(CRIT_B), 'git.ts')).toBe(true)
+  expect(matchesProblem(rowOf(CRIT_B), 'CRÍTICA')).toBe(true)
+  expect(matchesProblem(rowOf(ACCENT, '02'), 'git.ts')).toBe(false)
+
+  expect(manualProblemsAvailable(OK_MANUAL, ISSUES_OK, '/repo', '/repo')).toBe(8)
+  expect(manualProblemsAvailable({ ...(OK_MANUAL as object), result: { kind: 'none' } } as never, ISSUES_OK, '/repo', '/repo')).toBe(0)
+  expect(manualProblemsAvailable({ ...(OK_MANUAL as object), result: { kind: 'failed', error: 'x' } } as never, ISSUES_OK, '/repo', '/repo')).toBe(0)
+  expect(manualProblemsAvailable(OK_MANUAL, ISSUES_OK, '/outro', '/repo')).toBe(0)
+  expect(manualProblemsAvailable({ ...(OK_MANUAL as object), result: { kind: 'ok', data: manualPanelOf([]) } } as never, ISSUES_OK, '/repo', '/repo')).toBe(0)
+  expect(manualProblemsAvailable(OK_MANUAL, { ...(ISSUES_OK as object), repo: '', failure: 'no-login' } as never, '/repo', '/repo')).toBe(0)
+  expect(manualProblemsAvailable(OK_MANUAL, { ...(ISSUES_OK as object), failure: 'failed', error: 'HTTP 502' } as never, '/repo', '/repo')).toBe(8)
+
+  // Several issues for one problem: the open one of lowest number, else the closed of highest.
+  const mark = markOf(id)
+  expect(linksOf([{ number: 9, state: 'OPEN', body: mark }, { number: 4, state: 'OPEN', body: mark }, { number: 2, state: 'CLOSED', body: mark }])[id]).toEqual({ number: 4, state: 'open' })
+  expect(linksOf([{ number: 3, state: 'CLOSED', body: mark }, { number: 7, state: 'CLOSED', body: mark }])[id]).toEqual({ number: 7, state: 'closed' })
+})
+
+test('listManualIssues: open and closed, the same mark twice, no mark; the lowest open wins', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const a = rowOf(CRIT_A).id
+  const b = rowOf(CRIT_B).id
+  w.manualIssues = [
+    { number: 45, state: 'OPEN', body: markOf(a) },
+    { number: 42, state: 'CLOSED', body: markOf(b) },
+    { number: 41, state: 'OPEN', body: markOf(a) },
+    { number: 50, state: 'OPEN', body: 'feita à mão' },
+  ]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  expect(w.ran.filter(argv => argv.includes('--label')).at(-1)).toEqual(['gh', 'issue', 'list', '-R', 'acme/app', '--label', 'manual-tecnico', '--state', 'all', '--limit', '501', '--json', 'number,state,body'])
+  expect((await ui.find({ key: `prob:${a}` }))?.text).toContain('#41')
+  expect((await ui.find({ key: `prob:${b}` }))?.text).toContain('#42')
+  expect(await textOf(ui)).not.toContain('#50')
+  await ui.unmount()
+})
+
+const problemsUi = async ($: Engine, w: World) => {
+  w.manualPanel ??= MANUAL_PANEL
+  forgetLabels()
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'refresh' })
+
+  return ui
+}
+const openProblems = async (ui: Mounted) => {
+  await ui.press({ key: 'iproblems' })
+}
+const cursorOn = async (ui: Mounted, row: ManualProblemRow) => {
+  for (let step = 0; step < ROWS.length && !((await ui.find({ key: `prob:${row.id}` }))?.text ?? '').includes('❯'); step++) {
+    await ui.press({ key: 'key-down' })
+  }
+}
+
+test('the links: one read at a time, a failure keeps what was linked', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualIssues = [{ number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
+  const ui = await problemsUi($, w)
+  let release = () => undefined as void
+  w.manualGate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const before = ghRuns(w, '--label manual-tecnico')
+  const opening = openProblems(ui)
+  const again = ui.press({ key: 'refresh' })
+  release()
+  await Promise.all([opening, again])
+  w.manualGate = undefined
+  expect(ghRuns(w, '--label manual-tecnico')).toBeLessThanOrEqual(before + 2)
+  expect(ghRuns(w, '--label manual-tecnico')).toBeGreaterThan(before)
+
+  w.manualListFails = 'HTTP 502'
+  await ui.press({ key: 'refresh' })
+  expect(await textOf(ui)).toContain('HTTP 502')
+  expect((await ui.find({ key: `prob:${rowOf(CRIT_A).id}` }))?.text).toContain('#41')
+  await ui.unmount()
+})
+
+test('Manual com problemas', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  expect((await ui.find({ key: 'iproblems' }))?.text).toContain('problemas do manual (8)')
+  expect(await ui.find({ key: 'key-manual' })).toBeDefined()
+  await ui.unmount()
+})
+
+const noButton = async ($: Engine, w: World) => {
+  w.issues = [...ONE_ISSUE]
+  const ui = await issuesOf($, w)
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ key: 'iproblems' })).toBeUndefined()
+  expect(await ui.find({ key: 'key-manual' })).toBeUndefined()
+  await ui.unmount()
+}
+
+test('Projeto sem manual: no button, no m', async ($, on) => {
+  await noButton($, world(on))
+})
+
+test('Manual sem problemas: no button, no m', async ($, on) => {
+  const w = world(on)
+  w.manualPanel = manualPanelOf([manualModule('01', 'Núcleo', '01-nucleo.html', {})])
+  await noButton($, w)
+})
+
+test('Sem acesso ao GitHub: no button, no m', async ($, on) => {
+  const w = world(on)
+  w.manualPanel = MANUAL_PANEL
+  w.gh = 'no-login'
+  await noButton($, w)
+})
+
+const rootShows = async ($: Engine, w: World, raiz: string) => {
+  w.issues = [...ONE_ISSUE]
+  w.statLinks.set('/link', ROOT)
+  w.manualPanel = manualPanelOf(MODULES, raiz)
+  const ui = await problemsUi($, w)
+  const isShown = (await ui.find({ key: 'iproblems' })) !== undefined
+  await ui.unmount()
+
+  return isShown
+}
+
+test('the manual root: a trailing slash shows the button', async ($, on) => {
+  expect(await rootShows($, world(on), `${ROOT}/`)).toBe(true)
+})
+
+test('the manual root: a link to the repository shows the button', async ($, on) => {
+  expect(await rootShows($, world(on), '/link')).toBe(true)
+})
+
+test('the manual root: another root does not', async ($, on) => {
+  expect(await rootShows($, world(on), '/outro')).toBe(false)
+})
+
+test('the list: urgency order, the filter, h back to the issue, a sub-tab away and back shows the issues', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE, { number: 7, title: 'Sete', updatedAt: '2026-12-01T00:00:00Z' }]
+  const ui = await problemsUi($, w)
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-down' })
+  await openProblems(ui)
+  expect(await keysOf(ui, 'prob:')).toEqual(ROWS.map(row => `prob:${row.id}`))
+  expect(await keysOf(ui, 'issue:')).toEqual([])
+
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'git.ts', kind: 'submit' })
+  expect(await keysOf(ui, 'prob:')).toEqual([`prob:${rowOf(CRIT_A).id}`, `prob:${rowOf(CRIT_B).id}`])
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'zzz', kind: 'submit' })
+  expect(await textOf(ui)).toContain('nada com «zzz»')
+
+  await ui.press({ key: 'key-back' })
+  expect(await keysOf(ui, 'prob:')).toEqual([])
+  expect((await ui.find({ key: 'issue:7' }))?.text).toContain('❯')
+
+  await openProblems(ui)
+  await ui.press({ key: 'sub-changes' })
+  await ui.press({ key: 'sub-issues' })
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:12', 'issue:7'])
+  expect(await keysOf(ui, 'prob:')).toEqual([])
+  await ui.unmount()
+})
+
+test('a problem with an issue: open or closed beside it; a labelled issue with no mark links nothing; a click moves the cursor', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualIssues = [
+    { number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) },
+    { number: 42, state: 'CLOSED', body: markOf(rowOf(CRIT_B).id) },
+    { number: 50, state: 'OPEN', body: 'feita à mão' },
+  ]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  expect(await textOf(ui)).toContain('#41 aberta')
+  expect(await textOf(ui)).not.toContain('#50')
+  await ui.press({ key: `prob:${rowOf(CRIT_B).id}` })
+  expect((await ui.find({ key: `prob:${rowOf(CRIT_B).id}` }))?.text).toContain('❯')
+  expect(await textOf(ui)).toContain('#42 fechada')
+  await ui.unmount()
+})
+
+test('o opens the module page; r reads again: a problem gone moves the cursor to the first, no manual says so', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-browse' })
+  expect(w.ran.filter(argv => argv.join(' ').includes('xdg-open')).at(-1)?.at(-1)).toBe('/repo/manual_tecnico/modulos/03-git.html')
+
+  await cursorOn(ui, rowOf(CRIT_B))
+  w.manualPanel = manualPanelOf(MODULES.map(one => (one.num === '03' ? manualModule('03', one.titulo, one.arquivo, { Crítica: [{ txt: CRIT_A, evid: 'x:1' }] }) : one)))
+  await ui.press({ key: 'refresh' })
+  expect((await ui.find({ key: `prob:${rowOf(CRIT_A).id}` }))?.text).toContain('❯')
+
+  w.manualPanel = undefined
+  await ui.press({ key: 'refresh' })
+  expect(await textOf(ui)).toContain('o manual não está disponível')
+  await ui.press({ key: 'key-back' })
+  expect(await keysOf(ui, 'issue:')).toEqual(['issue:12'])
+  await ui.unmount()
+})
+
+test('Rascunho preenchido; editar antes de publicar; o limite do corpo desconta a marca', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await cursorOn(ui, rowOf(CRIT_B))
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe(problemDraft(rowOf(CRIT_B)))
+
+  await ui.input({ key: 'issue-draft', text: `Novo título\n\n${problemDraft(rowOf(CRIT_B)).split('\n').slice(2).join('\n')}`, kind: 'submit' })
+  expect(await labelOf(ui)).toContain('publicar issue "Novo título" em acme/app? a de novo')
+  expect(await labelOf(ui)).not.toContain('ligar a')
+
+  const limit = 65536 - MARK_ROOM
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-up' })
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: `T\n\n${'x'.repeat(limit + 1)}`, kind: 'submit' })
+  expect(w.toasts.at(-1)).toContain(`o corpo passa de ${limit} caracteres`)
+  expect(await labelOf(ui)).not.toContain('publicar')
+  expect((await draftField(ui))?.props.value).toBe(`T\n\n${'x'.repeat(limit + 1)}`)
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})
+
+test('Confirmação de duplicada: twice on the linked problem; the cursor moving disarms; a draft of another origin asks first', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualIssues = [
+    { number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) },
+    { number: 42, state: 'OPEN', body: markOf(rowOf(CRIT_B).id) },
+  ]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-issue-new' })
+  expect(await labelOf(ui)).toContain('já tem #41: nova issue? a de novo')
+  expect(await draftField(ui)).toBeUndefined()
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(await labelOf(ui)).toContain('já tem #42: nova issue? a de novo')
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe(problemDraft(rowOf(CRIT_B)))
+  await ui.input({ key: 'issue-draft', text: 'Guardado\n\ncorpo', kind: 'submit' })
+
+  // Another problem, with the text of this one kept: replace asks first.
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(await labelOf(ui)).toContain('substituir rascunho? a de novo')
+  await ui.press({ key: 'key-issue-new' })
+  expect((await draftField(ui))?.props.value).toBe(problemDraft(ROWS[2] as ManualProblemRow))
+  await ui.unmount()
+})
+
+const publishProblem = async (ui: Mounted) => {
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: (((await draftField(ui))?.props.value as string | undefined) ?? '') || 'x', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+}
+
+test('Issue criada com o rótulo: the label made once, the mark at the end of the body, the problem shows the issue', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await publishProblem(ui)
+  expect(w.ran.find(argv => argv[1] === 'label' && argv[2] === 'create')).toEqual(['gh', 'label', 'create', 'manual-tecnico', '-R', 'acme/app', '--color', '5319E7', '--description', 'Problema do manual técnico'])
+  expect(w.created.at(-1)?.body.endsWith(`\n\n${markOf(rowOf(CRIT_A).id)}`)).toBe(true)
+  expect(w.created.at(-1)?.title).toBe(CRIT_A)
+  expect(w.createdLabels.at(-1)).toEqual(['manual-tecnico'])
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+  expect(await draftField(ui)).toBeUndefined()
+  expect(await textOf(ui)).toContain('#13 aberta')
+
+  // The next one: the label already seen, no list nor create of it again.
+  const lists = ghRuns(w, 'label list')
+  await ui.press({ key: 'key-down' })
+  await publishProblem(ui)
+  expect(ghRuns(w, 'label list')).toBe(lists)
+  expect(ghRuns(w, 'label create')).toBe(1)
+  expect(w.created).toHaveLength(2)
+  await ui.unmount()
+})
+
+test('Rótulo com outra caixa: no new label', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labels = ['Manual-Tecnico']
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await publishProblem(ui)
+  expect(ghRuns(w, 'label create')).toBe(0)
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('Falha ao criar o rótulo: no issue, the error told, the draft kept', async ($, on) => {
+  const v = world(on)
+  v.issues = [...ONE_ISSUE]
+  v.labelFails = 'HTTP 403: Resource not accessible'
+  const vi = await problemsUi($, v)
+  await openProblems(vi)
+  await publishProblem(vi)
+  expect(v.created).toHaveLength(0)
+  expect(v.toasts.at(-1)).toContain('HTTP 403: Resource not accessible')
+  expect((await draftField(vi))?.props.value).toBe(problemDraft(rowOf(CRIT_A)))
+  await vi.unmount()
+})
+
+test('O rótulo criado no meio da corrida: listed again, the issue made', async ($, on) => {
+  const r = world(on)
+  r.issues = [...ONE_ISSUE]
+  r.isLabelRace = true
+  const ri = await problemsUi($, r)
+  await openProblems(ri)
+  await publishProblem(ri)
+  expect(r.created).toHaveLength(1)
+  await ri.unmount()
+})
+
+test('Outra pessoa criou a issue antes; a failed issue asks for the label again next time', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.labels = ['manual-tecnico']
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: problemDraft(rowOf(CRIT_A)), kind: 'submit' })
+  w.manualIssues = [{ number: 43, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
+  await ui.press({ key: 'key-issue-new' })
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  expect(w.toasts.at(-1)).toContain('já tem #43')
+  expect((await draftField(ui))?.props.value).toBe(problemDraft(rowOf(CRIT_A)))
+
+  await ui.press({ key: 'key-down' })
+  w.create = { fails: 'HTTP 500: Server Error' }
+  // The draft of the problem above is kept: replacing it asks first.
+  await ui.press({ key: 'key-issue-new' })
+  expect(await labelOf(ui)).toContain('substituir rascunho? a de novo')
+  await publishProblem(ui)
+  expect(w.toasts.at(-1)).toContain('HTTP 500: Server Error')
+  const lists = ghRuns(w, 'label list')
+  w.create = undefined
+  await ui.input({ key: 'issue-draft', text: problemDraft(ROWS[1] as ManualProblemRow), kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(ghRuns(w, 'label list')).toBe(lists + 1)
+  expect(w.created).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('GitHub lagging behind: a read without the new issue keeps the link, and a asks before a second one', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  w.createGate = {
+    then: (resolve: () => void) => {
+      w.manualGate = {
+        then: (done: () => void) => {
+          // The label's search does not see the issue yet.
+          w.manualIssues = []
+          done()
+        },
+      } as never
+      resolve()
+    },
+  } as never
+  await publishProblem(ui)
+  expect(w.created).toHaveLength(1)
+  expect(await textOf(ui)).toContain('#13 aberta')
+  await ui.press({ key: 'refresh' })
+  expect(await textOf(ui)).toContain('#13 aberta')
+  await ui.press({ key: 'key-issue-new' })
+  expect(await labelOf(ui)).toContain('já tem #13: nova issue? a de novo')
+  await ui.unmount()
+})
+
+test('Releitura falha depois de criar: the issue linked anyway, the error shown', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  w.createGate = {
+    then: (resolve: () => void) => {
+      w.manualListFails = 'HTTP 502: Bad Gateway'
+      resolve()
+    },
+  } as never
+  await publishProblem(ui)
+  expect(w.toasts.some(one => one.includes('issue #13 criada'))).toBe(true)
+  expect(await textOf(ui)).toContain('#13 aberta')
+  expect(await textOf(ui)).toContain('HTTP 502: Bad Gateway')
+  await ui.unmount()
+})
+
+test('a timeout that made the issue: the problem links to it', async ($, on) => {
+  const v = world(on)
+  v.issues = [...ONE_ISSUE]
+  v.create = { timeout: 'made' }
+  const vi = await problemsUi($, v)
+  await openProblems(vi)
+  await publishProblem(vi)
+  expect(v.created).toHaveLength(1)
+  expect(await textOf(vi)).toContain('#13 aberta')
+  await vi.unmount()
+})
+
+test('Sem conferir as ligações, não cria: reading, then failed, then read again', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  let release = () => undefined as void
+  w.manualGate = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const opening = openProblems(ui)
+  await ui.press({ key: 'key-issue-new' })
+  release()
+  await opening
+  w.manualGate = undefined
+  expect(w.toasts.some(one => one.includes('conferindo as issues já criadas…')) || (await draftField(ui)) === undefined).toBe(true)
+
+  w.manualListFails = 'HTTP 502'
+  await ui.press({ key: 'refresh' })
+  expect(await textOf(ui)).toContain('HTTP 502')
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.toasts.at(-1)).toContain('não consegui conferir as issues já criadas: r tenta de novo')
+  expect(await draftField(ui)).toBeUndefined()
+
+  w.manualListFails = undefined
+  await ui.press({ key: 'refresh' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(await draftField(ui)).toBeDefined()
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})
+
+test('Sem conferir as ligações: more than 500 blocks', async ($, on) => {
+  const v = world(on)
+  v.issues = [...ONE_ISSUE]
+  v.manualIssues = Array.from({ length: 501 }, (_, index) => ({ number: index + 1, state: 'OPEN', body: '' }))
+  const vi = await problemsUi($, v)
+  await openProblems(vi)
+  expect(await textOf(vi)).toContain('mais de 500 issues com o rótulo manual-tecnico')
+  await vi.press({ key: 'key-issue-new' })
+  expect(await draftField(vi)).toBeUndefined()
+  await vi.unmount()
+})
+
+test('Sem conferir as ligações: the block comes before the duplicate', async ($, on) => {
+  const d = world(on)
+  d.issues = [...ONE_ISSUE]
+  d.manualIssues = [{ number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
+  const di = await problemsUi($, d)
+  await openProblems(di)
+  d.manualListFails = 'HTTP 502'
+  await di.press({ key: 'refresh' })
+  await di.press({ key: 'key-issue-new' })
+  expect(d.toasts.at(-1)).toContain('não consegui conferir')
+  expect(await labelOf(di)).not.toContain('já tem')
+  expect(d.created).toHaveLength(0)
+  await di.unmount()
+})
+
+test('m na ajuda; the list legend has a, o, f and m; a plain new issue carries no label', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await ui.press({ key: 'key-help' })
+  expect(await textOf(ui)).toContain('problemas do manual')
+  await ui.press({ key: 'key-help' })
+  await openProblems(ui)
+  for (const key of ['key-issue-new', 'key-browse', 'key-filter', 'key-manual']) expect(await ui.find({ key })).toBeDefined()
+  await ui.press({ key: 'key-manual' })
+  await ui.press({ key: 'key-issue-new' })
+  await ui.input({ key: 'issue-draft', text: 'Comum\n\ncorpo', kind: 'submit' })
+  await ui.press({ key: 'key-issue-new' })
+  expect(w.createdLabels.at(-1)).toEqual([])
   await ui.unmount()
 })

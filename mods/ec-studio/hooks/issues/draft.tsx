@@ -15,8 +15,10 @@ import { patch, readView } from '../repo.js'
 import { addIssue, issueFromIntent } from '../spec/parse.js'
 import { refreshSpec } from '../spec/state.js'
 import { TONE } from '../ui-kit.js'
-import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, failureTitleOf, mentionsOf, splitIssueText } from './gh.js'
-import { ensureIssues, readIssues, refreshIssues } from './state.js'
+import { MAX_ISSUE_BODY_CHARS, MAX_TITLE_CHARS, createIssue, ensureLabel, failureTitleOf, mentionsOf, splitIssueText } from './gh.js'
+import { MANUAL_LABEL, MARK_ROOM, markOf, problemDraft } from './manual-problems.js'
+import type { ManualProblemRow } from './manual-problems.js'
+import { ensureIssues, linkManualIssue, readIssues, readManualIssues, refreshIssues, refreshManualIssues } from './state.js'
 
 type Engine = EngineInterface
 
@@ -25,15 +27,39 @@ export const REPO = 'repo'
 /** The title shown in the armed label, at most. */
 export const LABEL_TITLE_CHARS = 40
 
-/** What the new issue is made of here: the issues' state, the project and the change (none for `repo`). */
-export type DraftScope = { issues: IssuesState; spec: SpecProject; change?: SpecChange }
+/** A problem of the manual the issue is made from, and the issue it already has, if any. */
+export type DraftProblem = { row: ManualProblemRow; linked?: { number: number; state: 'open' | 'closed' } }
+
+/** What the new issue is made of here: the issues' state, the project and the change or the manual's problem (neither for `repo`). */
+export type DraftScope = { issues: IssuesState; spec: SpecProject; change?: SpecChange; problem?: DraftProblem }
+
+/** The origin of a draft made from a manual's problem. */
+export const MANUAL_ORIGIN = 'manual:'
+export const isManualOrigin = (origin: string): boolean => origin.startsWith(MANUAL_ORIGIN)
+
+/** Why an issue of a manual's problem cannot be made now (design D7, first): '' when it can. */
+export const linksBlockOf = (links: { isLoading: boolean; isRead: boolean; error: string; isPartial: boolean }): string =>
+  links.isLoading || !links.isRead
+    ? 'conferindo as issues já criadas…'
+    : links.error !== ''
+      ? 'não consegui conferir as issues já criadas: r tenta de novo'
+      : links.isPartial
+        ? 'mais de 500 issues com o rótulo manual-tecnico: não dá para conferir duplicadas aqui'
+        : ''
+
+// The repositories whose label this session has seen (design D6, step 2).
+const labelled = new Set<string>()
+
+/** Forgets the labels seen: the next publication asks gh again (a new session, the tests). */
+export const forgetLabels = (): void => labelled.clear()
 
 // An issue being made: every a, from any origin, is let go meanwhile.
 let isCreating = false
 
 const NO_TODO = { change: '', number: 0 }
 
-const originOf = (scope: DraftScope): string => scope.change?.name ?? REPO
+const originOf = (scope: DraftScope): string =>
+  scope.problem !== undefined ? `${MANUAL_ORIGIN}${scope.problem.row.id}` : (scope.change?.name ?? REPO)
 
 const cut = (title: string): string => (title.length > LABEL_TITLE_CHARS ? `${title.slice(0, LABEL_TITLE_CHARS)}…` : title)
 
@@ -42,7 +68,7 @@ export const publishLabel = (text: string, repo: string, origin: string): string
   const { title, body } = splitIssueText(text)
   const people = mentionsOf(`${title}\n${body}`)
 
-  return `publicar issue "${cut(title)}" em ${repo}${origin === REPO ? '' : ` e ligar a ${origin}`}? a de novo${people.length > 0 ? ` · menciona ${people.join(', ')}` : ''}`
+  return `publicar issue "${cut(title)}" em ${repo}${origin === REPO || isManualOrigin(origin) ? '' : ` e ligar a ${origin}`}? a de novo${people.length > 0 ? ` · menciona ${people.join(', ')}` : ''}`
 }
 
 /** What the a key and the button say now. */
@@ -53,7 +79,9 @@ export const draftLabel = (chosen: Pick<View, 'armed' | 'issueDraft'>, repo: str
       ? 'substituir rascunho? a de novo'
       : origin === REPO
         ? 'nova issue'
-        : 'nova issue da change'
+        : isManualOrigin(origin)
+          ? 'nova issue do problema'
+          : 'nova issue da change'
 
 /** Why a new issue cannot be made, as the Issues sub-tab says it; '' when it can. */
 const blockOf = (state: IssuesState): string =>
@@ -120,13 +148,33 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
 
       return
     }
+    const problem = scope.problem
+
+    if (problem !== undefined) {
+      const why = linksBlockOf(await readManualIssues($))
+
+      if (why !== '') {
+        $.ui.toast(`${ICON.warn} ${why}`)
+
+        return
+      }
+      if (problem.linked !== undefined && !(await confirmed($, chosen, `manual-dup:${problem.row.id}`))) {
+        return
+      }
+    }
     const hasOther = chosen.issueDraft.trim() !== '' && chosen.issueDraftFor !== '' && chosen.issueDraftFor !== origin
 
     if (hasOther && !(await confirmed($, chosen, `issue-replace:${origin}`))) {
       return
     }
     const isSame = chosen.issueDraftFor === origin && chosen.issueDraft.trim() !== ''
-    const text = isSame ? chosen.issueDraft : scope.change === undefined ? '' : await textOfChange($, scope.change)
+    const text = isSame
+      ? chosen.issueDraft
+      : problem !== undefined
+        ? problemDraft(problem.row)
+        : scope.change === undefined
+          ? ''
+          : await textOfChange($, scope.change)
 
     await patch($, { issueDraft: text, issueDraftFor: origin, armed: '' })
     await focusField($, 'issue-draft')
@@ -137,6 +185,11 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
 
     if (title === '') {
       $.ui.toast(`${ICON.warn} falta o título`)
+
+      return
+    }
+    if (isManualOrigin(origin)) {
+      await publishProblem(origin.slice(MANUAL_ORIGIN.length), title, body)
 
       return
     }
@@ -175,6 +228,54 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
     }
   }
 
+  // An issue of a manual's problem (design D6): the links read again, the
+  // label made if missing, the mark at the end of the body.
+  const publishProblem = async (id: string, title: string, body: string) => {
+    try {
+      await refreshManualIssues($)
+      const links = await readManualIssues($)
+      const why = linksBlockOf(links)
+      const had = links.byId[id]
+
+      if (why !== '' || had !== undefined) {
+        await patch($, { armed: '' })
+        $.ui.toast(`${ICON.warn} ${had !== undefined ? `já tem #${had.number}` : why}`)
+
+        return
+      }
+      const state = await readIssues($)
+      const cwd = scope.spec.root || ctx.state.root || (await $.session.cwd())
+
+      if (!labelled.has(state.repo)) {
+        const failed = await ensureLabel($, cwd, state.repo)
+
+        if (failed !== '') {
+          await patch($, { armed: '' })
+          $.ui.toast(`${ICON.warn} gh: ${failed}`)
+
+          return
+        }
+        labelled.add(state.repo)
+      }
+      const made = await createIssue($, cwd, state.repo, title, `${body}\n\n${markOf(id)}`, [MANUAL_LABEL])
+
+      if (made.kind === 'failed') {
+        // The label may have gone meanwhile: the next try asks again.
+        labelled.delete(state.repo)
+        await patch($, { armed: '' })
+        $.ui.toast(`${ICON.warn} gh: ${made.error}`)
+
+        return
+      }
+      await patch($, { armed: '', issueDraft: '', issueDraftFor: '' })
+      await linkManualIssue($, id, made.number)
+      $.ui.toast(made.number > 0 ? `${ICON.check} issue #${made.number} criada` : `${ICON.check} issue criada (o gh não disse o número)`)
+      await Promise.all([refreshIssues($), refreshManualIssues($)])
+    } catch (error) {
+      $.ui.toast(`${ICON.warn} ${String(error)}`)
+    }
+  }
+
   const press = async () => {
     if (isCreating) {
       return
@@ -197,6 +298,8 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
 
   // Enter keeps the text and arms publishing: only the next a, in CODE, sends it.
   const keep = async (typed: string) => {
+    const bodyLimit = MAX_ISSUE_BODY_CHARS - (isManualOrigin(chosen.issueDraftFor || origin) ? MARK_ROOM : 0)
+
     await patch($, { issueDraft: typed })
     await ctx.backToCode('idraft')
     const { title, body } = splitIssueText(typed)
@@ -205,15 +308,18 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
       $.ui.toast(`${ICON.warn} falta o título`)
     } else if (title.length > MAX_TITLE_CHARS) {
       $.ui.toast(`${ICON.warn} o título passa de ${MAX_TITLE_CHARS} caracteres (${title.length})`)
-    } else if (body.length > MAX_ISSUE_BODY_CHARS) {
-      $.ui.toast(`${ICON.warn} o corpo passa de ${MAX_ISSUE_BODY_CHARS} caracteres (${body.length})`)
+    } else if (body.length > bodyLimit) {
+      $.ui.toast(`${ICON.warn} o corpo passa de ${bodyLimit} caracteres (${body.length})`)
     } else {
       pressing('a')
       await confirmed($, { ...chosen, armed: '' }, `issue-new:${chosen.issueDraftFor || origin}`)
     }
   }
 
-  return { origin, press, keep, label: draftLabel(chosen, scope.issues.repo, origin) }
+  const dup = scope.problem?.linked
+  const label = dup !== undefined && chosen.armed === `manual-dup:${scope.problem?.row.id}` ? `já tem #${dup.number}: nova issue? a de novo` : draftLabel(chosen, scope.issues.repo, origin)
+
+  return { origin, press, keep, label }
 }
 
 /** The a key of the new issue, for this origin. */
@@ -228,13 +334,18 @@ export function draftKey($: Engine, ctx: PaneCtx, scope: DraftScope): void {
  * Changes and Detalhe for a change. Its head is a button that presses a,
  * out of j/k like the buttons of an issue.
  */
-export function draftBoxOf($: Engine, ctx: PaneCtx, scope: DraftScope, where: 'repo' | 'change'): RenderChildren {
+export function draftBoxOf($: Engine, ctx: PaneCtx, scope: DraftScope, where: 'repo' | 'change' | 'manual'): RenderChildren {
   const { Box, Button, Text, Input } = ctx.ui
   const { chosen } = ctx
   const owner = chosen.issueDraftFor
-  const change = owner === REPO ? undefined : scope.spec.changes.find(one => one.name === owner)
+  const isManual = isManualOrigin(owner)
+  const change = owner === REPO || isManual ? undefined : scope.spec.changes.find(one => one.name === owner)
 
-  if (owner === '' || (where === 'repo') !== (owner === REPO) || (where === 'change' && change === undefined)) {
+  // The field of a problem shows in the manual's list, under the problem it is for.
+  if (owner === '' || (where === 'repo') !== (owner === REPO) || (where === 'manual') !== isManual || (where === 'change' && change === undefined)) {
+    return undefined
+  }
+  if (where === 'manual' && scope.problem?.row.id !== owner.slice(MANUAL_ORIGIN.length)) {
     return undefined
   }
   const own: DraftScope = { ...scope, change }
@@ -245,7 +356,7 @@ export function draftBoxOf($: Engine, ctx: PaneCtx, scope: DraftScope, where: 'r
     <Box key="idraft-box" flexDirection="column" marginTop={1}>
       <Button key="idraft" plain onPress={actions.press}>
         <Text color={isArmed ? TONE.warn : TONE.dim} bold={isArmed} wrap="wrap">
-          {ICON.issue} {isArmed ? actions.label : owner === REPO ? `issue nova em ${scope.issues.repo}` : `issue nova de ${owner}`}
+          {ICON.issue} {isArmed ? actions.label : owner === REPO ? `issue nova em ${scope.issues.repo}` : isManual ? `issue nova do problema em ${scope.issues.repo}` : `issue nova de ${owner}`}
         </Text>
       </Button>
       <Input

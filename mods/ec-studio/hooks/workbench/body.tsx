@@ -58,6 +58,10 @@ function sidesOf($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, l
         detail: chosen.specFile === '' ? hint : specTab($, side({}, detailWidth), data),
       }
     }
+    if (chosen.subtab === 'issues' && chosen.issuesView === 'manual') {
+      // The manual's problems: the list alone, each detail under its row.
+      return { list: specTab($, side({}, listWidth), data) }
+    }
     if (chosen.subtab === 'issues') {
       const number = issueNumberOf(chosen.cursor)
 

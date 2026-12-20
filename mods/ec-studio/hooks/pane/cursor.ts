@@ -2,6 +2,7 @@
 // them, g jumps between the ends, l presses the row, h goes back a level.
 import type { EngineInterface } from 'claude-code'
 
+import { leaveProblems } from '../issues/problems.js'
 import { activePane, currentInsertField, focusOn } from '../mode.js'
 import { basename, dirname, join } from '../paths.js'
 import { CLOSED_MENUS, menuOwner, patch, refresh } from '../repo.js'
@@ -67,7 +68,8 @@ export const hasBack = (ctx: PaneCtx): boolean =>
   (ctx.chosen.tab === 'files' && (ctx.chosen.dir !== '' || ctx.chosen.previewPath !== '')) ||
   (ctx.chosen.tab === 'diff' && ctx.chosen.diffPath !== '') ||
   (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'docs' && ctx.chosen.specFile !== '' && !ctx.chosen.editing) ||
-  (ctx.chosen.tab === 'git' && (ctx.chosen.mergeMenu !== '' || ctx.chosen.rowMenu !== ''))
+  (ctx.chosen.tab === 'git' && (ctx.chosen.mergeMenu !== '' || ctx.chosen.rowMenu !== '')) ||
+  (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'issues' && ctx.chosen.issuesView === 'manual')
 
 /** Up a folder, or out of a diff, with the cursor on what was left. */
 export async function back($: Engine, ctx: PaneCtx): Promise<void> {
@@ -81,6 +83,10 @@ export async function back($: Engine, ctx: PaneCtx): Promise<void> {
     await patch($, { diffPath: '', cursor: `diff:${chosen.diffPath}` })
   } else if (chosen.tab === 'spec' && chosen.subtab === 'docs' && chosen.specFile !== '' && !chosen.editing) {
     await patch($, { specFile: '', cursor: `doc:${chosen.specFile}` })
+
+    return
+  } else if (chosen.tab === 'spec' && chosen.subtab === 'issues' && chosen.issuesView === 'manual') {
+    await leaveProblems($, chosen)
 
     return
   } else if (chosen.tab === 'git' && (chosen.mergeMenu !== '' || chosen.rowMenu !== '')) {

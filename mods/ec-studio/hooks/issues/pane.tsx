@@ -21,12 +21,15 @@ import { patch } from '../repo.js'
 import { TONE, modeDir } from '../ui-kit.js'
 import { closeIssue, commentIssue, failureTitleOf, issueAsk, issueBody, openInBrowser, readIssue } from './gh.js'
 import { REPO, draftActions, draftBoxOf, draftKey } from './draft.js'
+import { problemsButtonOf, problemsTab } from './problems.js'
+import type { ManualData } from './problems.js'
 import { canClose, linkOf, refreshIssues, setCloseError } from './state.js'
 import type { IssueLink } from './state.js'
 
 type Engine = EngineInterface
 
-export type IssuesData = { issues: IssuesState; spec: SpecProject }
+/** `manual`: what the button and the list of the manual's problems need (problems.tsx); none hides them. */
+export type IssuesData = { issues: IssuesState; spec: SpecProject; manual?: ManualData }
 
 // A comment being published: more c presses are let go meanwhile.
 let isPosting = false
@@ -102,6 +105,10 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
   const { Box, Text, Button, Input } = ctx.ui
   const { act, sel, empty, chosen, tabKey, width } = ctx
   const { issues: state, spec } = data
+
+  if (ctx.chosen.issuesView === 'manual' && data.manual !== undefined) {
+    return problemsTab($, ctx, state, spec, data.manual)
+  }
   const cwd = state.repo === '' ? '' : spec.root || ctx.state.root
   const needle = chosen.filter.trim().toLowerCase()
   const holds = (issue: Issue, typed: string) => {
@@ -226,7 +233,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
 
       return
     }
-    await patch($, { subtab: 'detail', specSelected: name, cursor: '', armed: '', filter: '', isFiltering: false })
+    await patch($, { subtab: 'detail', issuesView: 'issues', specSelected: name, cursor: '', armed: '', filter: '', isFiltering: false })
   }
 
   // The buttons under the issue on the cursor (the first one, with the cursor
@@ -332,6 +339,7 @@ export function issuesTab($: Engine, ctx: PaneCtx, data: IssuesData): RenderChil
           </Text>
         </Button>
       )}
+      {data.manual !== undefined && problemsButtonOf($, ctx, data.manual)}
       {draftBoxOf($, ctx, { issues: state, spec }, 'repo')}
       {chosen.issueCommentFor > 0 && (
         <Box key="comment-box" flexDirection="column" marginTop={1}>

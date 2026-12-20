@@ -9,6 +9,7 @@ import { draftBoxOf, draftKey, todoLineOf } from '../issues/draft.js'
 import { openInBrowser } from '../issues/gh.js'
 import { patch } from '../repo.js'
 import type { PaneCtx } from '../pane/context.js'
+import { ensureManual } from '../project/manual.js'
 import { TONE } from '../ui-kit.js'
 import { blockersOf, branchOfChange } from './actions.js'
 import { isRunning } from './state.js'
@@ -133,7 +134,8 @@ export function detailOf($: Engine, ctx: PaneCtx, view: SpecView): RenderChildre
             plain
             onPress={act(key, async () => {
               if (state === 'open') {
-                await patch($, { subtab: 'issues', cursor: `issue:${number}`, armed: '', filter: '', isFiltering: false })
+                await patch($, { subtab: 'issues', issuesView: 'issues', cursor: `issue:${number}`, armed: '', filter: '', isFiltering: false })
+                void ensureManual($)
               } else if (state === 'closed' && view.issues.repo !== '') {
                 await openInBrowser($, view.spec.root, view.issues.repo, number)
               }

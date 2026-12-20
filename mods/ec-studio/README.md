@@ -140,6 +140,11 @@ Na sub-aba Changes cada change mostra os números das suas issues. O Detalhe lis
 - `f` filtra por título ou número.
 - `l` vai à change ativa vinculada, no Detalhe.
 - `a` abre o campo de uma issue nova, também pelo botão `nova issue` no fim da lista. A primeira linha é o título, e o resto é o corpo. Enter guarda e não publica: o rótulo vira `publicar issue "<título>" em <repo>? a de novo`, com o título cortado em 40 caracteres e, se o texto menciona pessoas, `· menciona @a`. Só o `a` seguinte publica, com `gh issue create`. Título vazio, título acima de 256 caracteres ou corpo acima de 65 536 não armam. Outra tecla desiste sem perder o texto, e o texto fica guardado quando a criação falha. Publicada, a lista é relida e o cursor vai para a issue nova. Se o `gh` estourar o tempo sem dizer se criou, o painel procura uma issue sua com o mesmo título criada nos últimos 10 minutos antes de dar falha, para um segundo `a` não duplicá-la. Com um rascunho de outra origem (uma change), `a` pede dois toques (`substituir rascunho? a de novo`). Nos estados sem `gh`, sem login, fora do GitHub ou com issues desativadas, o campo não abre.
+- `m` abre os problemas do manual técnico, também pelo botão `problemas do manual (<n>)` sob a lista. O botão só aparece quando o manual deste repositório foi lido, tem problemas e o repositório do GitHub é conhecido.
+
+**Problemas do manual.** A lista traz todos os problemas que o manual técnico identificou, da Crítica à Baixa e, dentro de cada urgência, na ordem dos módulos. Sob o cursor aparecem a evidência, o módulo e a issue já aberta para o problema (`#41 aberta` ou `#41 fechada`). `f` filtra por texto, evidência, módulo ou urgência; `o` abre a página do módulo no navegador; `r` relê o manual e as issues já criadas; `m` ou `h` voltam às issues com o cursor onde estava.
+
+`a` abre o rascunho da issue do problema: o texto como título, a urgência, o módulo, o caminho da página e o problema e a evidência em blocos de texto, onde menções e `#números` não avisam ninguém. O rascunho é editável, e publicar pede dois toques como numa issue comum. A issue sai com o rótulo `manual-tecnico`, criado no repositório se faltar, e com uma marca invisível no fim do corpo (`<!-- ec-studio:manual-problema 03:… -->`) que liga o problema à issue. A identidade de um problema vem do módulo e do texto, não da evidência: o mesmo texto em dois módulos são dois problemas, e mudar só a linha citada não perde a ligação. Num problema que já tem issue, `a` pede antes `já tem #<n>: nova issue? a de novo`. Sem conseguir conferir as issues já criadas (lendo, falha do `gh` ou mais de 500 issues com o rótulo), `a` não abre o rascunho, para não duplicar.
 
 **Aviso.** Quando uma change com issues abertas é arquivada durante a sessão, inclusive pelo chat com a aba escondida, a faixa acima do prompt mostra uma vez `#12 pronta para fechar · Issues`. O clique leva à sub-aba Issues, e nada é fechado sozinho.
 
@@ -325,6 +330,7 @@ Na sub-aba Issues:
 | `f` | filtro |
 | `l` | abre a change vinculada |
 | `a` | issue nova (dois toques para publicar) |
+| `m` | problemas do manual técnico, e volta às issues |
 
 ### Projeto
 

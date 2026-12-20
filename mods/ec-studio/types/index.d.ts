@@ -91,6 +91,10 @@ export type View = {
   issueDraft: string
   /** Where `issueDraft` came from: `repo` (the Issues sub-tab) or a change's name; '' for none. */
   issueDraftFor: string
+  /** What the Issues sub-tab lists: its issues, or the manual's problems (change manual-problems-to-issues). */
+  issuesView: 'issues' | 'manual'
+  /** The problem the manual's list had the cursor on (`prob:<id>`); '' for the first. */
+  problemCursor: string
   /** An issue made from a change whose number INTENT.md does not have yet (`number` 0: gh did not say it); `change` '' for none. */
   issueTodo: { change: string; number: number }
   /** The folder the files tab shows, relative to the root; '' is the root. */
@@ -343,6 +347,19 @@ export type ManualRead =
   | { kind: 'no-python' }
   | { kind: 'failed'; error: string }
 
+/** The issues with the label manual-tecnico, by the problem their mark names (change manual-problems-to-issues). */
+export type ManualIssuesState = {
+  isRead: boolean
+  isLoading: boolean
+  /** The first line of the last read's failure; '' when it worked. */
+  error: string
+  /** More issues with the label than were read: duplicates cannot be ruled out. */
+  isPartial: boolean
+  /** The repository these were read from. */
+  repo: string
+  byId: Record<string, { number: number; state: 'open' | 'closed' }>
+}
+
 /** The `manual` atom: the last read, kept through a read that ran out of time. */
 export type ManualState = {
   isRead: boolean
@@ -381,6 +398,6 @@ export type Overview = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
+    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
   }
 }
