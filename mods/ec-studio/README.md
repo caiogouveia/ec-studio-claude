@@ -1,5 +1,7 @@
 # ec-studio
 
+[![Vídeo de lançamento](../../media/lancamento/poster.png)](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0)
+
 Painel lateral do Claude Code com cinco abas (Arquivos, Diffs, Git, Specs e Projeto), teclado modal no estilo vim e um Workbench em tela cheia. Junta num mod só o que eram o `ec-ide` e o `ec-spec`, e liga as changes do OpenSpec às issues abertas do projeto no GitHub. O plugin se chama `ec-studio` (`ec-studio@ec-studio`).
 
 ## Painel

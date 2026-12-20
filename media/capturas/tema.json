@@ -1,0 +1,7 @@
+{
+  "nota": "Cores do tema do terminal no dia das capturas (alacritty, tema do Omarchy). As cores de 24 bits vêm direto da tela; estas valem para o fundo, o texto padrão e as 16 cores básicas.",
+  "fundo": "#17141f",
+  "texto": "#d8cdb1",
+  "cores": ["#17141f", "#d69992", "#e8af97", "#e5c191", "#b5a5cf", "#cba6cc", "#ceb5e4", "#d8cdb1",
+            "#646268", "#feb9b0", "#ffb388", "#ffcb72", "#d7c3f9", "#ebc0f0", "#e3b9ff", "#e2dac5"]
+}

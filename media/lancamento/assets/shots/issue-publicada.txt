@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ─────────────────────────────────────────────  [-]
+1 Arquivos  2 Diffs  3 Git   4 Specs   5 Projeto
+Changes  Detalhe  Docs  Deps   Issues
+ eusener/ec-studio-demo
+❯ #7 Cupom não vale com frete grátis
+   e  ler  n  nova change  c  comentar  o  navegador
+#3 Busca de produtos por nome
+#2 Frete do Norte está caro
+#1 Exportar pedidos em CSV para o financeiro
+   ⇐ add-export
+ nova issue
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+ctrl+x 0 entrar · ctrl+x 1-5 abas

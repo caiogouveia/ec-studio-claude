@@ -1,0 +1,10 @@
+{
+  "versao": 1,
+  "descricao": "Manifesto do Manual Técnico. Cada módulo declara o escopo de código que cobre (globs fnmatch relativos à raiz de cada repositório) e o commit em que foi analisado pela última vez. Mantido pela skill manual-tecnico.",
+  "repositorios": { "app": "." },
+  "modulos": [
+    { "num": "01", "arquivo": "01-catalogo.html", "titulo": "Catálogo", "escopo": { "app": ["src/catalogo/*"] }, "analisado": { "app": "{{BASE}}", "data": "2026-12-01" } },
+    { "num": "02", "arquivo": "02-pedidos.html", "titulo": "Pedidos", "escopo": { "app": ["src/pedidos/*"] }, "analisado": { "app": "{{BASE}}", "data": "2026-12-01" } },
+    { "num": "03", "arquivo": "03-carrinho.html", "titulo": "Carrinho e frete", "escopo": { "app": ["src/carrinho/*"] }, "analisado": { "app": "{{BASE}}", "data": "2026-12-01" } }
+  ]
+}

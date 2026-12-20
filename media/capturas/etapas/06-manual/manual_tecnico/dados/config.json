@@ -1,0 +1,7 @@
+{
+  "repositorios": { "app": "." },
+  "raizes_dominio": ["src/"],
+  "stack": "TypeScript, Node 22, Express, Zod, Vitest",
+  "proibidos": [],
+  "metricas": [{ "glob": "src/**/*.ts", "rotulo": "arquivos TypeScript" }]
+}

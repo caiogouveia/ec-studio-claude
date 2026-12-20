@@ -1,0 +1,11 @@
+MODULO: 01 · Catálogo
+ARQUIVO: 01-catalogo.html
+DESCRICAO: Os produtos da loja, com preço e estoque.
+SUBMODULOS: rotas, regras
+ACERTOS:
+- Busca por id simples e direta
+ERROS:
+- Estoque nunca diminui com os pedidos
+PROBLEMAS:
+- Média | Estoque não baixa ao criar pedido | src/pedidos/pedidos.ts:14
+- Baixa | Sem busca por nome | src/catalogo/rotas.ts:6

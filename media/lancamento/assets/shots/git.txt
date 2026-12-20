@@ -1,0 +1,36 @@
+                                                                     ✕
+── ec-studio v0.5.0 ─────────────────────────────────────────────  [-]
+1 Arquivos  2 Diffs   3 Git   4 Specs  5 Projeto
+ Em stage (1)
+ M README.md
+
+ Alterações (2)
+ M src/catalogo/rotas.ts
+ N notas.md
+
+ tudo   nada   mensagem
+───────────────────────────────────────────────────────────────────────
+mensagem do commit (m gera uma)
+
+
+
+ gerar    commit    push
+
+ Sincronizar
+ fetch   pull
+ clonar
+
+ Branches
+ main  renomear  upstream origin/main
+ fix/estoque
+ feature/cupons
+ nova branch
+ limpar mescladas
+
+ Stash (1)
+stash@{0} On main: wip: ordenar o catálogo por preço
+  aplicar  pop  descartar
+
+ Últimos commits
+  df1a6e4 feat(pedidos): paraCsv com escape de campos · 9 dias atrás
+  c090101 docs(openspec): propostas add-export e add-relatorios · 11

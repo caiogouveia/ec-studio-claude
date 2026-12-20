@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ───────────────────────────────────  CODE  r:  [-]
+1: Arquivos  2: Diffs  3: Git  4: Specs  5:  Projeto
+Resumo   Manual
+ Manual Técnico · /tmp/ec-studio-demo/loja/manual_tecnico
+0 críticos · 1 alta · 3 média · 2 baixa
+
+── Módulos ────────────────────────────────────────────────────────────
+01 Catálogo · 1 alterados · 1M 1B
+02 Pedidos · 1 alterados · 1A 1M
+03 Carrinho e frete · 4 alterados · DESATUALIZADO · 1M 1B
+
+── Sem módulo (1) ─────────────────────────────────────────────────────
+src/server.ts · 1 arquivo
+
+── Validação · 0 erros · 0 avisos ─────────────────────────────────────
+ sem erros nem avisos
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+u: atualizar 1 módulo (~15 min, ~250 mil tokens)               0: ajuda
+

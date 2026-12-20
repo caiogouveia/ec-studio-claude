@@ -1,0 +1,378 @@
+{
+  "nota": "Cenas do vídeo, na ordem em que rodam numa sessão só. Cada cena começa com Escape (sai do CODE). Recortes contam linhas e colunas de 0; o painel começa na coluna 89. 'painel-sem-rodape' tira as duas últimas linhas do painel quando a aba é mais alta que a tela (o rodapé fica com restos da lista por baixo).",
+  "repo": "eusener/ec-studio-demo",
+  "projeto": "/tmp/ec-studio-demo/loja",
+  "colunas": 160,
+  "linhas": 45,
+  "recortes": {
+    "painel": {
+      "linha": 0,
+      "coluna": 89,
+      "linhas": 39,
+      "colunas": 71
+    },
+    "painel-sem-rodape": {
+      "linha": 0,
+      "coluna": 89,
+      "linhas": 36,
+      "colunas": 71
+    },
+    "conversa": {
+      "linha": 4,
+      "coluna": 0,
+      "linhas": 41,
+      "colunas": 160
+    },
+    "tela": {
+      "linha": 0,
+      "coluna": 0,
+      "linhas": 45,
+      "colunas": 160
+    }
+  },
+  "cenas": [
+    {
+      "nome": "chat-com-painel",
+      "passos": [],
+      "recorte": "conversa"
+    },
+    {
+      "nome": "chat-sem-painel",
+      "semPainel": true,
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "0",
+            "-"
+          ]
+        },
+        {
+          "espera": 800
+        }
+      ],
+      "recorte": "conversa",
+      "depois": [
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "arquivos",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "1"
+          ]
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "git",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "3"
+          ]
+        },
+        {
+          "ate": "Últimos commits"
+        }
+      ],
+      "recorte": "painel-sem-rodape"
+    },
+    {
+      "nome": "git-merge",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        },
+        {
+          "cursorAte": "feature/cupons"
+        },
+        {
+          "teclas": [
+            "v"
+          ]
+        },
+        {
+          "ate": "sem conflitos previstos|vão conflitar|conflit"
+        }
+      ],
+      "recorte": "painel-sem-rodape"
+    },
+    {
+      "nome": "changes",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "4"
+          ]
+        },
+        {
+          "ate": "add-relatorios"
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "detalhe",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        },
+        {
+          "teclarAte": {
+            "tecla": "]",
+            "ate": "Artefatos"
+          }
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "issues",
+      "passos": [
+        {
+          "limparIssueAoVivo": "Cupom não vale com frete grátis"
+        },
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        },
+        {
+          "teclarAte": {
+            "tecla": "]",
+            "ate": "#3 Busca de produtos"
+          }
+        },
+        {
+          "teclas": [
+            "r"
+          ]
+        },
+        {
+          "espera": 3000
+        },
+        {
+          "ate": "#3 Busca de produtos"
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "issue-armada",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        },
+        {
+          "espera": 2000
+        },
+        {
+          "teclas": [
+            "a"
+          ]
+        },
+        {
+          "seMostrar": "substituir rascunho",
+          "entao": [
+            "a"
+          ]
+        },
+        {
+          "ate": "issue nova em"
+        },
+        {
+          "texto": "Cupom não vale com frete grátis\\"
+        },
+        {
+          "teclas": [
+            "Enter"
+          ]
+        },
+        {
+          "texto": "Com o cupom NATAL15 o frete volta a ser cobrado, mesmo acima de R$ 200."
+        },
+        {
+          "teclas": [
+            "Enter"
+          ]
+        },
+        {
+          "ate": "publicar issue"
+        }
+      ],
+      "recorte": "painel",
+      "depois": [
+        {
+          "teclas": [
+            "a"
+          ]
+        },
+        {
+          "ate": "#\\d+ Cupom não vale com frete grátis",
+          "max": 60000
+        }
+      ]
+    },
+    {
+      "nome": "issue-publicada",
+      "passos": [
+        {
+          "espera": 1000
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "resumo",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "5"
+          ]
+        },
+        {
+          "ate": "linguagens"
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "manual",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "5"
+          ]
+        },
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        },
+        {
+          "teclarAte": {
+            "tecla": "]",
+            "ate": "Validação"
+          }
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "diff",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "2"
+          ]
+        },
+        {
+          "teclas": [
+            "C-x",
+            "0"
+          ]
+        },
+        {
+          "cursorAte": "src/catalogo/rotas.ts"
+        },
+        {
+          "teclas": [
+            "l"
+          ]
+        },
+        {
+          "ate": "diff --git"
+        }
+      ],
+      "recorte": "painel"
+    },
+    {
+      "nome": "workbench",
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "6"
+          ]
+        },
+        {
+          "ate": "Workbench"
+        },
+        {
+          "espera": 1500
+        }
+      ],
+      "recorte": "tela",
+      "depois": [
+        {
+          "teclas": [
+            "q"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "agente",
+      "separada": true,
+      "passos": [
+        {
+          "teclas": [
+            "C-x",
+            "4"
+          ]
+        },
+        {
+          "ate": "add-relatorios"
+        },
+        {
+          "teclas": [
+            "Escape"
+          ]
+        },
+        {
+          "texto": "execute a change add-export"
+        },
+        {
+          "espera": 800
+        },
+        {
+          "teclas": [
+            "Enter"
+          ]
+        }
+      ],
+      "recorte": "conversa",
+      "serie": {
+        "intervalo": 12000,
+        "max": 40,
+        "fim": "6/6"
+      }
+    }
+  ]
+}

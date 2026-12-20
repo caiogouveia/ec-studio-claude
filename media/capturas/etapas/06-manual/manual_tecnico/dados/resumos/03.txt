@@ -1,0 +1,11 @@
+MODULO: 03 · Carrinho e frete
+ARQUIVO: 03-carrinho.html
+DESCRICAO: Subtotal e frete do carrinho de compras.
+SUBMODULOS: rotas, regras
+ACERTOS:
+- Frete isolado numa função pura
+ERROS:
+- Produto inexistente vale zero no subtotal
+PROBLEMAS:
+- Média | Produto inexistente soma zero em silêncio | src/carrinho/carrinho.ts:7
+- Baixa | Valor do frete fixo no código | src/carrinho/frete.ts:3

@@ -1,0 +1,493 @@
+{
+  "nota": "Roteiro em dados: o film.js lê este arquivo. Tempos em batidas (beats.json: 128 bpm, 0,46875 s por batida). Recortes em células da captura [coluna, linha, colunas, linhas], contadas de 0 no próprio PNG (célula = 18 × 40 px). 'de' é o enquadramento inicial e 'ate' o final do zoom; sem 'de', o enquadramento é fixo. 'marca' = [coluna, linha, largura, batida]: sublinhado coral sob o trecho, a partir da batida.",
+  "celula": [
+    18,
+    40
+  ],
+  "tomadas": [
+    {
+      "n": 1,
+      "batidas": [
+        0,
+        4
+      ],
+      "captura": "agente-01",
+      "ate": [
+        2,
+        8,
+        70,
+        16
+      ],
+      "legenda": "Git, specs, issues e manual.",
+      "movimento": "o chat do agente trabalhando, sem o painel, com um empurrão lento; o título entra palavra por palavra",
+      "som": [
+        "impact@0",
+        "tick@2"
+      ],
+      "de": [
+        0,
+        6,
+        88,
+        22
+      ]
+    },
+    {
+      "n": 2,
+      "batidas": [
+        4,
+        8
+      ],
+      "captura": "agente-01",
+      "ate": [
+        20,
+        0,
+        140,
+        34
+      ],
+      "titulo": "ec-studio",
+      "legenda": "Ao lado da conversa.",
+      "movimento": "o enquadramento abre para a captura inteira e o painel desliza da direita (mola snappy) no tempo 4",
+      "som": [
+        "whoosh@4",
+        "pop@5"
+      ],
+      "de": [
+        2,
+        8,
+        70,
+        16
+      ]
+    },
+    {
+      "n": 3,
+      "batidas": [
+        8,
+        12
+      ],
+      "captura": "git",
+      "de": [
+        0,
+        0,
+        71,
+        20
+      ],
+      "ate": [
+        0,
+        2,
+        71,
+        9
+      ],
+      "legenda": "Stage e commit sem digitar git.",
+      "movimento": "zoom log para o stage",
+      "som": [
+        "impact@8",
+        "click@10"
+      ]
+    },
+    {
+      "n": 4,
+      "batidas": [
+        12,
+        18
+      ],
+      "captura": "git",
+      "de": [
+        0,
+        14,
+        71,
+        9
+      ],
+      "ate": [
+        0,
+        22,
+        71,
+        13
+      ],
+      "legenda": "Branches, stash e sincronização.",
+      "movimento": "pan vertical do botão commit até os branches",
+      "som": [
+        "click@12",
+        "tick@14",
+        "tick@16"
+      ]
+    },
+    {
+      "n": 5,
+      "batidas": [
+        18,
+        28
+      ],
+      "captura": "git",
+      "de": [
+        0,
+        22,
+        71,
+        8
+      ],
+      "ate": [
+        0,
+        25,
+        54,
+        4
+      ],
+      "legenda": "Conflitos previstos antes do merge.",
+      "movimento": "a área dos branches; no tempo 20 corta para a mesma área com o menu do v aberto e a previsão; empurra até a linha no 22",
+      "som": [
+        "click@18",
+        "pop@20",
+        "blip@22",
+        "sub@24"
+      ],
+      "marca": [
+        27,
+        26,
+        23,
+        22
+      ],
+      "depois": {
+        "batida": 20,
+        "captura": "git-merge"
+      }
+    },
+    {
+      "n": 6,
+      "batidas": [
+        28,
+        32
+      ],
+      "captura": "changes",
+      "ate": [
+        0,
+        0,
+        71,
+        13
+      ],
+      "legenda": "Changes do OpenSpec, com progresso.",
+      "movimento": "corte seco na troca de aba; a barra de add-export em destaque",
+      "som": [
+        "impact@28",
+        "tick@30"
+      ]
+    },
+    {
+      "n": 7,
+      "batidas": [
+        32,
+        38
+      ],
+      "captura": "detalhe",
+      "de": [
+        0,
+        3,
+        71,
+        24
+      ],
+      "ate": [
+        0,
+        8,
+        71,
+        13
+      ],
+      "legenda": "Tarefas, artefatos e revisão.",
+      "movimento": "zoom log da barra até a revisão aberta",
+      "som": [
+        "click@32",
+        "tick@35"
+      ],
+      "marca": [
+        26,
+        18,
+        11,
+        35
+      ]
+    },
+    {
+      "n": 8,
+      "batidas": [
+        38,
+        42
+      ],
+      "captura": "issues",
+      "ate": [
+        0,
+        3,
+        71,
+        9
+      ],
+      "legenda": "Issues do GitHub ligadas às changes.",
+      "movimento": "plano parado; o ⇐ add-export ganha o sublinhado coral",
+      "som": [
+        "click@38",
+        "blip@40"
+      ],
+      "marca": [
+        3,
+        9,
+        12,
+        39
+      ]
+    },
+    {
+      "n": 9,
+      "batidas": [
+        42,
+        46
+      ],
+      "captura": "issue-armada",
+      "ate": [
+        0,
+        10,
+        71,
+        6
+      ],
+      "legenda": "Issue nova: a, escreve, a de novo.",
+      "movimento": "empurra até o rótulo armado",
+      "som": [
+        "type@42",
+        "tick@44"
+      ],
+      "marca": [
+        24,
+        12,
+        9,
+        43
+      ]
+    },
+    {
+      "n": 10,
+      "batidas": [
+        46,
+        52
+      ],
+      "captura": "issue-publicada",
+      "ate": [
+        0,
+        3,
+        71,
+        8
+      ],
+      "legenda": "Publicada no repositório.",
+      "movimento": "corte no tempo 46; a #7 no topo da lista",
+      "som": [
+        "pop@46",
+        "bell@47"
+      ],
+      "marca": [
+        2,
+        5,
+        34,
+        47
+      ]
+    },
+    {
+      "n": 11,
+      "batidas": [
+        52,
+        58
+      ],
+      "captura": "resumo",
+      "de": [
+        0,
+        0,
+        71,
+        22
+      ],
+      "ate": [
+        0,
+        2,
+        71,
+        16
+      ],
+      "legenda": "O projeto num relance.",
+      "movimento": "zoom log para o bloco do git",
+      "som": [
+        "impact@52",
+        "tick@55"
+      ]
+    },
+    {
+      "n": 12,
+      "batidas": [
+        58,
+        68
+      ],
+      "captura": "manual",
+      "de": [
+        0,
+        0,
+        71,
+        16
+      ],
+      "ate": [
+        0,
+        7,
+        71,
+        5
+      ],
+      "legenda": "Um manual técnico que avisa quando envelhece.",
+      "movimento": "empurra até DESATUALIZADO no tempo 62",
+      "som": [
+        "click@58",
+        "blip@62",
+        "thud@64"
+      ],
+      "marca": [
+        36,
+        10,
+        13,
+        62
+      ]
+    },
+    {
+      "n": 13,
+      "batidas": [
+        68,
+        70
+      ],
+      "captura": "arquivos",
+      "ate": [
+        0,
+        0,
+        71,
+        14
+      ],
+      "legenda": "Arquivos, diffs e Workbench.",
+      "movimento": "corte seco",
+      "som": [
+        "click@68"
+      ]
+    },
+    {
+      "n": 14,
+      "batidas": [
+        70,
+        72
+      ],
+      "captura": "diff",
+      "ate": [
+        0,
+        9,
+        71,
+        13
+      ],
+      "legenda": "Arquivos, diffs e Workbench.",
+      "movimento": "corte seco",
+      "som": [
+        "click@70"
+      ]
+    },
+    {
+      "n": 15,
+      "batidas": [
+        72,
+        76
+      ],
+      "captura": "workbench",
+      "de": [
+        20,
+        0,
+        140,
+        32
+      ],
+      "ate": [
+        48,
+        9,
+        80,
+        14
+      ],
+      "legenda": "Arquivos, diffs e Workbench.",
+      "movimento": "a tela cheia abre; zoom log para o diff",
+      "som": [
+        "whoosh@72",
+        "click@74"
+      ]
+    },
+    {
+      "n": 16,
+      "batidas": [
+        76,
+        80
+      ],
+      "captura": "agente-01",
+      "de": [
+        0,
+        0,
+        100,
+        26
+      ],
+      "ate": [
+        0,
+        1,
+        50,
+        4
+      ],
+      "legenda": "Você pede no chat.",
+      "movimento": "tela de ambiente; zoom até o pedido no tempo 78",
+      "som": [
+        "click@76",
+        "type@78"
+      ],
+      "marca": [
+        2,
+        2,
+        27,
+        78
+      ]
+    },
+    {
+      "n": 17,
+      "batidas": [
+        80,
+        88
+      ],
+      "captura": "agente-01",
+      "ate": [
+        89,
+        0,
+        54,
+        3
+      ],
+      "depois": {
+        "batida": 84,
+        "captura": "agente-03"
+      },
+      "legenda": "O painel mostra o progresso.",
+      "movimento": "a barra de add-export em 3/6; no tempo 84 corta para a mesma linha em 6/6",
+      "som": [
+        "click@80",
+        "bell@84"
+      ],
+      "marca": [
+        102,
+        1,
+        3,
+        84
+      ]
+    },
+    {
+      "n": 18,
+      "batidas": [
+        88,
+        96
+      ],
+      "captura": "chat-com-painel",
+      "ate": [
+        0,
+        0,
+        160,
+        41
+      ],
+      "cartao": true,
+      "titulo": "tudo sem sair do Claude Code",
+      "comando": [
+        "claude plugin marketplace add eusener/ec-studio-claude",
+        "claude plugin install ec-studio@ec-studio"
+      ],
+      "movimento": "a doca recolhe (88–89); a frase entra no 89, o comando no 90; parado do 90 ao 96 (2,8 s)",
+      "som": [
+        "impact@88",
+        "bell@89"
+      ]
+    }
+  ]
+}

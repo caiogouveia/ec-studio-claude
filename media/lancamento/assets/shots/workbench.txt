@@ -1,0 +1,45 @@
+ ec-studio  ec-studio   ec-studio · Workbench                                                                                                    esc to close ✕
+── ec-studio v0.5.0 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  CODE  r:  [-]
+1: Arquivos  2:  Diffs   3: Git  4: Specs  5: Projeto
+M README.md +6 -0                                  voltar   abrir no helix
+❯ M src/catalogo/rotas.ts +4 -1                   src/catalogo/rotas.ts
+N notas.md +4 -0                                  diff --git c/src/catalogo/rotas.ts w/src/catalogo/rotas.ts
+                                                  index 74866f0..12633c8 100644
+                                                  --- c/src/catalogo/rotas.ts
+                                                  +++ w/src/catalogo/rotas.ts
+                                                  @@ -3,7 +3,10 @@ import { produtos, buscar } from './produtos.js'
+
+                                                   export const catalogo = Router()
+
+                                                  -catalogo.get('/', (_req, res) => res.json(produtos))
+                                                  +catalogo.get('/', (req, res) => {
+                                                  +  const q = String(req.query.q ?? '').toLowerCase()
+                                                  +  res.json(q ? produtos.filter(p => p.nome.toLowerCase().includes(q)) : produtos)
+                                                  +})
+
+                                                   catalogo.get('/:id', (req, res) => {
+                                                     const produto = buscar(Number(req.params.id))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+f: filtro  e: helix  y: agente  j: desce  k: sobe  l: abre  h: volta  g: topo/fim  .: doca  q: sair  -: recolher                                        0: ajuda

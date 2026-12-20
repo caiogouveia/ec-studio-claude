@@ -1,0 +1,12 @@
+MODULO: 02 · Pedidos
+ARQUIVO: 02-pedidos.html
+DESCRICAO: Criação e consulta de pedidos, com total pelo catálogo.
+SUBMODULOS: rotas, regras
+ACERTOS:
+- Validação da entrada com Zod
+- Total calculado no servidor
+ERROS:
+- Pedidos só em memória
+PROBLEMAS:
+- Alta | Pedidos se perdem ao reiniciar o servidor | src/pedidos/pedidos.ts:11
+- Média | Id pelo tamanho da lista | src/pedidos/pedidos.ts:18

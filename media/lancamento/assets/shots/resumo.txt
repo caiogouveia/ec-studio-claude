@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ─────────────────────────────────────────────  [-]
+1 Arquivos  2 Diffs  3 Git  4 Specs   5 Projeto
+ Resumo   Manual
+◆ loja v0.2.0
+  /tmp/ec-studio-demo/loja
+⌂ eusener/ec-studio-demo
+
+── git ────────────────────────────────────────────────────────────────
+± main
+● 1 staged
+Δ 1 modificados
+? 1 novos
+≡ 1 stash
+◔ df1a6e4 · 9d
+  feat(pedidos): paraCsv com escape de campos
+◔ c090101 · 11d
+  docs(openspec): propostas add-export e add-relatorios
+◔ 5cc93e0 · 2sem
+  feat(frete): frete pela região do CEP
+
+── linguagens ─────────────────────────────────────────────────────────
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+● HTML                                                              52%
+● CSS                                                               20%
+● JavaScript                                                        20%
+● TypeScript                                                         8%
+● outros                                                             0%
+
+── stack ──────────────────────────────────────────────────────────────
+◈  Express   npm
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+ctrl+x 0 entrar · ctrl+x 1-5 abas

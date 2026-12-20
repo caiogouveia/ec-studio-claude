@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ───────────────────────────────────  CODE  r:  [-]
+1:  Arquivos   2: Diffs  3: Git  4: Specs  5: Projeto
+ /
+ .git
+ manual_tecnico
+ openspec
+ src M
+ tests
+ notas.md N
+ package.json
+ README.md S
+ tsconfig.json
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+f: filtro  j: desce  k: sobe  l: abre  g: topo/fim             0: ajuda
+

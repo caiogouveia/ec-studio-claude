@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ─────────────────────────────────────────────  [-]
+1 Arquivos  2 Diffs  3 Git   4 Specs   5 Projeto
+ Changes   Detalhe  Docs  Deps  Issues
+add-export  #1
+  ▰▰▰▰▰▱▱▱▱▱ 3/6 IPSDT  1
+
+add-relatorios 
+  ▱▱▱▱▱▱▱▱▱▱ 0/4 IPSDT  –
+
+
+  executar    revisar   validar   arquivar
+───────────────────────────────────────────────────────────────────────
+ nova change (INTENT.md + proposta)
+o que você quer construir?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+ctrl+x 0 entrar · ctrl+x 1-5 abas

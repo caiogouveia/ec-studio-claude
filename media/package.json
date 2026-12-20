@@ -1,0 +1,23 @@
+{
+  "name": "ec-studio-media",
+  "private": true,
+  "description": "Vídeo de lançamento do ec-studio, feito com a skill motion-reel.",
+  "type": "module",
+  "scripts": {
+    "glifos": "node glifos.mjs",
+    "testar": "node glifos.mjs && node capturas/testar-varredura.mjs",
+    "demo": "bash capturas/demo.sh",
+    "capturar": "node capturas/capturar.mjs",
+    "trilha": "node mr.mjs beats lancamento --synth --flavor house --mode dorian --tonic A --drop 2 --seed 7",
+    "contato": "node mr.mjs render --film lancamento --contact",
+    "video": "node mr.mjs render --film lancamento --format 16x9 --video-only",
+    "sfx": "node mr.mjs sfx lancamento",
+    "mix": "node mr.mjs mix lancamento",
+    "poster": "node mr.mjs render --film lancamento --poster",
+    "final": "npm run video && npm run sfx && npm run mix && npm run poster"
+  },
+  "devDependencies": {
+    "opentype.js": "^2.0.2",
+    "playwright": "^1.66.1"
+  }
+}

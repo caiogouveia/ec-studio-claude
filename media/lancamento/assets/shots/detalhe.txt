@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ───────────────────────────────────  CODE  r:  [-]
+1: Arquivos  2: Diffs  3: Git  4:  Specs   5: Projeto
+Changes   Detalhe   Docs  Deps  Issues
+ add-export
+spec-driven · in-progress
+ Baixar os pedidos em CSV pela API, com filtro por período.
+ #1
+
+tarefas 3/6
+
+
+Artefatos
+ intent
+ proposal
+ specs ⇐ proposal
+ design ⇐ proposal
+ tasks ⇐ specs, design
+ review 3 respondida(s), 1 aberta(s)
+    ? [importante] (proposal.md) O total sai com ponto ou vírgula
+decimal?
+
+  executar    revisar   validar   arquivar
+
+Tarefas
+ 1. CSV  3/3
+ 2. Rota  0/3
+   2.1 Rota `GET /pedidos/export.csv` com `Content-Type: text/csv`
+   2.2 Filtro por período (`?de=&ate=`), com teste
+   2.3 Exemplo de uso no README
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+x: executar  v: revisar  y: validar  b: branch  n: nova change 0: ajuda
+

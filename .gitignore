@@ -1,3 +1,7 @@
 .claude-plugin/types/
 *.log
 __pycache__/
+media/out/
+media/node_modules/
+media/lancamento/audio/*
+!media/lancamento/audio/score.py

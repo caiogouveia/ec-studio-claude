@@ -1,0 +1,39 @@
+                                                                     ✕
+── ec-studio v0.5.0 ───────────────────────────────────  CODE  r:  [-]
+1: Arquivos  2: Diffs  3: Git  4:  Specs   5: Projeto
+Changes  Detalhe  Docs  Deps   Issues
+ eusener/ec-studio-demo
+#3 Busca de produtos por nome
+   e  ler  n  nova change  c  comentar  o  navegador
+#2 Frete do Norte está caro
+#1 Exportar pedidos em CSV para o financeiro
+   ⇐ add-export
+ nova issue
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────
+o: abrir  f: filtro  a: nova issue  j: desce  k: sobe  l: abre 0: ajuda
+

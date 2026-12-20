@@ -1,0 +1,41 @@
+     … +3 lines                                                                         │add-export   #1
+  ⎿  Updated README.md +12                                                              │  ▰▰▰▰▰▰▰▰▰▰ 6/6 IPSDT  1
+       9                                                                                │   implementando
+      10  A API sobe em `http://localhost:3000`.                                        │
+      11                                                                                │add-relatorios
+      12 +## Exportar pedidos em CSV                                                    │  ▱▱▱▱▱▱▱▱▱▱ 0/4 IPSDT  –
+      13 +                                                                              │
+      14 +```sh                                                                         │
+      15 +# todos os pedidos                                                            │  executar    revisar   validar   arquivar
+      16 +curl -o pedidos.csv http://localhost:3000/pedidos/export.csv                  │───────────────────────────────────────────────────────────────────────
+      17 +                                                                              │ nova change (INTENT.md + proposta)
+      18 +# só dezembro (datas ISO, as duas inclusivas)                                 │o que você quer construir?
+      19 +curl -o dezembro.csv 'http://localhost:3000/pedidos/export.csv?de=2026-       │
+         +12-01&ate=2026-12-31'                                                         │
+      20 +```                                                                           │
+      21 +                                                                              │
+      22 +O CSV usa vírgula como separador e tem as colunas `id,cliente,total,cri       │
+         +adoEm`. Data inválida devolve `400`.                                          │
+      23 +                                                                              │
+      24  ## Testes                                                                     │
+      25                                                                                │
+      26  ```sh                                                                         │
+  ⎿  Updated openspec/changes/add-export/tasks.md +3 -3                                 │
+       6                                                                                │
+       7  ## 2. Rota                                                                    │
+       8                                                                                │
+       9 -- [ ] 2.1 Rota `GET /pedidos/export.csv` com `Content-Type: text/csv`         │
+      10 -- [ ] 2.2 Filtro por período (`?de=&ate=`), com teste                         │
+      11 -- [ ] 2.3 Exemplo de uso no README                                            │
+       9 +- [x] 2.1 Rota `GET /pedidos/export.csv` com `Content-Type: text/csv`         │
+      10 +- [x] 2.2 Filtro por período (`?de=&ate=`), com teste                         │
+      11 +- [x] 2.3 Exemplo de uso no README                                            │
+  ⎿  Allowed by auto mode                                                               │
+                                                                                        │───────────────────────────────────────────────────────────────────────
+· Undulating… (53s · ↓ 4.0k tokens · thinking)                                          │ctrl+x 0 entrar · ctrl+x 1-5 abas
+                                                                                        │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← 1 agent
