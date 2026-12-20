@@ -358,6 +358,8 @@ export type ManualIssuesState = {
   /** The repository these were read from. */
   repo: string
   byId: Record<string, { number: number; state: 'open' | 'closed' }>
+  /** While the issues of the visible problems are made: `criando 3 de 12…`; '' otherwise. */
+  progress: string
 }
 
 /** The `manual` atom: the last read, kept through a read that ran out of time. */

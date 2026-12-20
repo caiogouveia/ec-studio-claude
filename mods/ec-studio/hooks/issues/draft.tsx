@@ -50,6 +50,40 @@ export const linksBlockOf = (links: { isLoading: boolean; isRead: boolean; error
 // The repositories whose label this session has seen (design D6, step 2).
 const labelled = new Set<string>()
 
+/**
+ * Makes the issue of one problem (design D6, steps 2 to 4): the label made if
+ * missing, the mark at the end of the body, the link at once. The caller has
+ * already checked the links.
+ */
+export async function createProblemIssue(
+  $: Engine,
+  cwd: string,
+  repo: string,
+  id: string,
+  title: string,
+  body: string,
+): Promise<{ kind: 'made'; number: number } | { kind: 'failed'; error: string }> {
+  if (!labelled.has(repo)) {
+    const failed = await ensureLabel($, cwd, repo)
+
+    if (failed !== '') {
+      return { kind: 'failed', error: failed }
+    }
+    labelled.add(repo)
+  }
+  const made = await createIssue($, cwd, repo, title, `${body}\n\n${markOf(id)}`, [MANUAL_LABEL])
+
+  if (made.kind === 'failed') {
+    // The label may have gone meanwhile: the next try asks again.
+    labelled.delete(repo)
+
+    return { kind: 'failed', error: made.error }
+  }
+  await linkManualIssue($, id, made.number)
+
+  return { kind: 'made', number: made.number }
+}
+
 /** Forgets the labels seen: the next publication asks gh again (a new session, the tests). */
 export const forgetLabels = (): void => labelled.clear()
 
@@ -245,30 +279,15 @@ export function draftActions($: Engine, ctx: PaneCtx, scope: DraftScope) {
       }
       const state = await readIssues($)
       const cwd = scope.spec.root || ctx.state.root || (await $.session.cwd())
-
-      if (!labelled.has(state.repo)) {
-        const failed = await ensureLabel($, cwd, state.repo)
-
-        if (failed !== '') {
-          await patch($, { armed: '' })
-          $.ui.toast(`${ICON.warn} gh: ${failed}`)
-
-          return
-        }
-        labelled.add(state.repo)
-      }
-      const made = await createIssue($, cwd, state.repo, title, `${body}\n\n${markOf(id)}`, [MANUAL_LABEL])
+      const made = await createProblemIssue($, cwd, state.repo, id, title, body)
 
       if (made.kind === 'failed') {
-        // The label may have gone meanwhile: the next try asks again.
-        labelled.delete(state.repo)
         await patch($, { armed: '' })
         $.ui.toast(`${ICON.warn} gh: ${made.error}`)
 
         return
       }
       await patch($, { armed: '', issueDraft: '', issueDraftFor: '' })
-      await linkManualIssue($, id, made.number)
       $.ui.toast(made.number > 0 ? `${ICON.check} issue #${made.number} criada` : `${ICON.check} issue criada (o gh não disse o número)`)
       await Promise.all([refreshIssues($), refreshManualIssues($)])
     } catch (error) {

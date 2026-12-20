@@ -146,6 +146,8 @@ Na sub-aba Changes cada change mostra os números das suas issues. O Detalhe lis
 
 `a` abre o rascunho da issue do problema: o texto como título, a urgência, o módulo, o caminho da página e o problema e a evidência em blocos de texto, onde menções e `#números` não avisam ninguém. O rascunho é editável, e publicar pede dois toques como numa issue comum. A issue sai com o rótulo `manual-tecnico`, criado no repositório se faltar, e com uma marca invisível no fim do corpo (`<!-- ec-studio:manual-problema 03:… -->`) que liga o problema à issue. A identidade de um problema vem do módulo e do texto, não da evidência: o mesmo texto em dois módulos são dois problemas, e mudar só a linha citada não perde a ligação. Num problema que já tem issue, `a` pede antes `já tem #<n>: nova issue? a de novo`. Sem conseguir conferir as issues já criadas (lendo, falha do `gh` ou mais de 500 issues com o rótulo), `a` não abre o rascunho, para não duplicar.
 
+Para criar várias de uma vez, `i` ou o botão `criar as issues dos <n> problemas sem issue` sob o título da lista cria no GitHub a issue de cada problema que o filtro mostra e que ainda não tem issue: sem filtro, de todos; com `f Crítica`, só dos críticos. O primeiro toque arma `criar <n> issues em <repo>? i de novo`, e só o segundo cria. As issues saem uma por uma, sem rascunho, com o mesmo texto, rótulo e marca do `a`, e a lista mostra `criando 3 de 12…`. Antes de começar, o painel relê as issues já criadas, para não duplicar; o primeiro erro do `gh` para o resto (`parou em 3 de 12: …`), e as que já saíram ficam ligadas.
+
 **Aviso.** Quando uma change com issues abertas é arquivada durante a sessão, inclusive pelo chat com a aba escondida, a faixa acima do prompt mostra uma vez `#12 pronta para fechar · Issues`. O clique leva à sub-aba Issues, e nada é fechado sozinho. A issue sai do aviso quando é fechada pelo `x` ou quando a lista, relida, mostra que ela já não está aberta.
 
 ## Aba Projeto
@@ -331,6 +333,7 @@ Na sub-aba Issues:
 | `l` | abre a change vinculada |
 | `a` | issue nova (dois toques para publicar) |
 | `m` | problemas do manual técnico, e volta às issues |
+| `i` | na lista de problemas, cria as issues dos visíveis sem issue (dois toques) |
 
 ### Projeto
 

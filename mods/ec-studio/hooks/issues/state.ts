@@ -242,9 +242,9 @@ export async function noteArchived($: Engine, spec: SpecProject): Promise<void> 
 
 // ── Issues of the manual's problems (change manual-problems-to-issues) ──────
 
-export const EMPTY_MANUAL_ISSUES: ManualIssuesState = { isRead: false, isLoading: false, error: '', isPartial: false, repo: '', byId: {} }
+export const EMPTY_MANUAL_ISSUES: ManualIssuesState = { isRead: false, isLoading: false, error: '', isPartial: false, repo: '', byId: {}, progress: '' }
 
-const manualIssues = atom({ plugin: 'ec-studio', key: 'manualIssues' } as const, EMPTY_MANUAL_ISSUES, { shape: 'manual-issues-1' })
+const manualIssues = atom({ plugin: 'ec-studio', key: 'manualIssues' } as const, EMPTY_MANUAL_ISSUES, { shape: 'manual-issues-2' })
 
 export function readManualIssues($: Engine): Promise<ManualIssuesState> {
   return read($, manualIssues)
@@ -302,7 +302,7 @@ export function refreshManualIssues($: Engine): Promise<void> {
       await update($, manualIssues, (now): ManualIssuesState =>
         'error' in listed
           ? { ...now, isRead: true, isLoading: false, error: listed.error, byId: now.repo === repo ? now.byId : {}, repo }
-          : { isRead: true, isLoading: false, error: '', isPartial: listed.isPartial, repo, byId: withMadeHere(repo, listed.byId) },
+          : { ...now, isRead: true, isLoading: false, error: '', isPartial: listed.isPartial, repo, byId: withMadeHere(repo, listed.byId) },
       )
     } catch (error) {
       await update($, manualIssues, (now): ManualIssuesState => ({ ...now, isRead: true, isLoading: false, error: String(error) }))
@@ -315,6 +315,11 @@ export function refreshManualIssues($: Engine): Promise<void> {
 }
 
 /** Links a problem to the issue just made, before any read says so. */
+/** The line the list shows while the issues of the visible problems are made. */
+export async function setManualProgress($: Engine, progress: string): Promise<void> {
+  await update($, manualIssues, (now): ManualIssuesState => ({ ...now, progress }))
+}
+
 export async function linkManualIssue($: Engine, id: string, number: number): Promise<void> {
   if (number <= 0) {
     return

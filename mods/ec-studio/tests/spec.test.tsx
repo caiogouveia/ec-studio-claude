@@ -2090,3 +2090,87 @@ test('m na ajuda; the list legend has a, o, f and m; a plain new issue carries n
   expect(w.createdLabels.at(-1)).toEqual([])
   await ui.unmount()
 })
+
+// ── i: the issues of the visible problems with none, twice ──────────────────
+
+test('i with a filter: the count armed, then one issue per visible problem with none, each linked', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  w.manualIssues = [{ number: 41, state: 'OPEN', body: markOf(rowOf(CRIT_A).id) }]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar as issues dos 7 problemas sem issue')
+
+  await ui.press({ key: 'key-filter' })
+  await ui.input({ key: 'filter', text: 'Crítica', kind: 'submit' })
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar a issue do problema sem issue do filtro')
+  await ui.press({ key: 'key-bulk' })
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('criar 1 issue em acme/app? i de novo')
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.press({ key: 'key-bulk' })
+
+  expect(w.created).toHaveLength(1)
+  expect(w.created[0]?.title).toBe(CRIT_B)
+  expect(w.created[0]?.body.endsWith(`\n\n${markOf(rowOf(CRIT_B).id)}`)).toBe(true)
+  expect(w.createdLabels).toEqual([['manual-tecnico']])
+  expect(w.toasts.at(-1)).toContain('1 issue criada')
+  expect(await textOf(ui)).toContain('#13')
+  // Nothing left without an issue in the filter: no button, no key.
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
+  expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('i without a filter: every problem with no issue, the label made once', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'iproblems-bulk' })
+  await ui.press({ key: 'iproblems-bulk' })
+  expect(w.created.map(one => one.title)).toEqual(ROWS.map(row => row.txt))
+  expect(ghRuns(w, 'label create')).toBe(1)
+  expect(w.toasts.at(-1)).toContain('8 issues criadas')
+  await ui.unmount()
+})
+
+test('i stops at the first failure and keeps what it made', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  let calls = 0
+  w.createGate = {
+    then: (resolve: () => void) => {
+      calls++
+      if (calls === 3) w.create = { fails: 'HTTP 403: rate limit' }
+      resolve()
+    },
+  } as never
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created).toHaveLength(2)
+  expect(w.toasts.at(-1)).toContain('parou em 3 de 8: gh: HTTP 403: rate limit')
+  expect(await textOf(ui)).toContain('#13')
+  expect(await textOf(ui)).toContain('#14')
+  await ui.unmount()
+})
+
+test('i: another key between the two presses disarms; with the links unread it makes nothing', async ($, on) => {
+  const w = world(on)
+  w.issues = [...ONE_ISSUE]
+  const ui = await problemsUi($, w)
+  await openProblems(ui)
+  await ui.press({ key: 'key-bulk' })
+  await ui.press({ key: 'key-down' })
+  await ui.press({ key: 'key-bulk' })
+  expect(w.created).toHaveLength(0)
+  expect((await ui.find({ key: 'iproblems-bulk' }))?.text).toContain('? i de novo')
+
+  w.manualListFails = 'HTTP 502'
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ key: 'iproblems-bulk' })).toBeUndefined()
+  expect(await ui.find({ key: 'key-bulk' })).toBeUndefined()
+  expect(ghRuns(w, 'issue create')).toBe(0)
+  await ui.unmount()
+})

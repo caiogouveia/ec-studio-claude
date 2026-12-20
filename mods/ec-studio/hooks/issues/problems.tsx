@@ -12,11 +12,13 @@ import { filterOf } from '../pane/filter.js'
 import { openPage, readManual, refreshManual } from '../project/manual.js'
 import { patch, readView } from '../repo.js'
 import { TONE } from '../ui-kit.js'
-import { draftActions, draftBoxOf, draftKey } from './draft.js'
+import { confirmed } from '../confirm.js'
+import { createProblemIssue, draftActions, draftBoxOf, draftKey, linksBlockOf } from './draft.js'
+import { MAX_ISSUE_BODY_CHARS, splitIssueText } from './gh.js'
 import type { DraftScope } from './draft.js'
-import { manualProblemsAvailable, matchesProblem, problemsOf } from './manual-problems.js'
+import { MARK_ROOM, manualProblemsAvailable, matchesProblem, problemDraft, problemsOf } from './manual-problems.js'
 import type { ManualProblemRow } from './manual-problems.js'
-import { refreshManualIssues } from './state.js'
+import { readIssues, readManualIssues, refreshIssues, refreshManualIssues, setManualProgress } from './state.js'
 
 type Engine = EngineInterface
 
@@ -88,6 +90,80 @@ async function settleCursor($: Engine): Promise<void> {
   }
 }
 
+/** The button's words: how many problems the filter shows without an issue. */
+export const bulkLabel = (count: number, isFiltered: boolean): string =>
+  count === 1
+    ? `criar a issue do problema sem issue${isFiltered ? ' do filtro' : ''}`
+    : `criar as issues dos ${count} problemas sem issue${isFiltered ? ' do filtro' : ''}`
+
+// One batch at a time.
+let isMaking = false
+
+/**
+ * i, twice: the issues of the problems the filter shows that have none, one
+ * after the other, as `a` makes them. The links are read again first; the
+ * first failure stops the rest.
+ */
+export async function createVisible($: Engine, ctx: PaneCtx, count: number): Promise<void> {
+  if (isMaking || !(await confirmed($, ctx.chosen, `manual-bulk:${count}`))) {
+    return
+  }
+  isMaking = true
+  let made = 0
+  let total = 0
+
+  try {
+    await setManualProgress($, 'conferindo as issues já criadas…')
+    await refreshManualIssues($)
+    const links = await readManualIssues($)
+    const why = linksBlockOf(links)
+
+    if (why !== '') {
+      $.ui.toast(`${ICON.warn} ${why}`)
+
+      return
+    }
+    const [view, manual, state] = await Promise.all([readView($), readManual($), readIssues($)])
+
+    if (manual.result?.kind !== 'ok') {
+      $.ui.toast(`${ICON.warn} o manual não está disponível`)
+
+      return
+    }
+    const rows = problemsOf(manual.result.data).filter(row => matchesProblem(row, view.filter) && links.byId[row.id] === undefined)
+    const cwd = ctx.state.root || (await $.session.cwd())
+
+    total = rows.length
+    for (const [index, row] of rows.entries()) {
+      await setManualProgress($, `criando ${index + 1} de ${total}…`)
+      const { title, body } = splitIssueText(problemDraft(row))
+
+      if (body.length > MAX_ISSUE_BODY_CHARS - MARK_ROOM) {
+        $.ui.toast(`${ICON.warn} parou em ${index + 1} de ${total}: o corpo passa de ${MAX_ISSUE_BODY_CHARS - MARK_ROOM} caracteres`)
+        break
+      }
+      const done = await createProblemIssue($, cwd, state.repo, row.id, title, body)
+
+      if (done.kind === 'failed') {
+        $.ui.toast(`${ICON.warn} parou em ${index + 1} de ${total}: gh: ${done.error}`)
+        break
+      }
+      made++
+    }
+    if (made === total && total > 0) {
+      $.ui.toast(`${ICON.check} ${made} ${made === 1 ? 'issue criada' : 'issues criadas'}`)
+    }
+  } catch (error) {
+    $.ui.toast(`${ICON.warn} ${String(error)}`)
+  } finally {
+    isMaking = false
+    await setManualProgress($, '')
+    if (made > 0) {
+      await Promise.all([refreshIssues($), refreshManualIssues($)])
+    }
+  }
+}
+
 /** r in the list: the manual and the links again. */
 export async function refreshProblems($: Engine): Promise<void> {
   await Promise.all([refreshManual($), refreshManualIssues($)])
@@ -147,6 +223,16 @@ export function problemsTab($: Engine, ctx: PaneCtx, issues: IssuesState, spec: 
   }
   tabKey('filter', 'f', 'filtro', filter.openFilter)
 
+  // The visible problems with no issue yet: i makes them all, twice.
+  const missing = visible.filter(row => data.links.byId[row.id] === undefined).length
+  const canMake = missing > 0 && linksBlockOf(data.links) === '' && data.links.progress === ''
+  const bulk = () => createVisible($, ctx, missing)
+  const isBulkArmed = chosen.armed === `manual-bulk:${missing}`
+
+  if (canMake) {
+    tabKey('bulk', 'i', 'criar as issues dos visíveis sem issue', bulk)
+  }
+
   const owner = chosen.issueDraftFor.startsWith('manual:') ? rows.find(row => `manual:${row.id}` === chosen.issueDraftFor) : undefined
   const linkOfRow = (row: ManualProblemRow) => data.links.byId[row.id]
   const why = data.links.error !== '' ? data.links.error : data.links.isPartial ? 'mais de 500 issues com o rótulo manual-tecnico: não dá para conferir duplicadas aqui' : ''
@@ -161,6 +247,21 @@ export function problemsTab($: Engine, ctx: PaneCtx, issues: IssuesState, spec: 
         <Text key="problems-links-error" color={TONE.bad} wrap="wrap">
           {ICON.warn} {why}
         </Text>
+      )}
+      {data.links.progress !== '' && (
+        <Text key="problems-progress" color={TONE.warn}>
+          {ICON.spin} {data.links.progress}
+        </Text>
+      )}
+      {canMake && (
+        <Button key="iproblems-bulk" plain onPress={bulk}>
+          <Text color={isBulkArmed ? TONE.warn : TONE.link}>
+            {ICON.issue}{' '}
+            {isBulkArmed
+              ? `criar ${missing} ${missing === 1 ? 'issue' : 'issues'} em ${issues.repo}? i de novo`
+              : bulkLabel(missing, chosen.filter.trim() !== '')}
+          </Text>
+        </Button>
       )}
       {filter.line}
       {visible.length === 0 && empty(`nada com «${chosen.filter.trim()}»`)}
