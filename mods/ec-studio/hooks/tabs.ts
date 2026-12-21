@@ -9,7 +9,7 @@
 // ones ec-ide and ec-spec already borrowed (design D4); the Testes tab took
 // ec-spec's settings:sortByTokens and ctrl+x 6, the Workbench moved to
 // ctrl+x 7 (change testing-tab, D7).
-import type { ProjectSubTab, SubTab, Tab, TestsSubTab } from '../types'
+import type { GitSubTab, ProjectSubTab, SubTab, Tab, TestsSubTab } from '../types'
 
 export type TabDef = {
   readonly tab: Tab
@@ -29,6 +29,20 @@ export const TABS: readonly TabDef[] = [
   { tab: 'project', short: 'Prj', label: 'Projeto', action: 'settings:periodDay', chord: 'ctrl+x 5' },
   { tab: 'tests', short: 'Tst', label: 'Testes', action: 'settings:sortByTokens', chord: 'ctrl+x 6' },
 ]
+
+/** The Git tab's sub-tabs, in order: [ and ] go round them there (change provider-ci). */
+export const GIT_SUBTABS: readonly { readonly subtab: GitSubTab; readonly label: string }[] = [
+  { subtab: 'status', label: 'Status' },
+  { subtab: 'ci', label: 'CI' },
+]
+
+/** The Git sub-tab `step` places from `from`, going round. */
+export const stepGitSubtab = (from: GitSubTab, step: number): GitSubTab => {
+  const at = GIT_SUBTABS.findIndex(one => one.subtab === from)
+  const next = (at + step + GIT_SUBTABS.length) % GIT_SUBTABS.length
+
+  return GIT_SUBTABS[next]?.subtab ?? 'status'
+}
 
 /** The Specs tab's sub-tabs, in order: [ and ] go round them. */
 export const SUBTABS: readonly { readonly subtab: SubTab; readonly label: string }[] = [
@@ -108,8 +122,8 @@ export const COMMON_KEYS: readonly KeyDef[] = [
   { key: 'h', words: 'volta um nível' },
   { key: 'g', words: 'primeira ou última linha' },
   ...TABS.map((def, index) => ({ key: String(index + 1), words: def.label })),
-  { key: '[', words: 'sub-aba anterior (Specs, Projeto e Testes)' },
-  { key: ']', words: 'próxima sub-aba (Specs, Projeto e Testes)' },
+  { key: '[', words: 'sub-aba anterior (Git, Specs, Projeto e Testes)' },
+  { key: ']', words: 'próxima sub-aba (Git, Specs, Projeto e Testes)' },
   { key: '0', words: 'ajuda' },
   { key: '-', words: 'recolhe' },
   { key: 'r', words: 'atualiza' },
@@ -117,8 +131,8 @@ export const COMMON_KEYS: readonly KeyDef[] = [
   { key: 'q', words: 'sai do Workbench' },
 ]
 
-/** Each tab's own keys; `issues` is the Specs tab's Issues sub-tab. */
-export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
+/** Each tab's own keys; `issues` is the Specs tab's Issues sub-tab, `ci` the Git tab's CI sub-tab (D2 of provider-ci). */
+export const TAB_KEYS: Readonly<Record<Tab | 'issues' | 'ci', readonly KeyDef[]>> = {
   files: [
     { key: 'f', words: 'filtro' },
     { key: 'e', words: 'Helix' },
@@ -151,6 +165,19 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues', readonly KeyDef[]>> = {
     { key: 'e', words: 'Helix' },
     { key: 'y', words: 'envia ao agente (fora dos arquivos, numa operação parada: todos os conflitos ou a revisão do merge)' },
     { key: '@', words: 'envia ao agente' },
+  ],
+  ci: [
+    { key: 'v', words: 'log do job (no detalhe)' },
+    { key: 'y', words: 'manda o log ao agente (no prompt, sem enviar)' },
+    { key: 'o', words: 'abrir no navegador' },
+    { key: 'a', words: 'rodar tudo de novo (dois toques)' },
+    { key: 's', words: 'rodar de novo só o que falhou (dois toques)' },
+    { key: 'x', words: 'cancelar (dois toques)' },
+    { key: 'd', words: 'disparar um workflow (dois toques)' },
+    { key: 't', words: 'histórico de um workflow' },
+    { key: 'b', words: 'artefatos do run (baixa em ~/Downloads/ci-artifacts)' },
+    { key: 'w', words: 'ligar ou desligar um workflow (dois toques)' },
+    { key: 'c', words: 'cache do CI (apagar, dois toques)' },
   ],
   spec: [
     { key: 'x', words: 'executar' },

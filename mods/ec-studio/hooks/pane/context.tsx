@@ -7,11 +7,12 @@
 // declaration (design of split-ide-register, decision 0).
 import type { ElementTable, EngineInterface, RenderChildren } from 'claude-code'
 
-import type { Change, ModeName, Overview, ProjectSubTab, Repo, SubTab, Tab, TestsSubTab, View } from '../../types'
+import type { Change, CiState, GitSubTab, ModeName, Overview, ProjectSubTab, Repo, SubTab, Tab, TestsSubTab, View } from '../../types'
 import { ICON } from '../icons.js'
 import { focusOn, openPane, setInsertField, syncMode } from '../mode.js'
 import { patch, refresh } from '../repo.js'
 import { ensureIssues } from '../issues/state.js'
+import { EMPTY_CI, ensureCiRead, refreshCi } from '../ci/state.js'
 import { ensureManual } from '../project/manual.js'
 import { refreshSpec } from '../spec/state.js'
 import { refreshTests } from '../tests/state.js'
@@ -61,6 +62,10 @@ export type PaneCtx = {
   setProjectSubtab: (subtab: ProjectSubTab) => Promise<void>
   /** Shows a sub-tab of the Testes tab; the cursor and the filter start over. */
   setTestsSubtab: (subtab: TestsSubTab) => Promise<void>
+  /** Shows a sub-tab of the Git tab (change provider-ci); the cursor starts over. */
+  setGitSubtab: (subtab: GitSubTab) => Promise<void>
+  /** The CI as last read (the Git tab's CI sub-tab and the summary of its header). */
+  ci: CiState
   /** The refresh button: the repository and the project overview. */
   refreshAll: () => Promise<unknown>
 }
@@ -75,6 +80,7 @@ export type CtxInput = {
   isFocused: boolean
   isWorkbench: boolean
   refreshAll: () => Promise<unknown>
+  ci?: CiState
 }
 
 export const statusColor = (change: Change): string =>
@@ -141,9 +147,21 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     if (tab === 'project' && chosen.projectSubtab === 'manual') {
       void ensureManual($)
     }
+    // The Git tab reads the CI once for each commit read, in any sub-tab (provider-ci).
+    if (tab === 'git') {
+      void ensureCiRead($)
+    }
     // The Testes tab reads qualidade/ each time it opens (spec test-management).
     if (tab === 'tests' && chosen.tab !== 'tests') {
       void refreshTests($)
+    }
+  }
+
+  const setGitSubtab = async (subtab: GitSubTab) => {
+    await patch($, { gitSubtab: subtab, armed: '', cursor: '', filter: '', isFiltering: false, help: false })
+    // Opening the CI sub-tab reads it (spec "Leitura do CI").
+    if (subtab === 'ci') {
+      void refreshCi($, 'subtab')
     }
   }
 
@@ -254,5 +272,7 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     setSubtab,
     setProjectSubtab,
     setTestsSubtab,
+    setGitSubtab,
+    ci: input.ci ?? EMPTY_CI,
   }
 }

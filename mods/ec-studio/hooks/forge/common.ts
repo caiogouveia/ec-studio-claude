@@ -140,14 +140,19 @@ export const madeLately = (found: readonly { number: number; title: string; crea
  */
 export const errorLine = (ran: Ran, cli: string): string => {
   const told = parseJson(ran.stdout) as { message?: unknown; error?: { message?: unknown } } | null | undefined
-  const fromJson = typeof told?.message === 'string' ? told.message : typeof told?.error?.message === 'string' ? told.error.message : ''
+  // GitLab's message can be an object of lists (`{"base": ["…"]}`): its texts, in order.
+  const texts = (value: unknown): string[] =>
+    typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(texts) : value !== null && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+  const fromJson = typeof told?.message === 'string' ? told.message : typeof told?.error?.message === 'string' ? told.error.message : texts(told?.message).join('; ')
 
   if (fromJson !== '') {
     return fromJson
   }
   const isHeaders = /^HTTP\/[\d.]+ \d{3}/.test(ran.stderr)
   const text = isHeaders ? ran.stdout : `${ran.stderr}\n${ran.stdout}`
-  const line = text.split('\n').map(one => one.trim()).find(one => one !== '' && one !== 'ERROR' && !one.startsWith('- '))
+  const lines = text.split('\n').map(one => one.trim()).filter(one => one !== '' && one !== 'ERROR' && !one.startsWith('- '))
+  // glab breaks its message after a colon (`…/pipeline:` then `400 {message: …}`): the reason comes along.
+  const line = lines[0]?.endsWith(':') && lines[1] !== undefined ? `${lines[0]} ${lines[1]}` : lines[0]
 
   return (line ?? (isHeaders ? firstLine(ran.stderr) : '')).replace(/\.$/, '') || `${cli} saiu com ${ran.exitCode}`
 }

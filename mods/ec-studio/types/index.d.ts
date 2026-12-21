@@ -9,6 +9,9 @@ export type ProjectSubTab = 'summary' | 'manual'
 /** The Testes tab's sub-tabs, in order: Execução, Cobertura, Lentos, Specs. */
 export type TestsSubTab = 'run' | 'coverage' | 'slow' | 'specs'
 
+/** The Git tab's sub-tabs, in order: Status (the tab of before) and CI (change provider-ci). */
+export type GitSubTab = 'status' | 'ci'
+
 /** One changed path, as `git status` tells it: `x` the index, `y` the tree. */
 export type Change = {
   path: string
@@ -70,6 +73,8 @@ export type View = {
   projectSubtab: ProjectSubTab
   /** The Testes tab's sub-tab (change testing-tab). */
   testsSubtab: TestsSubTab
+  /** The Git tab's sub-tab (change provider-ci): Status the first time in a session. */
+  gitSubtab: GitSubTab
   /** The test file open in the Execução sub-tab (its tests listed); '' for none. */
   testsFile: string
   /** The spec or change open in the Specs sub-tab (its scenarios with no test listed), as `spec:<name>` or `change:<name>`; '' for none. */
@@ -261,6 +266,103 @@ export type IssuesState = {
   linked: Record<string, LinkedIssue>
   /** The first line of a failed close, by issue number. */
   closeErrors: Record<string, string>
+}
+
+// ── The CI sub-tab of the Git tab (change provider-ci) ──────────────────────
+
+/** A run's or a job's state, in the list's order: failed first, passed last. */
+export type CiStatus = 'failed' | 'running' | 'queued' | 'cancelled' | 'skipped' | 'passed'
+
+/**
+ * One run of a workflow (a pipeline on GitLab): `id` as the provider names it
+ * (on Forgejo, the run's number); `earlier` the runs of the same workflow on
+ * the same commit before this one (`+n`).
+ */
+export type CiRun = {
+  id: string
+  workflow: string
+  /** The workflow's file, as the provider says it ('' when it does not). */
+  path: string
+  status: CiStatus
+  event: string
+  branch: string
+  sha: string
+  actor: string
+  createdAt: string
+  startedAt: string
+  /** When it ended, or its last update while it runs. */
+  updatedAt: string
+  url: string
+  attempt: number
+  earlier: number
+}
+
+export type CiJob = { id: string; name: string; status: CiStatus; startedAt: string; completedAt: string; url: string }
+
+/** A workflow: `id` is what the CLI takes (a file name, or a number on GitHub). */
+export type CiWorkflow = { id: string; name: string; path: string; isEnabled: boolean }
+
+/** One input of a manual dispatch, as the workflow's file declares it (design D3b). */
+export type DispatchInput = {
+  name: string
+  description: string
+  type: 'string' | 'choice' | 'boolean' | 'number' | 'environment'
+  default: string
+  options: string[]
+  required: boolean
+}
+
+export type CiArtifact = { id: string; name: string; size: number; isExpired: boolean }
+
+export type CiCacheEntry = { id: string; key: string; size: number; lastUsed: string }
+
+/** A run followed until it ends (spec "Acompanhar um run"): its provider and repository go with it. */
+export type CiWatched = { id: string; workflow: string; forge: Forge; sha: string; since: number; errors: number }
+
+/** Why the CI could not be read, or '' when it was. */
+export type CiFailure = '' | 'no-cli' | 'no-login' | 'no-repo' | 'unknown-host' | 'no-ci' | 'no-api' | 'no-upstream' | 'no-commits' | 'failed'
+
+/** What a key of the CI sub-tab shows below the list: one view at a time. */
+/** The CI's operations a key stands for: what one provider lacks is told on the key (spec "CI nos provedores"). */
+export type CiOp = 'log' | 'rerun' | 'cancel' | 'dispatch' | 'history' | 'artifacts' | 'workflow' | 'cache'
+
+export type CiView = 'list' | 'detail' | 'log' | 'history' | 'dispatch' | 'workflows' | 'artifacts' | 'cache'
+
+/** The CI sub-tab's state (the `ci` atom, shape `ci-1`). */
+export type CiState = {
+  forge: Forge | null
+  /** The commit read (spec "Commit lido"); '' before a read. */
+  sha: string
+  /** The commits of HEAD not in the upstream (the commit read is then the merge base). */
+  unpushed: number
+  /** The commit whose runs are on show: the summary of the header holds only while it is the commit read. */
+  readSha: string
+  isRead: boolean
+  isLoading: boolean
+  failure: CiFailure
+  /** The first line of what failed, or the reason of `no-api`. */
+  error: string
+  /** The runs of the commit read, one per workflow, in the list's order. */
+  runs: CiRun[]
+  view: CiView
+  /** The run open in the detail, with its jobs. */
+  run: CiRun | null
+  jobs: CiJob[]
+  /** The log open: its job, its last 200 lines, how many lines in all, or what failed. */
+  log: { job: CiJob; lines: string[]; total: number; error: string; isLoading: boolean } | null
+  /** The history's workflow and its last 20 runs, the newest first. */
+  history: { workflow: string; runs: CiRun[] } | null
+  workflows: CiWorkflow[]
+  artifacts: CiArtifact[]
+  /** The cache's entries; null where the provider lists none (GitLab). */
+  caches: CiCacheEntry[] | null
+  /** The dispatch being filled: the workflow, its fields and values, why the fields are free, what it warns. */
+  dispatch: { workflow: CiWorkflow; fields: DispatchInput[]; values: string[]; free: string; why: string; warn: string; error: string } | null
+  /** What the provider read last lacks, and why. */
+  missing: Partial<Record<CiOp, string>>
+  /** What the last action said, under the list ('' for nothing). */
+  said: string
+  watched: CiWatched[]
 }
 
 /** NORMAL (the prompt has the keys), CODE (the pane has them), INSERT (a field has them). */
@@ -513,6 +615,6 @@ export type Overview = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; tests: Shaped<TestsState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
+    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; tests: Shaped<TestsState>; ci: Shaped<CiState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
   }
 }

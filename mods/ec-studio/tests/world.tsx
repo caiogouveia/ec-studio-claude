@@ -69,6 +69,10 @@ export type World = {
   fail?: (line: string) => string | undefined
   /** A command held until the promise settles (a slow read), or undefined to answer now. */
   hold?: (line: string) => Promise<void> | undefined
+  /** Answers by the argv, ahead of `answer` (a CLI's recorded runs): undefined goes on. */
+  answerRan?: (argv: readonly string[]) => { exitCode: number; stdout: string; stderr: string } | undefined
+  /** Environment variables beyond the ones the world sets (HOME, …). */
+  env?: Record<string, string>
   /** Answers git ahead of the table below: undefined goes on to it. */
   answer?: (line: string) => string | readonly [string, number] | undefined
   /** Every path fs.read was asked for. */
@@ -184,6 +188,8 @@ export const world = (on: On): World => {
   on('env.get', (_, e) => {
     const name = (e as { name?: string }).name
 
+    if (name !== undefined && w.env?.[name] !== undefined) return { value: w.env[name] as never }
+
     return { value: (name === 'XDG_RUNTIME_DIR' ? RUNTIME : name === 'HERDR_PANE_ID' && w.isOutsideHerdr !== true ? 'w1:p1' : undefined) as never }
   })
   w.clock = mock.clock(on, { now: 1_800_000_000_000 })
@@ -232,6 +238,8 @@ export const world = (on: On): World => {
         return { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository' } as never }
       }
     }
+    const byArgv = w.answerRan?.(argv)
+    if (byArgv !== undefined) return { value: byArgv as never }
     const own = w.answer?.(line)
     if (own !== undefined) {
       const [stdout, exitCode] = typeof own === 'string' ? [own, line.includes('--no-index') ? 1 : 0] : own

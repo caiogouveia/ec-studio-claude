@@ -3,7 +3,7 @@
 // drawing. Moved from issues/gh.ts (change git-providers, design D1).
 import type { EngineInterface } from 'claude-code'
 
-import type { LinkedIssue } from '../../types'
+import type { CiJob, CiRun, CiWorkflow, LinkedIssue } from '../../types'
 import { run } from '../git.js'
 import { firstLine } from '../paths.js'
 import { MANUAL_LABEL, MANUAL_LABEL_DEF, linksOf } from '../issues/manual-problems.js'
@@ -21,6 +21,9 @@ import {
   sameLabel,
 } from './common.js'
 import type { Closed, Created, Listed, ManualLinks, Ran, RepoView } from './common.js'
+import { HISTORY_RUNS, LOG_TIMEOUT_MS, causeOf, dateOf, inCiOrder, isTimedOut, statusOfActions } from './ci.js'
+import { done, failed, ok } from './types.js'
+import type { CiDone, CiFailed, CiGot, CiOps } from './types.js'
 
 type Engine = EngineInterface
 
@@ -322,4 +325,222 @@ export async function ensureLabel($: Engine, cwd: string, repo: string, label: L
   }
 
   return firstLine(made.stderr || made.stdout) || `gh saiu com ${made.exitCode}`
+}
+
+// ── CI (change provider-ci, design D1) ───────────────────────────────────────
+// gh's own commands where they say enough; the commit's runs by `gh api`, as
+// `gh run list` does not say who started them, and the artifacts by `gh api`,
+// as no command lists them (1.1).
+
+type ApiRun = {
+  id?: number
+  name?: string | null
+  path?: string
+  status?: string
+  conclusion?: string | null
+  event?: string
+  head_branch?: string
+  head_sha?: string
+  triggering_actor?: { login?: string } | null
+  trigger_actor?: { login?: string } | null
+  actor?: { login?: string } | null
+  created_at?: string
+  run_started_at?: string
+  started_at?: string
+  updated_at?: string
+  completed_at?: string
+  html_url?: string
+  run_attempt?: number
+}
+
+/** A run of the Actions API (GitHub's, and Gitea's, which says it the same way but for the name, 1.1). */
+export const runOfApi = (one: ApiRun, names: Readonly<Record<string, string>> = {}): CiRun => {
+  const file = (one.path ?? '').replace(/@.*$/, '')
+  const base = file.split('/').pop() ?? ''
+  const status = statusOfActions(one.status, one.conclusion)
+  const end = dateOf(one.completed_at)
+
+  return {
+    id: String(one.id ?? ''),
+    workflow: one.name || names[base] || names[file] || base.replace(/\.ya?ml$/, '') || '?',
+    path: file,
+    status,
+    event: one.event ?? '',
+    branch: one.head_branch ?? '',
+    sha: one.head_sha ?? '',
+    actor: one.triggering_actor?.login ?? one.trigger_actor?.login ?? one.actor?.login ?? '',
+    createdAt: dateOf(one.created_at),
+    startedAt: dateOf(one.run_started_at ?? one.started_at),
+    updatedAt: end !== '' ? end : dateOf(one.updated_at),
+    url: one.html_url ?? '',
+    attempt: one.run_attempt ?? 1,
+    earlier: 0,
+  }
+}
+
+type ViewRun = {
+  attempt?: number
+  conclusion?: string
+  createdAt?: string
+  databaseId?: number
+  event?: string
+  headBranch?: string
+  headSha?: string
+  jobs?: { databaseId?: number; name?: string; status?: string; conclusion?: string; startedAt?: string; completedAt?: string; url?: string }[]
+  startedAt?: string
+  status?: string
+  updatedAt?: string
+  url?: string
+  workflowName?: string
+  name?: string
+}
+
+/** What `gh run view --json …` and `gh run list --json …` say of a run. */
+export const runOfView = (one: ViewRun): CiRun => ({
+  id: String(one.databaseId ?? ''),
+  workflow: one.workflowName || one.name || '?',
+  path: '',
+  status: statusOfActions(one.status, one.conclusion),
+  event: one.event ?? '',
+  branch: one.headBranch ?? '',
+  sha: one.headSha ?? '',
+  actor: '',
+  createdAt: dateOf(one.createdAt),
+  startedAt: dateOf(one.startedAt),
+  updatedAt: dateOf(one.updatedAt),
+  url: one.url ?? '',
+  attempt: one.attempt ?? 1,
+  earlier: 0,
+})
+
+export const jobsOfView = (one: ViewRun): CiJob[] =>
+  inCiOrder(
+    (one.jobs ?? []).map(job => ({
+      id: String(job.databaseId ?? ''),
+      name: job.name ?? '?',
+      status: statusOfActions(job.status, job.conclusion),
+      startedAt: dateOf(job.startedAt),
+      completedAt: dateOf(job.completedAt),
+      url: job.url ?? '',
+    })),
+    job => job.name,
+  )
+
+const VIEW_FIELDS = 'attempt,conclusion,createdAt,databaseId,event,headBranch,headSha,jobs,name,startedAt,status,updatedAt,url,workflowName'
+const LIST_FIELDS = 'attempt,conclusion,createdAt,databaseId,event,headBranch,headSha,name,startedAt,status,updatedAt,url,workflowName'
+
+/** The CI of a GitHub repository through `gh` (D1). */
+export function githubCi($: Engine, cwd: string, repo: string): CiOps {
+  const gh = (args: readonly string[], timeoutMs = 30000) => run($, ['gh', ...args], cwd, timeoutMs)
+  const fail = (ran: Ran): CiFailed => {
+    const cause = causeOf(ran, 'gh')
+
+    return failed(cause.error, cause.failure)
+  }
+  const wrote = async (args: readonly string[], said: string, runId = ''): Promise<CiDone> => {
+    const ran = await gh(args)
+
+    return ran.exitCode === 0 ? done(said, runId) : fail(ran)
+  }
+  const workflows = async (): Promise<CiGot<CiWorkflow[]>> => {
+    const ran = await gh(['workflow', 'list', '-R', repo, '--all', '--json', 'id,name,path,state'])
+
+    if (ran.exitCode !== 0) {
+      return fail(ran)
+    }
+    // gh prints nothing (not `[]`) for a repository with no workflow (1.1).
+    const listed = ran.stdout.trim() === '' ? [] : parseJson(ran.stdout)
+
+    return Array.isArray(listed)
+      ? ok(
+          (listed as { id?: number; name?: string; path?: string; state?: string }[]).map(one => ({
+            id: String(one.id ?? ''),
+            name: one.name ?? '?',
+            path: one.path ?? '',
+            isEnabled: one.state === 'active',
+          })),
+        )
+      : failed('gh workflow list: resposta inesperada')
+  }
+
+  return {
+    onlyFailedWhy: '',
+    missing: async () => ({}),
+    async listRuns(sha) {
+      const ran = await gh(['api', `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`])
+
+      if (ran.exitCode !== 0) {
+        return fail(ran)
+      }
+      const told = parseJson(ran.stdout) as { workflow_runs?: ApiRun[] } | undefined
+
+      if (!Array.isArray(told?.workflow_runs)) {
+        return failed('gh api: resposta inesperada')
+      }
+      const runs = told.workflow_runs.map(one => runOfApi(one))
+
+      if (runs.length > 0) {
+        return ok({ runs, hasCi: true })
+      }
+      const listed = await workflows()
+
+      return listed.kind === 'ok' ? ok({ runs, hasCi: listed.value.length > 0 }) : listed
+    },
+    async viewRun(id) {
+      const ran = await gh(['run', 'view', id, '-R', repo, '--json', VIEW_FIELDS])
+      const told = ran.exitCode === 0 ? (parseJson(ran.stdout) as ViewRun | undefined) : undefined
+
+      return ran.exitCode !== 0 ? fail(ran) : told === undefined ? failed('gh run view: resposta inesperada') : ok(runOfView(told))
+    },
+    async jobs(run) {
+      const ran = await gh(['run', 'view', run.id, '-R', repo, '--json', VIEW_FIELDS])
+      const told = ran.exitCode === 0 ? (parseJson(ran.stdout) as ViewRun | undefined) : undefined
+
+      return ran.exitCode !== 0 ? fail(ran) : told === undefined ? failed('gh run view: resposta inesperada') : ok(jobsOfView(told))
+    },
+    async jobLog(_run, job) {
+      const ran = await gh(['run', 'view', '--job', job.id, '-R', repo, '--log'], LOG_TIMEOUT_MS)
+
+      return ran.exitCode === 0 ? ok(ran.stdout) : isTimedOut(ran) ? failed('log não lido em 60 s') : fail(ran)
+    },
+    rerun: (run, onlyFailed) => wrote(['run', 'rerun', run.id, '-R', repo, ...(onlyFailed ? ['--failed'] : [])], onlyFailed ? 'os jobs que falharam rodam de novo' : 'o run roda de novo', run.id),
+    cancel: run => wrote(['run', 'cancel', run.id, '-R', repo], 'cancelamento pedido', run.id),
+    workflows,
+    async dispatch(workflow, ref, inputs) {
+      const ran = await gh(['workflow', 'run', workflow.id, '-R', repo, '--ref', ref, ...inputs.flatMap(([name, value]) => ['-f', `${name}=${value}`])])
+      // gh prints the new run's URL (1.1).
+      const runId = /\/actions\/runs\/(\d+)\s*$/.exec(ran.stdout.trim())?.[1] ?? ''
+
+      return ran.exitCode === 0 ? done(`${workflow.name} disparado em ${ref}`, runId) : fail(ran)
+    },
+    async history(workflow) {
+      const ran = await gh(['run', 'list', '-R', repo, '-w', workflow.id, '-L', String(HISTORY_RUNS), '--json', LIST_FIELDS])
+      const told = ran.exitCode === 0 ? parseJson(ran.stdout) : undefined
+
+      return ran.exitCode !== 0 ? fail(ran) : Array.isArray(told) ? ok((told as ViewRun[]).map(runOfView)) : failed('gh run list: resposta inesperada')
+    },
+    async artifacts(run) {
+      const ran = await gh(['api', `repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`])
+      const told = ran.exitCode === 0 ? (parseJson(ran.stdout) as { artifacts?: { id?: number; name?: string; size_in_bytes?: number; expired?: boolean }[] } | undefined) : undefined
+
+      return ran.exitCode !== 0
+        ? fail(ran)
+        : !Array.isArray(told?.artifacts)
+          ? failed('gh api: resposta inesperada')
+          : ok(told.artifacts.map(one => ({ id: String(one.id ?? ''), name: one.name ?? '?', size: one.size_in_bytes ?? 0, isExpired: one.expired === true })))
+    },
+    download: (run, artifact, dest) => wrote(['run', 'download', run.id, '-R', repo, '-n', artifact.name, '-D', dest], dest),
+    setWorkflow: (workflow, on) => wrote(['workflow', on ? 'enable' : 'disable', workflow.id, '-R', repo], `${workflow.name} ${on ? 'ligado' : 'desligado'}`),
+    async caches() {
+      const ran = await gh(['cache', 'list', '-R', repo, '--json', 'id,key,sizeInBytes,lastAccessedAt,ref', '--limit', '100'])
+      const told = ran.exitCode === 0 ? parseJson(ran.stdout) : undefined
+
+      return ran.exitCode !== 0
+        ? fail(ran)
+        : Array.isArray(told)
+          ? ok((told as { id?: number; key?: string; sizeInBytes?: number; lastAccessedAt?: string }[]).map(one => ({ id: String(one.id ?? ''), key: one.key ?? '?', size: one.sizeInBytes ?? 0, lastUsed: dateOf(one.lastAccessedAt) })))
+          : failed('gh cache list: resposta inesperada')
+    },
+    deleteCache: id => wrote(id === 'all' ? ['cache', 'delete', '--all', '-R', repo] : ['cache', 'delete', id, '-R', repo], id === 'all' ? 'cache apagado' : 'entrada apagada'),
+  }
 }

@@ -43,7 +43,8 @@ test('CODE in Git: tab keys first, 0 ajuda last; at 30 columns one row each', as
 
   expect((await ui.find({ key: 'header' }))?.text).toContain(' CODE ')
   await ui.press({ key: 'tab-git' })
-  expect(await legend(ui)).toEqual([...GIT_KEYS, 'down', 'up', 'open', 'ends', 'workbench', 'collapse', 'help'])
+  // The Git tab has sub-tabs (Status, CI): [ and ] go round them.
+  expect(await legend(ui)).toEqual([...GIT_KEYS, 'down', 'up', 'open', 'ends', 'sub-prev', 'sub-next', 'workbench', 'collapse', 'help'])
   for (const key of ['header', 'tabs', 'keys']) {
     const box = await ui.find({ key })
     expect(box?.props.height).toBe(1)
@@ -101,7 +102,8 @@ test('each tab draws (and arms) only its keys', async ($, on) => {
     expect(buttons.some(one => one.key === `trap-${key}`)).toBe(true)
   }
   const all = buttons.map(one => (one.props as { hotkey?: string }).hotkey).filter(Boolean)
-  expect([...all].sort()).toEqual([...'abcdefghijklmnopqrstuvwxyz0123456789-.'].sort())
+  // On the Git tab, [ and ] go round its sub-tabs (Status, CI).
+  expect([...all].sort()).toEqual([...'abcdefghijklmnopqrstuvwxyz0123456789-.[]'].sort())
   expect(buttons.map(one => (one.props as { action?: string }).action).filter(Boolean).sort()).toEqual([
     'app:cycleDiffBase',
     'app:toggleDiffNoiseFilter',
@@ -699,9 +701,9 @@ test('the Specs tab shows its sub-tabs; [ and ] go round them, and others show n
   await ui.press({ key: 'sub-docs' })
   expect(await active()).toBe('Docs')
 
-  // The sub-tab is kept while another tab shows.
+  // The sub-tab is kept while another tab shows; Git shows its own (Status, CI).
   await ui.press({ key: 'tab-git' })
-  expect(await ui.find({ key: 'subtabs' })).toBeUndefined()
+  expect((await ui.find({ key: 'subtabs' }))?.text.trim()).toBe('Status CI')
   await ui.press({ key: 'tab-spec' })
   expect(await active()).toBe('Docs')
   await ui.unmount()

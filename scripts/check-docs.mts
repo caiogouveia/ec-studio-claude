@@ -53,7 +53,8 @@ const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   'Aba Projeto': ['/ec-projeto', 'project.json', '3 últimos commits', '20 segundos', 'Não consegui ler o projeto.', 'Resumo', 'Manual', ...TAB_KEYS.project.map(one => `\`${one.key}\``), '`r`', 'ec-studio:manual-tecnico', '`python3`', 'manual_tecnico/', 'DESATUALIZADO', '30 segundos', 'arquivo inválido no manifesto'],
   'Workbench': ['`.`', '`q`', '`esc`', 'ctrl+x 7', '/ec-workbench', '100 colunas', 'sem tela cheia aqui'],
   'Aba Testes': [...TAB_KEYS.tests.map(one => `\`${one.key}\``), '`r`', 'Execução', 'Cobertura', 'Lentos', 'Specs', 'qualidade/', 'qualidade/config.json', '30 execuções', '10 minutos', 'xdebug', 'pytest-cov', 'ec-studio:qualidade', '`python3`', 'ctrl+x 6'],
-  'Aba Git': [...TAB_KEYS.git.filter(one => !['e', 'y', '@'].includes(one.key)).map(one => `\`${one.key}\``), 'Stash', 'Branches', 'Merge e rebase', 'Conflitos', 'Worktrees'],
+  'Sub-aba CI': [...TAB_KEYS.ci.map(one => `\`${one.key}\``), '`gh`', '`glab`', '`tea api`', '~/Downloads/ci-artifacts/', '.parcial', '500 MB', '30 segundos', '120 segundos', '6 horas', '`<ci-log>`', 'pipeline nova', '(indisponível)'],
+  'Aba Git': [...TAB_KEYS.git.filter(one => !['e', 'y', '@'].includes(one.key)).map(one => `\`${one.key}\``), 'Status', 'CI', '`CI ✓ n`', 'Stash', 'Branches', 'Merge e rebase', 'Conflitos', 'Worktrees'],
 }
 for (const [title, words] of Object.entries(SECTIONS)) {
   const section = sectionOf(title)

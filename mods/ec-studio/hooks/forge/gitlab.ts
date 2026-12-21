@@ -4,12 +4,15 @@
 // Every argv and output here was checked in task 1.1 (tests/fixtures/forge).
 import type { EngineInterface } from 'claude-code'
 
-import type { Forge, Issue, LinkedIssue } from '../../types'
+import type { CiArtifact, CiJob, CiRun, Forge, Issue, LinkedIssue } from '../../types'
 import { run } from '../git.js'
 import { MANUAL_LABEL, MANUAL_LABEL_DEF, linksOf } from '../issues/manual-problems.js'
 import type { LabelDef } from '../issues/manual-problems.js'
 import { MAX_ISSUES, MAX_MANUAL_ISSUES, closeComment, cutList, errorLine, isAmbiguous, issueNumberOf, madeLately, parseJson, sameLabel } from './common.js'
 import type { Closed, Created, Listed, ManualLinks, Ran, RepoView } from './common.js'
+import { HISTORY_RUNS, LOG_TIMEOUT_MS, causeOf, dateOf, folderName, inCiOrder, isTimedOut, statusOfGitlab } from './ci.js'
+import { done, failed, ok, unsupported } from './types.js'
+import type { CiDone, CiFailed, CiGot, CiOps } from './types.js'
 import { failedCreate, markdownOf } from './github.js'
 
 type Engine = EngineInterface
@@ -240,4 +243,237 @@ export async function ensureLabel($: Engine, cwd: string, forge: Forge, label: L
   }
 
   return fail(made)
+}
+
+// ── CI (change provider-ci, design D1) ───────────────────────────────────────
+
+type Pipeline = {
+  id?: number
+  name?: string | null
+  status?: string
+  source?: string
+  ref?: string
+  sha?: string
+  user?: { username?: string } | null
+  created_at?: string
+  started_at?: string | null
+  updated_at?: string
+  finished_at?: string | null
+  web_url?: string
+  jobs?: PipelineJob[]
+}
+type PipelineJob = {
+  id?: number
+  name?: string
+  status?: string
+  started_at?: string | null
+  finished_at?: string | null
+  web_url?: string
+  artifacts_file?: { filename?: string; size?: number } | null
+  artifacts?: { file_type?: string; size?: number }[]
+}
+
+/** A pipeline as a run: on GitLab the run is the pipeline, named by its `name` or `pipeline` (D1). */
+export const runOfPipeline = (one: Pipeline): CiRun => ({
+  id: String(one.id ?? ''),
+  workflow: one.name || 'pipeline',
+  path: '',
+  status: statusOfGitlab(one.status),
+  event: one.source ?? '',
+  branch: one.ref ?? '',
+  sha: one.sha ?? '',
+  actor: one.user?.username ?? '',
+  createdAt: dateOf(one.created_at),
+  startedAt: dateOf(one.started_at),
+  updatedAt: dateOf(one.finished_at) || dateOf(one.updated_at),
+  url: one.web_url ?? '',
+  attempt: 1,
+  earlier: 0,
+})
+
+export const jobsOfPipeline = (one: Pipeline): CiJob[] =>
+  inCiOrder(
+    (one.jobs ?? []).map(job => ({
+      id: String(job.id ?? ''),
+      name: job.name ?? '?',
+      status: statusOfGitlab(job.status),
+      startedAt: dateOf(job.started_at),
+      completedAt: dateOf(job.finished_at),
+      url: job.web_url ?? '',
+    })),
+    job => job.name,
+  )
+
+/** The jobs that kept an archive, each one artifact (its id is the job's). */
+export const artifactsOfPipeline = (one: Pipeline): CiArtifact[] =>
+  (one.jobs ?? [])
+    .filter(job => (job.artifacts_file?.filename ?? '') !== '')
+    .map(job => ({ id: String(job.id ?? ''), name: job.name ?? '?', size: job.artifacts_file?.size ?? 0, isExpired: false }))
+
+/** The id `glab ci run` prints: `Created pipeline (id: 813), …`. */
+export const createdIdOf = (stdout: string): string => /\bid:\s*(\d+)/.exec(stdout)?.[1] ?? ''
+
+/** A variable's name as GitLab takes it. */
+const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+const NO_TOGGLE = 'o GitLab não liga nem desliga workflows'
+const ONLY_ALL = 'o GitLab só limpa todo o cache de runners do projeto'
+
+/** The CI of a GitLab project through `glab` and its `api` (D1). */
+export function gitlabCi($: Engine, cwd: string, forge: Forge): CiOps {
+  const repo = project(forge)
+  const api = `projects/${encodeURIComponent(forge.repo)}`
+  const glab = (args: readonly string[], timeoutMs = 30000) => run($, ['glab', ...args], cwd, timeoutMs)
+  const glabApi = (args: readonly string[], timeoutMs = 30000) => glab(['api', '--hostname', forge.host, ...args], timeoutMs)
+  const fail = (ran: Ran): CiFailed => {
+    const cause = causeOf(ran, 'glab')
+
+    return failed(cause.error, cause.failure)
+  }
+  const view = async (id: string): Promise<CiGot<Pipeline>> => {
+    const ran = await glab(['ci', 'get', '-R', repo, '-p', id, '-F', 'json'])
+    const told = ran.exitCode === 0 ? (parseJson(ran.stdout) as Pipeline | undefined) : undefined
+
+    return ran.exitCode !== 0 ? fail(ran) : told === undefined || told.id === undefined ? failed('glab ci get: resposta inesperada') : ok(told)
+  }
+  const list = async (args: readonly string[]): Promise<CiGot<CiRun[]>> => {
+    const ran = await glab(['ci', 'list', '-R', repo, ...args, '-F', 'json'])
+    const told = ran.exitCode === 0 ? parseJson(ran.stdout) : undefined
+
+    return ran.exitCode !== 0 ? fail(ran) : Array.isArray(told) ? ok((told as Pipeline[]).map(runOfPipeline)) : failed('glab ci list: resposta inesperada')
+  }
+  /** Whether the project has a CI file: its config path (or .gitlab-ci.yml) on the default branch. */
+  const hasCiFile = async (): Promise<CiGot<boolean>> => {
+    const ran = await glabApi([api])
+    const told = ran.exitCode === 0 ? (parseJson(ran.stdout) as { ci_config_path?: string | null; default_branch?: string } | undefined) : undefined
+
+    if (told === undefined) {
+      return ran.exitCode !== 0 ? fail(ran) : failed('glab api: resposta inesperada')
+    }
+    const path = told.ci_config_path || '.gitlab-ci.yml'
+
+    // A config in another project (`file@group/project`) or at a URL is not read here: taken as there.
+    if (path.includes('@') || /^https?:/.test(path)) {
+      return ok(true)
+    }
+    const file = await glabApi([`${api}/repository/files/${encodeURIComponent(path)}?ref=${encodeURIComponent(told.default_branch ?? 'main')}`])
+
+    return file.exitCode === 0 ? ok(true) : /404/.test(`${file.stderr}\n${file.stdout}`) ? ok(false) : fail(file)
+  }
+  const created = (ran: Ran, said: string): CiDone => {
+    const id = createdIdOf(ran.stdout)
+
+    return ran.exitCode === 0 ? done(said, id) : fail(ran)
+  }
+
+  return {
+    onlyFailedWhy: '',
+    missing: async () => ({ workflow: NO_TOGGLE }),
+    async listRuns(sha) {
+      const listed = await list(['--sha', sha, '-P', '100'])
+
+      if (listed.kind !== 'ok') {
+        return listed
+      }
+      if (listed.value.length === 0) {
+        const has = await hasCiFile()
+
+        return has.kind === 'ok' ? ok({ runs: [], hasCi: has.value }) : has
+      }
+      // The list has no author nor start: the newest pipeline, read whole, has them.
+      const newest = [...listed.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || Number(b.id) - Number(a.id))[0] as CiRun
+      const whole = await view(newest.id)
+      const runs = listed.value.map(one => (one.id === newest.id && whole.kind === 'ok' ? runOfPipeline(whole.value) : one))
+
+      return ok({ runs, hasCi: true })
+    },
+    async viewRun(id) {
+      const got = await view(id)
+
+      return got.kind === 'ok' ? ok(runOfPipeline(got.value)) : got
+    },
+    async jobs(run) {
+      const got = await view(run.id)
+
+      return got.kind === 'ok' ? ok(jobsOfPipeline(got.value)) : got
+    },
+    async jobLog(_run, job) {
+      const ran = await glabApi([`${api}/jobs/${job.id}/trace`], LOG_TIMEOUT_MS)
+
+      return ran.exitCode === 0 ? ok(ran.stdout) : isTimedOut(ran) ? failed('log não lido em 60 s') : fail(ran)
+    },
+    async rerun(run, onlyFailed) {
+      if (onlyFailed) {
+        const ran = await glabApi(['-X', 'POST', `${api}/pipelines/${run.id}/retry`])
+
+        return ran.exitCode === 0 ? done('os jobs que falharam rodam de novo', run.id) : fail(ran)
+      }
+      // a: a new pipeline on the same commit, which GitLab makes from a ref: only while the branch is still there.
+      const head = await glabApi([`${api}/repository/branches/${encodeURIComponent(run.branch)}`])
+      const at = head.exitCode === 0 ? (parseJson(head.stdout) as { commit?: { id?: string } } | undefined)?.commit?.id ?? '' : ''
+
+      if (head.exitCode !== 0) {
+        return fail(head)
+      }
+      if (at !== run.sha) {
+        return failed(`${run.branch} já está em ${at.slice(0, 7)}: a pipeline nova não seria do commit ${run.sha.slice(0, 7)}`)
+      }
+
+      return created(await glab(['ci', 'run', '-R', repo, '-b', run.branch]), 'pipeline nova')
+    },
+    async cancel(run) {
+      const ran = await glab(['ci', 'cancel', 'pipeline', run.id, '-R', repo])
+
+      return ran.exitCode === 0 ? done('cancelamento pedido', run.id) : fail(ran)
+    },
+    workflows: async () => ok([{ id: 'pipeline', name: 'pipeline', path: '.gitlab-ci.yml', isEnabled: true }]),
+    async dispatch(_workflow, ref, inputs) {
+      const wrong = inputs.find(([name]) => !VARIABLE.test(name))
+
+      if (wrong !== undefined) {
+        return failed(`nome de variável inválido: ${wrong[0]} (letras, números e _, sem começar por número)`)
+      }
+
+      // `glab ci run --variables` cuts a value at its commas: the API takes them as JSON, one argument (1.1).
+      const variables = inputs.map(([key, value]) => ({ key, value }))
+      const ran = await glabApi(['-X', 'POST', `${api}/pipeline`, '-f', `ref=${ref}`, ...(variables.length > 0 ? ['-F', `variables=${JSON.stringify(variables)}`] : [])])
+      const id = ran.exitCode === 0 ? String((parseJson(ran.stdout) as { id?: number } | undefined)?.id ?? '') : ''
+
+      return ran.exitCode === 0 ? done(`pipeline disparada em ${ref}`, id) : fail(ran)
+    },
+    history: async () => list(['-P', String(HISTORY_RUNS)]),
+    async artifacts(run) {
+      const got = await view(run.id)
+
+      return got.kind === 'ok' ? ok(artifactsOfPipeline(got.value)) : got
+    },
+    async download(_run, artifact, dest) {
+      // glab api writes the archive to its output: into the folder, as `<job>.zip`, never through a shell's words.
+      const ran = await run(
+        $,
+        ['sh', '-c', 'mkdir -p -- "$3" && exec glab api --hostname "$2" "$1" > "$3/$4"', 'sh', `${api}/jobs/${artifact.id}/artifacts`, forge.host, dest, `${folderName(artifact.name) || 'artefato'}.zip`],
+        cwd,
+        LOG_TIMEOUT_MS * 10,
+      )
+
+      return ran.exitCode === 0 ? done(dest) : fail(ran)
+    },
+    setWorkflow: async () => unsupported(NO_TOGGLE),
+    caches: async () => ok(null),
+    async deleteCache(id) {
+      if (id !== 'all') {
+        return unsupported(ONLY_ALL)
+      }
+      const about = await glabApi([api])
+      const projectId = about.exitCode === 0 ? (parseJson(about.stdout) as { id?: number } | undefined)?.id : undefined
+
+      if (projectId === undefined) {
+        return about.exitCode !== 0 ? fail(about) : failed('glab api: resposta inesperada')
+      }
+      const ran = await glabApi(['graphql', '-f', `query=mutation { runnerCacheClear(input: {projectId: "gid://gitlab/Project/${projectId}"}) { errors } }`])
+      const errors = ran.exitCode === 0 ? (parseJson(ran.stdout) as { data?: { runnerCacheClear?: { errors?: string[] } } } | undefined)?.data?.runnerCacheClear?.errors : undefined
+
+      return ran.exitCode !== 0 ? fail(ran) : errors === undefined ? failed('glab api graphql: resposta inesperada') : errors.length > 0 ? failed(errors[0] ?? '') : done('cache de runners do projeto limpo')
+    },
+  }
 }

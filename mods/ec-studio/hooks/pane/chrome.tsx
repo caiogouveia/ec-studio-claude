@@ -7,7 +7,8 @@ import { ICON } from '../icons.js'
 import { TITLE, closePane } from '../mode.js'
 import { beforeKey } from '../confirm.js'
 import { patch } from '../repo.js'
-import { ENTER_ACTION, ENTER_CHORD, PROJECT_SUBTABS, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, TESTS_SUBTABS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
+import { isSameCommit, summaryOf } from '../ci/state.js'
+import { ENTER_ACTION, ENTER_CHORD, GIT_SUBTABS, PROJECT_SUBTABS, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, TESTS_SUBTABS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
 import { TONE, chip, rule, tabLabel } from '../ui-kit.js'
 import type { Seg } from '../ui-kit.js'
 import type { PaneCtx } from './context.js'
@@ -22,6 +23,8 @@ export const FOOTER_ROWS = 2
 export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChildren {
   const { chosen, mode, width, hk, enter, setTab } = ctx
   const { Box, Text, Button } = ctx.ui
+  // The CI's summary holds while the commit read is the one it was read for (spec "Commit novo").
+  const ciSummary = chosen.tab === 'git' && isSameCommit(ctx.state, ctx.ci) ? summaryOf(ctx.ci) : ''
   const segText = (seg: Seg, key?: string) => (
     <Text key={key} color={seg.color} backgroundColor={seg.backgroundColor} bold={seg.bold === true}>
       {seg.text}
@@ -75,6 +78,26 @@ export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChil
           </Button>
         ))}
       </Box>
+      {chosen.tab === 'git' && (
+        <Box key="subtabs" flexDirection="row" columnGap={2} height={1} overflow="hidden">
+          {GIT_SUBTABS.map(({ subtab, label }) => (
+            <Button key={`gsub-${subtab}`} plain onPress={() => ctx.setGitSubtab(subtab)}>
+              {chosen.gitSubtab === subtab ? (
+                <Text color={TONE.onBrand} backgroundColor={TONE.brand} bold>
+                  {` ${label} `}
+                </Text>
+              ) : (
+                <Text color={TONE.dim}>{label}</Text>
+              )}
+            </Button>
+          ))}
+          {ciSummary !== '' && (
+            <Text key="ci-summary" color={ciSummary.includes('✗') ? TONE.bad : ciSummary.includes('✓') ? TONE.ok : TONE.warn} bold>
+              {ciSummary}
+            </Text>
+          )}
+        </Box>
+      )}
       {chosen.tab === 'spec' && (
         <Box key="subtabs" flexDirection="row" columnGap={2} height={1} overflow="hidden">
           {SUBTABS.map(({ subtab, label }) => (
@@ -139,7 +162,7 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
   const map =
     chosen.tab === 'project' && chosen.projectSubtab !== 'manual'
       ? []
-      : (TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab] ?? [])
+      : (TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab === 'git' && chosen.gitSubtab === 'ci' ? 'ci' : chosen.tab] ?? [])
   const elsewhere = map.filter(one => !tabKeys.some(own => own.hotkey === one.key))
   // ── Help (0): every key of the mod, grouped, in place of the body ──
   const helpLine = (key: string, words: string, id: string) => (
@@ -158,7 +181,7 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
       {helpLine('h', 'volta um nível (pasta acima, sai do diff)', 'h-h')}
       {helpLine('g', 'alterna entre a primeira e a última linha', 'h-g')}
       {helpLine(TAB_DIGITS, labelsOf(TABS), 'h-tabs')}
-      {helpLine('[ / ]', `sub-aba das abas Specs (${SUBTABS.map(one => one.label).join(' · ')}), Projeto (${PROJECT_SUBTABS.map(one => one.label).join(' · ')}) e Testes (${TESTS_SUBTABS.map(one => one.label).join(' · ')})`, 'h-subtabs')}
+      {helpLine('[ / ]', `sub-aba das abas Git (${GIT_SUBTABS.map(one => one.label).join(' · ')}), Specs (${SUBTABS.map(one => one.label).join(' · ')}), Projeto (${PROJECT_SUBTABS.map(one => one.label).join(' · ')}) e Testes (${TESTS_SUBTABS.map(one => one.label).join(' · ')})`, 'h-subtabs')}
       {helpLine('.', 'abre ou fecha o Workbench', 'h-dot')}
       {helpLine('r', 'atualiza', 'h-r')}
       {helpLine('0', 'abre e fecha esta ajuda', 'h-0')}

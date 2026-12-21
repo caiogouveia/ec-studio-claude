@@ -23,6 +23,7 @@ import { branchesOf } from './branches.js'
 import { commitsOf, stashOf } from './stash.js'
 import { tagsOf } from './tags.js'
 import { fileMenuOf } from './history.js'
+import { ciTab } from '../ci/pane.js'
 
 type Engine = EngineInterface
 
@@ -35,6 +36,10 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
   const { chosen, state, act, sel, empty, tabKey, noRepo, backToCode, width } = ctx
   const { Box, Text, Button, Input } = ctx.ui
 
+  // The CI sub-tab (change provider-ci) draws its own; Status is the tab as it was.
+  if (state.isRepo && chosen.gitSubtab === 'ci') {
+    return ciTab($, ctx)
+  }
   if (!state.isRepo) {
     // Without git, nothing to clone with; in a folder that is no repository, one can come.
     return state.gitError === 'missing' ? (

@@ -19,6 +19,7 @@ import {
   createIssue as githubCreateIssue,
   listManualIssues as githubListManualIssues,
   ensureLabel as githubEnsureLabel,
+  githubCi,
 } from './github.js'
 import {
   viewRepo as giteaViewRepo,
@@ -32,6 +33,7 @@ import {
   createIssue as giteaCreateIssue,
   listManualIssues as giteaListManualIssues,
   ensureLabel as giteaEnsureLabel,
+  giteaCi,
 } from './gitea.js'
 import {
   viewRepo as gitlabViewRepo,
@@ -45,7 +47,9 @@ import {
   createIssue as gitlabCreateIssue,
   listManualIssues as gitlabListManualIssues,
   ensureLabel as gitlabEnsureLabel,
+  gitlabCi,
 } from './gitlab.js'
+import type { CiOps } from './types.js'
 
 type Engine = EngineInterface
 
@@ -137,4 +141,9 @@ export function ensureLabel($: Engine, cwd: string, forge: Forge, label?: LabelD
     : forge.kind === 'gitea'
       ? giteaEnsureLabel($, cwd, forge, label)
       : githubEnsureLabel($, cwd, forge.repo, label)
+}
+
+/** The CI operations of the repository at its provider (change provider-ci, D1). */
+export function ciOf($: Engine, cwd: string, forge: Forge): CiOps {
+  return forge.kind === 'gitlab' ? gitlabCi($, cwd, forge) : forge.kind === 'gitea' ? giteaCi($, cwd, forge) : githubCi($, cwd, forge.repo)
 }

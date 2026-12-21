@@ -44,6 +44,7 @@ import { PLUGIN, REFRESH_MS, patch, readRepo, readView, refresh } from './repo.j
 import { ENTER_ACTION, ENTER_CHORD, TABS, WORKBENCH_ACTION } from './tabs.js'
 import { syncWorkbench, toggleWorkbench } from './workbench/workbench.js'
 import { watchLegacy } from './legacy.js'
+import { CI_TICK_MS, readCi, refreshCi, tickCi } from './ci/state.js'
 import { workbenchBody } from './workbench/body.js'
 import { MODE_BEAT_MS, TONE, chip, modeLabel } from './ui-kit.js'
 
@@ -143,6 +144,8 @@ export const register: Register = on => {
     void refreshSpec($)
     $.clock.every(SPEC_REFRESH_MS, () => void tickSpec($))
     $.clock.every(ISSUES_REFRESH_MS, () => void tickIssues($))
+    // The CI: runs followed and, while the sub-tab shows, the list (change provider-ci, D4).
+    $.clock.every(CI_TICK_MS, () => void tickCi($))
     void refreshOverview($)
     $.clock.every(OVERVIEW_MS, () => void refreshOverview($))
     // The Manual sub-tab left on show by the last session reads once (not on the overview's clock).
@@ -413,7 +416,9 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
           chosen.tab === 'spec' && chosen.subtab === 'issues' && chosen.issuesView === 'manual' ? refreshProblems($) : undefined,
           isManualShown($).then(isShown => (isShown ? refreshManual($) : undefined)),
           chosen.tab === 'tests' ? refreshTests($) : undefined,
+          chosen.tab === 'git' && chosen.gitSubtab === 'ci' ? refreshCi($, 'subtab', true) : undefined,
         ]),
+      ci: await readCi($),
     })
     const { tabKeys, empty, showHelp } = ctx
 

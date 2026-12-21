@@ -25,6 +25,7 @@ export const EMPTY_VIEW: View = {
   subtab: 'changes',
   projectSubtab: 'summary',
   testsSubtab: 'run',
+  gitSubtab: 'status',
   testsFile: '',
   testsSpec: '',
   manualField: '',
@@ -93,7 +94,7 @@ export const EMPTY_REPO: Repo = {
 
 // Change a tag when its value's fields change: a reload keeps what was stored.
 const view = atom({ plugin: 'ec-studio', key: 'view' } as const, EMPTY_VIEW, {
-  shape: 'view-13',
+  shape: 'view-14',
 })
 const repo = atom({ plugin: 'ec-studio', key: 'repo' } as const, EMPTY_REPO, {
   shape: 'repo-7',

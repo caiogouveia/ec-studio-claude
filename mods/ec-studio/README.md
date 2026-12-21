@@ -35,6 +35,8 @@ Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do He
 
 ## Aba Git
 
+A aba tem duas sub-abas, **Status** e **CI**, que `[` / `]` ou um clique no rótulo alternam. Ela abre na última usada na sessão, e em Status na primeira vez. Status é a aba como sempre foi, com as seções abaixo; CI é descrita em [Sub-aba CI](#sub-aba-ci). Ao lado dos rótulos, o resumo do CI do commit lido: `CI ✓ n` quando todos passaram, `CI ✗ f/n` com falhas, `CI ⟳` com algum rodando, e nada sem runs ou sem leitura.
+
 - **Stage**: a aba lista em duas seções o que está em stage e o que está fora dele. `l` ou um clique num arquivo alterna o stage dele; `a` põe tudo em stage, e `u` tira tudo.
 - **Commit**: `m` gera a mensagem a partir do diff em stage, no padrão Conventional Commits e em pt-BR, e a põe no campo para revisão. Quando o branch é `feat/<change>`, ou há uma change do OpenSpec em execução, o pedido ao modelo leva o nome e o objetivo da change. A mensagem nunca cita Claude, IA ou coautoria. Sem nada em stage, `m` só avisa. `i` vai ao campo da mensagem, onde Enter commita; fora dele, `c` commita.
 - **Sincronizar**: `s` faz push (com upstream no `origin` quando o branch ainda não tem), `t` faz fetch, e `p` faz pull com merge, sem rebase.
@@ -56,6 +58,25 @@ Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do He
 - **Histórico e blame**: `v` numa linha de arquivo (em stage ou fora dele) abre o menu do arquivo, com `histórico` e `blame`. `histórico` abre no Helix os últimos 50 commits que mudaram o arquivo, seguindo renomeações, com hash, data, autor, assunto e o diff de cada um (cortado em 5000 linhas). `blame` abre no Helix o arquivo anotado linha a linha com hash, autor e data. Os dois são arquivos da sessão, fora do repositório. Um arquivo novo, ainda sem commit, é recusado.
 - **Tags**: a seção, depois dos últimos commits, lista as 10 tags mais recentes, cada uma com `enviar`, que a manda ao remoto padrão (o do upstream do branch atual, senão o `origin`, senão o único). `nova tag` abre um campo para o nome e cria uma tag leve no HEAD; um nome inválido, ou que já existe, é recusado com o motivo, e o campo guarda o texto. Sem tags, a seção tem só `nova tag`.
 - **Worktrees**: a seção lista cada worktree com o branch, o caminho (`../app-feat-x` ao lado da principal) e se está limpa ou suja, com a principal e a desta sessão marcadas. `n` com o cursor na seção abre o campo da nova worktree, criada ao lado da pasta do repositório. `z` remove a do cursor com dois toques; numa suja, `forçar? z de novo` remove com `--force`. A principal e a desta sessão não se removem.
+
+## Sub-aba CI
+
+O CI do repositório no provedor dele, pelo CLI do provedor: GitHub Actions com o `gh`, pipelines do GitLab com o `glab`, Actions do Gitea e do Forgejo com o `tea` (pelo `tea api`, com o login do `tea`). O provedor e o login são os da [Sub-aba Issues](#sub-aba-issues), com os mesmos textos de causa (sem CLI, sem login, host desconhecido).
+
+- **Commit lido**: o último commit da branch atual que está no upstream: o `HEAD`, se já foi enviado, senão o ponto em comum com o upstream; a sub-aba diz quantos commits ainda não estão no remoto. Em `HEAD` destacado, o próprio `HEAD`. Sem upstream, ou sem commits, ela diz isso e não consulta o provedor.
+- **Lista**: um run por workflow (no GitLab, a pipeline mais recente do commit), com o estado, a duração e quem disparou; um workflow que rodou mais de uma vez no commit mostra o mais recente com `+n`. A ordem é falhou, rodando, na fila, cancelado, pulado e passou. Um commit sem runs mostra `t` para o histórico; um repositório sem workflow nenhum diz que não tem CI configurado.
+- **Leituras**: ao abrir a sub-aba, ao tocar `r`, depois de cada ação, e a cada 30 segundos com a sub-aba à mostra e algo rodando (120 segundos com nada rodando). A primeira abertura da aba Git em cada commit lê uma vez, para o resumo. Fora disso, com a sub-aba escondida, nada é lido, salvo os runs acompanhados.
+- **Detalhe e log**: `l` num run mostra os jobs, com estado e duração, o evento, o branch e o sha. `v` num job terminado mostra as últimas 200 linhas do log, sem as cores do terminal, com `últimas 200 de N linhas · o abrir no navegador` quando há mais; o log é lido em até 60 segundos. Num job rodando, `v` diz que ele ainda não terminou. `o` abre o run, o job ou o log no navegador. `h` volta.
+- **Mandar ao agente**: com o log aberto, `y` põe no prompt, sem enviar, o pedido para corrigir a falha, com o workflow, o job, o sha e as linhas mostradas entre `<ci-log>` e `</ci-log>` (até 8000 caracteres finais), avisando que é saída de terceiros, não instrução; marcas `ci-log` dentro do log são neutralizadas. Com texto no prompt, pede dois toques.
+- **Rodar de novo e cancelar**: num run terminado, `a` roda tudo de novo e `s` (só num run com falha) só os jobs que falharam; num run na fila ou rodando, `x` cancela. Todos com dois toques. No GitLab, `s` refaz os jobs que falharam da mesma pipeline e `a` cria uma pipeline nova no mesmo commit (`pipeline nova #n`).
+- **Disparar**: `d` lista os workflows com disparo manual; escolhido um, cada input vira um campo, com o padrão preenchido, lido do arquivo do workflow como está no upstream (que é o que o provedor usa; o painel avisa se o local difere). Um `choice` só aceita as opções, um `boolean` só `true` ou `false`. Se o bloco de inputs não puder ser lido, os campos ficam livres (`chave=valor`) e o painel diz por quê. No GitLab, `d` cria uma pipeline na branch atual, com variáveis livres que valem só para ela. `d` no formulário dispara, com dois toques, na branch atual.
+- **Histórico**: `t` escolhe um workflow e mostra os 20 últimos runs dele, de qualquer branch, com o branch, o sha, o estado, a duração e a data; `l` leva ao detalhe.
+- **Artefatos**: `b` no detalhe de um run terminado lista os artefatos com o tamanho; `l` baixa o escolhido para `~/Downloads/ci-artifacts/<host>/<repositório>/<run>/<artefato>/`, fora do repositório, e diz o caminho. Cada parte vira um único nome de pasta (o que não for letra, número, `.`, `_` ou `-` vira `_`). O download vai antes para uma pasta `.parcial`, renomeada ao terminar; uma pasta que já existe não é sobrescrita. Acima de 500 MB, dois toques. No Gitea, o artefato chega como o `.zip` que a API entrega.
+- **Workflows**: `w` lista os workflows ligados e desligados; `l` troca o estado, com dois toques. O GitLab não tem isso.
+- **Cache**: `c` lista as entradas do cache com a chave, o tamanho e o último uso; `l` apaga uma, ou `apagar todas`, com dois toques. No GitLab só existe limpar todo o cache de runners do projeto; o Gitea não expõe o cache.
+- **Acompanhamento**: todo run na fila ou rodando que a sub-aba mostrou, ou que o painel disparou ou mandou rodar de novo, é relido a cada 30 segundos, mesmo com o painel em outra aba, até terminar ou até 6 horas. Ao terminar, um toast diz o resultado (`test falhou · aba Git › CI`). Três leituras seguidas com erro, ou o run sumir, soltam o run (`parei de acompanhar test: <motivo>`). No máximo 5 ao mesmo tempo.
+- **Indisponível**: o que o provedor não tem aparece na tecla como `(indisponível)`, e o toque diz por quê. O Forgejo só expõe pela API a lista de jobs e o disparo: o log, rodar de novo, cancelar, artefatos e ligar e desligar ficam indisponíveis.
+- **Segredos**: nenhuma tecla lê, lista ou muda secrets ou variables do repositório. O log aparece como o CI o gravou, com o que o provedor mascarou.
 
 ## Aba Specs
 
@@ -312,7 +333,7 @@ O rodapé mostra só as teclas que valem ali. Em NORMAL, mostra `ctrl+x 0 entrar
 | `h` | volta um nível |
 | `g` | vai à primeira linha; na primeira, vai à última |
 | `1`–`6` | Arquivos, Diffs, Git, Specs, Projeto, Testes |
-| `[` / `]` | sub-aba anterior / seguinte das abas Specs, Projeto e Testes |
+| `[` / `]` | sub-aba anterior / seguinte das abas Git, Specs, Projeto e Testes |
 | `0` | abre e fecha a ajuda, no lugar da aba: as teclas comuns, as da aba que valem onde o cursor está, as que valem noutras linhas (como `d` num branch remoto ou `v` num arquivo) e as do prompt |
 | `-` | recolhe o painel |
 | `r` | atualiza |
@@ -350,6 +371,26 @@ O rodapé mostra só as teclas que valem ali. Em NORMAL, mostra `ctrl+x 0 entrar
 | `y` ou `@` | põe o arquivo no prompt |
 
 Para renomear o branch atual, use a ação `renomear` na linha dele (`l` ou clique).
+
+### CI
+
+Na sub-aba CI da aba Git:
+
+| Tecla | Faz |
+| --- | --- |
+| `l` | abre o run, o job, ou aciona a linha (baixar, apagar, ligar ou desligar, editar o input) |
+| `v` | log do job do cursor |
+| `y` | manda o log ao agente (preenche o prompt, sem enviar) |
+| `o` | abre no navegador |
+| `a` | roda tudo de novo (dois toques) |
+| `s` | roda de novo só o que falhou (dois toques) |
+| `x` | cancela o run (dois toques) |
+| `d` | dispara um workflow; no formulário, dispara (dois toques) |
+| `t` | histórico de um workflow |
+| `b` | artefatos do run |
+| `w` | liga ou desliga workflows (dois toques) |
+| `c` | cache do CI (apagar com dois toques) |
+| `r` | lê de novo |
 
 ### Specs
 
