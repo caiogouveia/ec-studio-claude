@@ -83,6 +83,49 @@ export const parseIssues = (text: string): { issues: number[]; bad: string[] } =
   return { issues, bad }
 }
 
+/** An alert as `alerts` names it (change security-alerts, D10): the kind and its number. */
+const ALERT_ID = /^(dependabot|code-scanning|secret-scanning)#[1-9]\d*$/
+
+/**
+ * The security alerts `alerts` lists (spec spec-workflow-skills, "Campo alerts
+ * no INTENT.md"): `dependabot#2`, `code-scanning#5`, `secret-scanning#1`, each
+ * once. Anything else is left out and kept in `bad`, as written.
+ */
+export const parseAlerts = (text: string): { alerts: string[]; bad: string[] } => {
+  const alerts: string[] = []
+  const bad: string[] = []
+
+  for (const value of listOf(text, 'alerts')) {
+    const id = value.trim()
+
+    if (ALERT_ID.test(id) && Number.isSafeInteger(Number(id.slice(id.indexOf('#') + 1)))) {
+      if (!alerts.includes(id)) alerts.push(id)
+    } else {
+      bad.push(value)
+    }
+  }
+
+  return { alerts, bad }
+}
+
+/** The changes that cite each alert: the active ones, and the archived ones apart. */
+export const alertIndex = (
+  changes: readonly Pick<SpecChange, 'name' | 'alerts'>[],
+  archived: readonly { name: string; alerts: readonly string[] }[] = [],
+): Map<string, { active: string[]; archived: string[] }> => {
+  const index = new Map<string, { active: string[]; archived: string[] }>()
+  const at = (id: string) => index.get(id) ?? index.set(id, { active: [], archived: [] }).get(id)!
+
+  for (const change of changes) {
+    for (const id of change.alerts ?? []) at(id).active.push(change.name)
+  }
+  for (const change of archived) {
+    for (const id of change.alerts ?? []) at(id).archived.push(change.name)
+  }
+
+  return index
+}
+
 /** Which changes name each issue: a number named by two or more is a duplicate link, warned, not refused. */
 export const issueIndex = (changes: readonly Pick<SpecChange, 'name' | 'issues'>[]): Map<number, string[]> => {
   const index = new Map<number, string[]>()

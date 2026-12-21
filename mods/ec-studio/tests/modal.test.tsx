@@ -701,9 +701,9 @@ test('the Specs tab shows its sub-tabs; [ and ] go round them, and others show n
   await ui.press({ key: 'sub-docs' })
   expect(await active()).toBe('Docs')
 
-  // The sub-tab is kept while another tab shows; Git shows its own (Status, CI).
+  // The sub-tab is kept while another tab shows; Git shows its own (Status, CI, Segurança: Seg in the dock).
   await ui.press({ key: 'tab-git' })
-  expect((await ui.find({ key: 'subtabs' }))?.text.trim()).toBe('Status CI')
+  expect((await ui.find({ key: 'subtabs' }))?.text.trim()).toMatch(/^Status CI ?Seg$/)
   await ui.press({ key: 'tab-spec' })
   expect(await active()).toBe('Docs')
   await ui.unmount()

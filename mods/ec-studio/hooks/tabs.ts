@@ -30,10 +30,11 @@ export const TABS: readonly TabDef[] = [
   { tab: 'tests', short: 'Tst', label: 'Testes', action: 'settings:sortByTokens', chord: 'ctrl+x 6' },
 ]
 
-/** The Git tab's sub-tabs, in order: [ and ] go round them there (change provider-ci). */
-export const GIT_SUBTABS: readonly { readonly subtab: GitSubTab; readonly label: string }[] = [
-  { subtab: 'status', label: 'Status' },
-  { subtab: 'ci', label: 'CI' },
+/** The Git tab's sub-tabs, in order: [ and ] go round them there (changes provider-ci and security-alerts); `short` in a narrow pane. */
+export const GIT_SUBTABS: readonly { readonly subtab: GitSubTab; readonly label: string; readonly short: string }[] = [
+  { subtab: 'status', label: 'Status', short: 'Status' },
+  { subtab: 'ci', label: 'CI', short: 'CI' },
+  { subtab: 'security', label: 'Segurança', short: 'Seg' },
 ]
 
 /** The Git sub-tab `step` places from `from`, going round. */
@@ -131,8 +132,8 @@ export const COMMON_KEYS: readonly KeyDef[] = [
   { key: 'q', words: 'sai do Workbench' },
 ]
 
-/** Each tab's own keys; `issues` is the Specs tab's Issues sub-tab, `ci` the Git tab's CI sub-tab (D2 of provider-ci). */
-export const TAB_KEYS: Readonly<Record<Tab | 'issues' | 'ci', readonly KeyDef[]>> = {
+/** Each tab's own keys; `issues` is the Specs tab's Issues sub-tab, `ci` and `security` the Git tab's CI and Segurança sub-tabs (D2 of provider-ci, D11 of security-alerts). */
+export const TAB_KEYS: Readonly<Record<Tab | 'issues' | 'ci' | 'security', readonly KeyDef[]>> = {
   files: [
     { key: 'f', words: 'filtro' },
     { key: 'e', words: 'Helix' },
@@ -178,6 +179,12 @@ export const TAB_KEYS: Readonly<Record<Tab | 'issues' | 'ci', readonly KeyDef[]>
     { key: 'b', words: 'artefatos do run (baixa em ~/Downloads/ci-artifacts)' },
     { key: 'w', words: 'ligar ou desligar um workflow (dois toques)' },
     { key: 'c', words: 'cache do CI (apagar, dois toques)' },
+  ],
+  // l (detalhe, ou abre e fecha o grupo), h (volta) and r (lê de novo) are the common keys.
+  security: [
+    { key: 'n', words: 'change de correção do grupo (agente de segurança e openspec-propose, no prompt, sem enviar)' },
+    { key: 'o', words: 'abrir no navegador (alerta, ou os alertas do grupo)' },
+    { key: 't', words: 'filtro por tipo: todos, Dependabot, code scanning, secret scanning' },
   ],
   spec: [
     { key: 'x', words: 'executar' },

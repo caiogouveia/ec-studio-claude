@@ -65,11 +65,12 @@
           "mods/ec-studio/hooks/pane/git.tsx",
           "mods/ec-studio/hooks/pane/history.tsx",
           "mods/ec-studio/hooks/pane/stash.tsx",
-          "mods/ec-studio/hooks/pane/tags.tsx"
+          "mods/ec-studio/hooks/pane/tags.tsx",
+          "mods/ec-studio/hooks/security/*"
         ]
       },
       "analisado": {
-        "app": "18410fa",
+        "app": "1b59b78",
         "data": "2026-12-20"
       }
     },

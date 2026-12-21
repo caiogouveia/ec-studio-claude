@@ -3,7 +3,8 @@
 // drawing. Moved from issues/gh.ts (change git-providers, design D1).
 import type { EngineInterface } from 'claude-code'
 
-import type { CiJob, CiRun, CiWorkflow, LinkedIssue } from '../../types'
+import type { CiJob, CiRun, CiWorkflow, LinkedIssue, SecretLocation, SecurityAlert, SecurityCause, SecurityKind } from '../../types'
+import { MAX_ALERTS, alertsOf, cleanText } from '../security/group.js'
 import { run } from '../git.js'
 import { firstLine } from '../paths.js'
 import { MANUAL_LABEL, MANUAL_LABEL_DEF, linksOf } from '../issues/manual-problems.js'
@@ -543,4 +544,124 @@ export function githubCi($: Engine, cwd: string, repo: string): CiOps {
     },
     deleteCache: id => wrote(id === 'all' ? ['cache', 'delete', '--all', '-R', repo] : ['cache', 'delete', id, '-R', repo], id === 'all' ? 'cache apagado' : 'entrada apagada'),
   }
+}
+
+// ── Security alerts (change security-alerts, D2, D3 and D6) ──────────────────
+
+/**
+ * The projection of each kind, run inside gh (`--jq`): only these fields
+ * reach the pane. The secret scanning one is a closed list without the
+ * secret's value (D3). tests/fixtures/forge/record-security-github.sh records
+ * with the same text, and the tests hold the argv to it.
+ */
+export const SECURITY_JQ: Readonly<Record<SecurityKind, string>> = {
+  dependabot:
+    '.[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}',
+  'code-scanning':
+    '.[] | {number, html_url, rule: .rule.id, rule_name: .rule.name, rule_description: .rule.description, security_severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, message: .most_recent_instance.message.text}',
+  'secret-scanning': '.[] | {number, html_url, secret_type, secret_type_display_name, validity, push_protection_bypassed, created_at}',
+}
+
+/** The places of a secret alert: the type, and a commit's file, line and sha. Never the secret. */
+export const LOCATIONS_JQ = '.[] | {type, path: .details.path, line: .details.start_line, commit: .details.commit_sha}'
+
+/** How long one kind's read (every page) may take. */
+export const SECURITY_TIMEOUT_MS = 60_000
+/** The places read for one secret alert, at most. */
+export const MAX_LOCATIONS = 20
+
+const ACCEPT = ['-H', 'Accept: application/vnd.github+json']
+
+/** gh pointed at the remote's host: github.com needs no `--hostname`. */
+const ghApi = (host: string): string[] => (host === '' || host === 'github.com' ? ['gh', 'api'] : ['gh', 'api', '--hostname', host])
+
+/** The argv of one kind's read: every page of the open alerts, through the projection. */
+export const securityArgv = (repo: string, host: string, kind: SecurityKind): string[] => [
+  ...ghApi(host),
+  '--paginate',
+  ...ACCEPT,
+  `repos/${repo}/${kind}/alerts?state=open&per_page=100`,
+  '--jq',
+  SECURITY_JQ[kind],
+]
+
+/** The argv of a secret alert's places: only the first page of 20, the most the detail and the request use (no --paginate). */
+export const locationsArgv = (repo: string, host: string, number: number): string[] => [
+  ...ghApi(host),
+  ...ACCEPT,
+  `repos/${repo}/secret-scanning/alerts/${number}/locations?per_page=${MAX_LOCATIONS}`,
+  '--jq',
+  LOCATIONS_JQ,
+]
+
+/**
+ * Why a read failed (D6): gh exits 1 and prints `gh: <message> (HTTP <n>)`
+ * on stderr, the error's body on stdout. Only the status and these words
+ * are taken from them; nothing of either is kept or drawn.
+ */
+export const securityCauseOf = (ran: Ran, kind: SecurityKind): { cause: SecurityCause; status: number } => {
+  const said = `${ran.stderr}\n${ran.stdout}`
+  const status = Number(/\(HTTP (\d{3})\)/.exec(ran.stderr)?.[1] ?? /"status"\s*:\s*"?(\d{3})/.exec(ran.stdout)?.[1] ?? 0)
+
+  if (status === 429 || (status === 403 && /rate limit/i.test(said))) {
+    return { cause: 'rate-limit', status }
+  }
+  if (status === 403 && /\bSAML\b|\bSSO\b/i.test(said)) {
+    return { cause: 'sso', status }
+  }
+  if (/\bdisabled\b/i.test(said)) {
+    return { cause: 'disabled', status }
+  }
+  if (kind === 'code-scanning' && status === 404 && /no analysis found/i.test(said)) {
+    return { cause: 'no-analysis', status }
+  }
+  if (kind === 'code-scanning' && status === 403 && /Advanced Security/i.test(said)) {
+    return { cause: 'no-ghas', status }
+  }
+  if (status === 403 || (status === 404 && /Resource not accessible|Not Found/i.test(said))) {
+    return { cause: 'no-permission', status }
+  }
+  if (isTimedOut(ran)) {
+    return { cause: 'timeout', status: 0 }
+  }
+
+  return { cause: 'failed', status }
+}
+
+export type SecurityRead = { kind: 'ok'; alerts: SecurityAlert[]; isCut: boolean } | { kind: 'failed'; cause: SecurityCause; status: number }
+
+/** One kind's open alerts, every page, the first MAX_ALERTS kept (D2); a failure on any page fails the kind whole. */
+export async function listSecurityAlerts($: Engine, cwd: string, repo: string, host: string, kind: SecurityKind): Promise<SecurityRead> {
+  const ran = await run($, securityArgv(repo, host, kind), cwd, SECURITY_TIMEOUT_MS)
+
+  if (ran.exitCode !== 0) {
+    return { kind: 'failed', ...securityCauseOf(ran, kind) }
+  }
+  const alerts = alertsOf(kind, ran.stdout)
+
+  return { kind: 'ok', alerts: alerts.slice(0, MAX_ALERTS), isCut: alerts.length > MAX_ALERTS }
+}
+
+/** A secret alert's places (D3): the projection's four fields, cleaned; or why they were not read. */
+export async function secretLocations($: Engine, cwd: string, repo: string, host: string, number: number): Promise<{ kind: 'ok'; locations: SecretLocation[] } | { kind: 'failed'; cause: SecurityCause; status: number }> {
+  const ran = await run($, locationsArgv(repo, host, number), cwd, SECURITY_TIMEOUT_MS)
+
+  if (ran.exitCode !== 0) {
+    return { kind: 'failed', ...securityCauseOf(ran, 'secret-scanning') }
+  }
+  const locations = ran.stdout
+    .split('\n')
+    .filter(line => line.trim() !== '')
+    .flatMap((line): SecretLocation[] => {
+      try {
+        const raw = JSON.parse(line) as Record<string, unknown>
+        const lineNo = typeof raw.line === 'number' && Number.isFinite(raw.line) ? raw.line : 0
+
+        return [{ type: cleanText(raw.type), path: cleanText(raw.path), line: lineNo, commit: cleanText(raw.commit) }]
+      } catch {
+        return []
+      }
+    })
+
+  return { kind: 'ok', locations: locations.slice(0, MAX_LOCATIONS) }
 }

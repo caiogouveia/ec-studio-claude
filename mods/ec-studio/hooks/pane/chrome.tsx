@@ -8,6 +8,7 @@ import { TITLE, closePane } from '../mode.js'
 import { beforeKey } from '../confirm.js'
 import { patch } from '../repo.js'
 import { isSameCommit, summaryOf } from '../ci/state.js'
+import { securitySummaryOf, summaryToneOf } from '../security/group.js'
 import { ENTER_ACTION, ENTER_CHORD, GIT_SUBTABS, PROJECT_SUBTABS, RUN_CHORDS, SUBTABS, TABS, TAB_DIGITS, TAB_KEYS, TESTS_SUBTABS, WIDE_COLUMNS, WORKBENCH_CHORD, labelsOf } from '../tabs.js'
 import { TONE, chip, rule, tabLabel } from '../ui-kit.js'
 import type { Seg } from '../ui-kit.js'
@@ -25,6 +26,7 @@ export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChil
   const { Box, Text, Button } = ctx.ui
   // The CI's summary holds while the commit read is the one it was read for (spec "Commit novo").
   const ciSummary = chosen.tab === 'git' && isSameCommit(ctx.state, ctx.ci) ? summaryOf(ctx.ci) : ''
+  const securitySummary = chosen.tab === 'git' ? securitySummaryOf(ctx.security) : ''
   const segText = (seg: Seg, key?: string) => (
     <Text key={key} color={seg.color} backgroundColor={seg.backgroundColor} bold={seg.bold === true}>
       {seg.text}
@@ -80,22 +82,37 @@ export function drawHeader($: Engine, ctx: PaneCtx, version: string): RenderChil
       </Box>
       {chosen.tab === 'git' && (
         <Box key="subtabs" flexDirection="row" columnGap={2} height={1} overflow="hidden">
-          {GIT_SUBTABS.map(({ subtab, label }) => (
-            <Button key={`gsub-${subtab}`} plain onPress={() => ctx.setGitSubtab(subtab)}>
-              {chosen.gitSubtab === subtab ? (
-                <Text color={TONE.onBrand} backgroundColor={TONE.brand} bold>
-                  {` ${label} `}
-                </Text>
-              ) : (
-                <Text color={TONE.dim}>{label}</Text>
-              )}
-            </Button>
-          ))}
-          {ciSummary !== '' && (
-            <Text key="ci-summary" color={ciSummary.includes('✗') ? TONE.bad : ciSummary.includes('✓') ? TONE.ok : TONE.warn} bold>
-              {ciSummary}
-            </Text>
-          )}
+          {GIT_SUBTABS.flatMap(({ subtab, label, short }) => {
+            const name = width >= WIDE_COLUMNS ? label : short
+            const tab = (
+              <Button key={`gsub-${subtab}`} plain onPress={() => ctx.setGitSubtab(subtab)}>
+                {chosen.gitSubtab === subtab ? (
+                  <Text color={TONE.onBrand} backgroundColor={TONE.brand} bold>
+                    {` ${name} `}
+                  </Text>
+                ) : (
+                  <Text color={TONE.dim}>{name}</Text>
+                )}
+              </Button>
+            )
+
+            // Each summary beside its own sub-tab: the CI's, and the alerts' (spec "Resumo no rótulo").
+            return subtab === 'ci' && ciSummary !== ''
+              ? [
+                  tab,
+                  <Text key="ci-summary" color={ciSummary.includes('✗') ? TONE.bad : ciSummary.includes('✓') ? TONE.ok : TONE.warn} bold>
+                    {ciSummary}
+                  </Text>,
+                ]
+              : subtab === 'security' && securitySummary !== ''
+                ? [
+                    tab,
+                    <Text key="security-summary" color={TONE[summaryToneOf(securitySummary)]} bold>
+                      {securitySummary}
+                    </Text>,
+                  ]
+                : [tab]
+          })}
         </Box>
       )}
       {chosen.tab === 'spec' && (
@@ -162,7 +179,7 @@ export function drawHelp(ctx: PaneCtx): RenderChildren {
   const map =
     chosen.tab === 'project' && chosen.projectSubtab !== 'manual'
       ? []
-      : (TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab === 'git' && chosen.gitSubtab === 'ci' ? 'ci' : chosen.tab] ?? [])
+      : (TAB_KEYS[chosen.tab === 'spec' && chosen.subtab === 'issues' ? 'issues' : chosen.tab === 'git' && chosen.gitSubtab !== 'status' ? chosen.gitSubtab : chosen.tab] ?? [])
   const elsewhere = map.filter(one => !tabKeys.some(own => own.hotkey === one.key))
   // ── Help (0): every key of the mod, grouped, in place of the body ──
   const helpLine = (key: string, words: string, id: string) => (

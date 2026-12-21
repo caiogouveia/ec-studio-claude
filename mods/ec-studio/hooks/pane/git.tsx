@@ -24,6 +24,7 @@ import { commitsOf, stashOf } from './stash.js'
 import { tagsOf } from './tags.js'
 import { fileMenuOf } from './history.js'
 import { ciTab } from '../ci/pane.js'
+import { securityTab } from '../security/pane.js'
 
 type Engine = EngineInterface
 
@@ -39,6 +40,10 @@ export function gitTab($: Engine, ctx: PaneCtx): RenderChildren {
   // The CI sub-tab (change provider-ci) draws its own; Status is the tab as it was.
   if (state.isRepo && chosen.gitSubtab === 'ci') {
     return ciTab($, ctx)
+  }
+  // The Segurança sub-tab (change security-alerts) draws its own too.
+  if (state.isRepo && chosen.gitSubtab === 'security') {
+    return securityTab($, ctx)
   }
   if (!state.isRepo) {
     // Without git, nothing to clone with; in a folder that is no repository, one can come.

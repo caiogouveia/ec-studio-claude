@@ -7,14 +7,15 @@
 // declaration (design of split-ide-register, decision 0).
 import type { ElementTable, EngineInterface, RenderChildren } from 'claude-code'
 
-import type { Change, CiState, GitSubTab, ModeName, Overview, ProjectSubTab, Repo, SubTab, Tab, TestsSubTab, View } from '../../types'
+import type { Change, CiState, GitSubTab, ModeName, Overview, ProjectSubTab, Repo, SecurityState, SpecProject, SubTab, Tab, TestsSubTab, View } from '../../types'
 import { ICON } from '../icons.js'
 import { focusOn, openPane, setInsertField, syncMode } from '../mode.js'
 import { patch, refresh } from '../repo.js'
 import { ensureIssues } from '../issues/state.js'
 import { EMPTY_CI, ensureCiRead, refreshCi } from '../ci/state.js'
+import { EMPTY_SECURITY, ensureSecurityRead, patchSecurity, securityOnOpen } from '../security/state.js'
 import { ensureManual } from '../project/manual.js'
-import { refreshSpec } from '../spec/state.js'
+import { EMPTY_SPEC, refreshSpec } from '../spec/state.js'
 import { refreshTests } from '../tests/state.js'
 import { TONE } from '../ui-kit.js'
 
@@ -66,6 +67,10 @@ export type PaneCtx = {
   setGitSubtab: (subtab: GitSubTab) => Promise<void>
   /** The CI as last read (the Git tab's CI sub-tab and the summary of its header). */
   ci: CiState
+  /** The security alerts as last read (the Git tab's Segurança sub-tab and its summary). */
+  security: SecurityState
+  /** The changes OpenSpec listed, active and archived: the alerts' links (change security-alerts). */
+  specProject: SpecProject
   /** The refresh button: the repository and the project overview. */
   refreshAll: () => Promise<unknown>
 }
@@ -81,6 +86,8 @@ export type CtxInput = {
   isWorkbench: boolean
   refreshAll: () => Promise<unknown>
   ci?: CiState
+  security?: SecurityState
+  specProject?: SpecProject
 }
 
 export const statusColor = (change: Change): string =>
@@ -150,6 +157,8 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     // The Git tab reads the CI once for each commit read, in any sub-tab (provider-ci).
     if (tab === 'git') {
       void ensureCiRead($)
+      // The alerts once in the session, for the Segurança summary (change security-alerts).
+      void ensureSecurityRead($)
     }
     // The Testes tab reads qualidade/ each time it opens (spec test-management).
     if (tab === 'tests' && chosen.tab !== 'tests') {
@@ -162,6 +171,11 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     // Opening the CI sub-tab reads it (spec "Leitura do CI").
     if (subtab === 'ci') {
       void refreshCi($, 'subtab')
+    }
+    // Opening Segurança: the groups closed, the list again past 5 minutes (spec security-alerts).
+    if (subtab === 'security' && chosen.gitSubtab !== 'security') {
+      await patchSecurity($, { opened: [], detail: '' })
+      void securityOnOpen($)
     }
   }
 
@@ -274,5 +288,7 @@ export function makeCtx($: Engine, input: CtxInput): PaneCtx {
     setTestsSubtab,
     setGitSubtab,
     ci: input.ci ?? EMPTY_CI,
+    security: input.security ?? EMPTY_SECURITY,
+    specProject: input.specProject ?? EMPTY_SPEC,
   }
 }

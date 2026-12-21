@@ -1928,6 +1928,66 @@ export const FIXTURES: Record<string, Run> = {
   "stdout": "[{\"id\":120,\"name\":\"build\",\"path\":\".github/workflows/build.yml\",\"state\":\"active\"},{\"id\":105,\"name\":\"deploy\",\"path\":\".github/workflows/deploy.yml\",\"state\":\"active\"},{\"id\":118,\"name\":\"lint\",\"path\":\".github/workflows/lint.yml\",\"state\":\"active\"},{\"id\":123,\"name\":\"nightly\",\"path\":\".github/workflows/nightly.yml\",\"state\":\"active\"},{\"id\":106,\"name\":\"test\",\"path\":\".github/workflows/test.yml\",\"state\":\"active\"}]\n",
   "stderr": ""
  },
+ "github-security-code-scanning": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/code-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, rule: .rule.id, rule_name: .rule.name, rule_description: .rule.description, security_severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, message: .most_recent_instance.message.text}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\":\"no analysis found\",\"documentation_url\":\"https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository\",\"status\":\"404\"}",
+  "stderr": "gh: no analysis found (HTTP 404)\ngh: This API operation needs the \"admin:repo_hook\" scope. To request it, run:  gh auth refresh -h github.com -s admin:repo_hook\n"
+ },
+ "github-security-dependabot-fixed": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=fixed&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 0,
+  "stdout": "{\"cve\":\"CVE-2026-84373\",\"cvss\":5.9,\"description\":\"## Summary\\n`@vitest/mocker` registers a redirect mock's target path without validating it\\nagainst the dev server's file-serving allowlist. An attacker who can reach the\\ndev server's WebSocket can register a redirect mock pointing outside the project\\nroot; when the mocked module is requested, the plugin's `load` hook returns\\n`readFile(\\u003cattacker path\\u003e)` as the module source, disclosing local files.\\n\\nThis is exploitable **without authentication** only through the public\\n`mockerPlugin` / standalone `interceptorPlugin` exports (used by third-party dev\\nservers), which register the handler on Vite's unauthenticated HMR socket.\\nVitest's own browser mode registers mocks over a **token-authenticated** RPC and\\nis not remotely reachable by default (see Scope).\\n\\n## Affected code\\n`packages/mocker/src/node/interceptorPlugin.ts`.\\n\\nThe `load` hook is the file-read sink:\\n\\n```ts\\nif (mock.type === 'redirect') {\\n  return readFile(mock.redirect, 'utf-8')\\n}\\n```\\n\\n`mock.redirect` is derived from client input at registration time with no\\nboundary check:\\n\\n```ts\\nif (event.type === 'redirect') {\\n  const redirectUrl = new URL(event.redirect)\\n  event.redirect = join(server.config.root, redirectUrl.pathname)\\n}\\nregistry.register(event)\\n```\\n\\nThere is no `server.fs.allow` / `server.fs.deny` check and no assertion that the\\nresolved path stays within the project root.\\n\\n## Registration paths and trust boundaries\\n- **Public `mockerPlugin` / `interceptorPlugin` (unauthenticated).** In\\n  `configureServer`, the plugin registers `server.ws.on('vitest:interceptor:register', …)`\\n  on Vite's HMR WebSocket. That socket performs no token, Origin, or same-origin\\n  check, so any client that can reach it can register a redirect mock. This is\\n  the path the \\\"unauthenticated\\\" impact applies to.\\n- **Vitest browser mode (authenticated).** Mocks register over the browser RPC\\n  (`registerMock`), which sits behind a per-run token (`isValidApiRequest`, a\\n  random `api.token`). The interceptor's `configureServer` socket is not used for\\n  registration here (in v5 it does not run at all, as the plugin is injected per\\n  environment). The same missing boundary check exists on the authenticated RPC\\n  path, but reaching it requires the token, so it is not a remote-unauthenticated\\n  read.\\n\\n## Path handling\\n`new URL(redirect).pathname` combined with `join(root, pathname)` does **not**\\nconfine reads to the root:\\n\\n- Special/hierarchical schemes (`file:`, `http:`) are normalized by WHATWG URL,\\n  so `..` segments are collapsed and the result stays under the root. Payloads of\\n  the form `file:///../../etc/passwd` do **not** escape.\\n- A non-special (opaque) scheme preserves `..` in `pathname`, so\\n  `join(root, \\\"../../…/etc/passwd\\\")` resolves outside the root and reads an\\n  arbitrary file.\\n\\nEven without escaping the root, the missing `server.fs` check allows reading any\\nin-root file the dev server would otherwise refuse to serve (for example an\\nin-root `.env` or source that is denied by `server.fs.deny`).\\n\\n## Scope / preconditions\\n- This is a **development-server** issue. The dev server binds to `localhost` by\\n  default and is not reachable from the network unless the developer exposes it\\n  (`server.host` / `0.0.0.0`, a LAN bind, or a proxy).\\n- A raw (non-browser) client against a reachable server bypasses browser origin\\n  and CORS protections entirely and can both register the mock and read the\\n  response.\\n- A browser-based drive-by against a localhost server is substantially mitigated\\n  by Vite defaults: the default CORS origin allowlist is limited to `localhost`\\n  origins, and `server.allowedHosts` blocks DNS-rebinding, so a cross-origin page\\n  cannot read the file contents back.\\n\\n## Impact\\nDisclosure of local files readable by the dev-server process (source, in-root\\n`.env`/secrets, and, via the opaque-scheme payload, files outside the project\\nroot). No integrity or availability impact.\\n\\n## Affected versions\\nPresent since `@vitest/mocker` was introduced.\\n\\n- **Affected: `@vitest/mocker` \\u003e= 2.1.0** (shipped in `vitest` and\\n  `@vitest/browser` \\u003e= 2.1.0), through 4.1.x and the 5.0.0 pre-releases.\\n- **Fixed:** Vitest 4.1.11 and 5.0.0. Older majors (2.1.x, 3.x) are not\\n  maintained and are not planned to receive the fix.\\n\\n## Fix\\nValidate the resolved redirect target against Vite's file-serving allowlist\\n(`isFileLoadingAllowed`) before registering it, at every registration site, and\\nstop registering the interceptor WebSocket events in Vitest's browser mode\\n(mocks there flow through the authenticated RPC).\",\"ecosystem\":\"npm\",\"ghsa\":\"GHSA-82fw-gwwq-j7x9\",\"html_url\":\"https://github.com/pessoa/teste/security/dependabot/2\",\"manifest\":\"media/capturas/etapas/07-frete/package.json\",\"number\":2,\"package\":\"vitest\",\"patched\":\"4.1.11\",\"range\":\"\\u003e= 2.1.0, \\u003c 4.1.11\",\"scope\":\"development\",\"severity\":\"medium\",\"summary\":\"Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock\"}\n{\"cve\":\"CVE-2026-84373\",\"cvss\":5.9,\"description\":\"## Summary\\n`@vitest/mocker` registers a redirect mock's target path without validating it\\nagainst the dev server's file-serving allowlist. An attacker who can reach the\\ndev server's WebSocket can register a redirect mock pointing outside the project\\nroot; when the mocked module is requested, the plugin's `load` hook returns\\n`readFile(\\u003cattacker path\\u003e)` as the module source, disclosing local files.\\n\\nThis is exploitable **without authentication** only through the public\\n`mockerPlugin` / standalone `interceptorPlugin` exports (used by third-party dev\\nservers), which register the handler on Vite's unauthenticated HMR socket.\\nVitest's own browser mode registers mocks over a **token-authenticated** RPC and\\nis not remotely reachable by default (see Scope).\\n\\n## Affected code\\n`packages/mocker/src/node/interceptorPlugin.ts`.\\n\\nThe `load` hook is the file-read sink:\\n\\n```ts\\nif (mock.type === 'redirect') {\\n  return readFile(mock.redirect, 'utf-8')\\n}\\n```\\n\\n`mock.redirect` is derived from client input at registration time with no\\nboundary check:\\n\\n```ts\\nif (event.type === 'redirect') {\\n  const redirectUrl = new URL(event.redirect)\\n  event.redirect = join(server.config.root, redirectUrl.pathname)\\n}\\nregistry.register(event)\\n```\\n\\nThere is no `server.fs.allow` / `server.fs.deny` check and no assertion that the\\nresolved path stays within the project root.\\n\\n## Registration paths and trust boundaries\\n- **Public `mockerPlugin` / `interceptorPlugin` (unauthenticated).** In\\n  `configureServer`, the plugin registers `server.ws.on('vitest:interceptor:register', …)`\\n  on Vite's HMR WebSocket. That socket performs no token, Origin, or same-origin\\n  check, so any client that can reach it can register a redirect mock. This is\\n  the path the \\\"unauthenticated\\\" impact applies to.\\n- **Vitest browser mode (authenticated).** Mocks register over the browser RPC\\n  (`registerMock`), which sits behind a per-run token (`isValidApiRequest`, a\\n  random `api.token`). The interceptor's `configureServer` socket is not used for\\n  registration here (in v5 it does not run at all, as the plugin is injected per\\n  environment). The same missing boundary check exists on the authenticated RPC\\n  path, but reaching it requires the token, so it is not a remote-unauthenticated\\n  read.\\n\\n## Path handling\\n`new URL(redirect).pathname` combined with `join(root, pathname)` does **not**\\nconfine reads to the root:\\n\\n- Special/hierarchical schemes (`file:`, `http:`) are normalized by WHATWG URL,\\n  so `..` segments are collapsed and the result stays under the root. Payloads of\\n  the form `file:///../../etc/passwd` do **not** escape.\\n- A non-special (opaque) scheme preserves `..` in `pathname`, so\\n  `join(root, \\\"../../…/etc/passwd\\\")` resolves outside the root and reads an\\n  arbitrary file.\\n\\nEven without escaping the root, the missing `server.fs` check allows reading any\\nin-root file the dev server would otherwise refuse to serve (for example an\\nin-root `.env` or source that is denied by `server.fs.deny`).\\n\\n## Scope / preconditions\\n- This is a **development-server** issue. The dev server binds to `localhost` by\\n  default and is not reachable from the network unless the developer exposes it\\n  (`server.host` / `0.0.0.0`, a LAN bind, or a proxy).\\n- A raw (non-browser) client against a reachable server bypasses browser origin\\n  and CORS protections entirely and can both register the mock and read the\\n  response.\\n- A browser-based drive-by against a localhost server is substantially mitigated\\n  by Vite defaults: the default CORS origin allowlist is limited to `localhost`\\n  origins, and `server.allowedHosts` blocks DNS-rebinding, so a cross-origin page\\n  cannot read the file contents back.\\n\\n## Impact\\nDisclosure of local files readable by the dev-server process (source, in-root\\n`.env`/secrets, and, via the opaque-scheme payload, files outside the project\\nroot). No integrity or availability impact.\\n\\n## Affected versions\\nPresent since `@vitest/mocker` was introduced.\\n\\n- **Affected: `@vitest/mocker` \\u003e= 2.1.0** (shipped in `vitest` and\\n  `@vitest/browser` \\u003e= 2.1.0), through 4.1.x and the 5.0.0 pre-releases.\\n- **Fixed:** Vitest 4.1.11 and 5.0.0. Older majors (2.1.x, 3.x) are not\\n  maintained and are not planned to receive the fix.\\n\\n## Fix\\nValidate the resolved redirect target against Vite's file-serving allowlist\\n(`isFileLoadingAllowed`) before registering it, at every registration site, and\\nstop registering the interceptor WebSocket events in Vitest's browser mode\\n(mocks there flow through the authenticated RPC).\",\"ecosystem\":\"npm\",\"ghsa\":\"GHSA-82fw-gwwq-j7x9\",\"html_url\":\"https://github.com/pessoa/teste/security/dependabot/1\",\"manifest\":\"media/capturas/etapas/01-inicio/package.json\",\"number\":1,\"package\":\"vitest\",\"patched\":\"4.1.11\",\"range\":\"\\u003e= 2.1.0, \\u003c 4.1.11\",\"scope\":\"development\",\"severity\":\"medium\",\"summary\":\"Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock\"}\n",
+  "stderr": ""
+ },
+ "github-security-dependabot": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ "github-security-secret-scanning": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/secret-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, secret_type, secret_type_display_name, validity, push_protection_bypassed, created_at}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\":\"Secret scanning is disabled on this repository.\",\"documentation_url\":\"https://docs.github.com/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository\",\"status\":\"404\"}",
+  "stderr": "gh: Secret scanning is disabled on this repository. (HTTP 404)\n"
+ },
  "gitlab-api-issues": {
   "argv": [
    "glab",
@@ -2745,6 +2805,184 @@ export const FIXTURES: Record<string, Run> = {
   "exitCode": 0,
   "stdout": "glab 1.140.0 (4f7fcdcd0)\n",
   "stderr": ""
+ },
+ "sintetico-github-security-code-scanning-25": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/code-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, rule: .rule.id, rule_name: .rule.name, rule_description: .rule.description, security_severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, message: .most_recent_instance.message.text}"
+  ],
+  "exitCode": 0,
+  "stdout": "{\"number\":100,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/100\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q100.ts\",\"line\":100,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":101,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/101\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q101.ts\",\"line\":101,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":102,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/102\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q102.ts\",\"line\":102,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":103,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/103\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q103.ts\",\"line\":103,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":104,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/104\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q104.ts\",\"line\":104,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":105,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/105\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q105.ts\",\"line\":105,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":106,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/106\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q106.ts\",\"line\":106,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":107,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/107\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q107.ts\",\"line\":107,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":108,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/108\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q108.ts\",\"line\":108,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":109,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/109\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q109.ts\",\"line\":109,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":110,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/110\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q110.ts\",\"line\":110,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":111,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/111\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q111.ts\",\"line\":111,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":112,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/112\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q112.ts\",\"line\":112,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":113,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/113\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q113.ts\",\"line\":113,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":114,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/114\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q114.ts\",\"line\":114,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":115,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/115\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q115.ts\",\"line\":115,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":116,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/116\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q116.ts\",\"line\":116,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":117,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/117\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q117.ts\",\"line\":117,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":118,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/118\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q118.ts\",\"line\":118,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":119,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/119\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q119.ts\",\"line\":119,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":120,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/120\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q120.ts\",\"line\":120,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":121,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/121\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q121.ts\",\"line\":121,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":122,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/122\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q122.ts\",\"line\":122,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":123,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/123\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q123.ts\",\"line\":123,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":124,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/124\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/q124.ts\",\"line\":124,\"message\":\"This query string depends on a user-provided value.\"}\n",
+  "stderr": ""
+ },
+ "sintetico-github-security-code-scanning": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/code-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, rule: .rule.id, rule_name: .rule.name, rule_description: .rule.description, security_severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, message: .most_recent_instance.message.text}"
+  ],
+  "exitCode": 0,
+  "stdout": "{\"number\":5,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/5\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/db/users.ts\",\"line\":42,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":6,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/6\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/db/orders.ts\",\"line\":17,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":7,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/7\",\"rule\":\"js/sql-injection\",\"rule_name\":\"js/sql-injection\",\"rule_description\":\"Database query built from user-controlled sources\",\"security_severity\":\"high\",\"tool\":\"CodeQL\",\"path\":\"src/api/search.ts\",\"line\":88,\"message\":\"This query string depends on a user-provided value.\"}\n{\"number\":8,\"html_url\":\"https://github.com/pessoa/teste/security/code-scanning/8\",\"rule\":\"js/unused-local-variable\",\"rule_name\":\"js/unused-local-variable\",\"rule_description\":\"Unused variable, import, function or class\",\"security_severity\":null,\"tool\":\"CodeQL\",\"path\":\"src/util.ts\",\"line\":3,\"message\":\"Unused variable x.\"}\n",
+  "stderr": ""
+ },
+ "sintetico-github-security-dependabot-disabled": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\": \"Dependabot alerts are disabled for this repository.\", \"documentation_url\": \"https://docs.github.com/rest\", \"status\": \"403\"}",
+  "stderr": "gh: Dependabot alerts are disabled for this repository. (HTTP 403)\n"
+ },
+ "sintetico-github-security-dependabot-open": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 0,
+  "stdout": "{\"cve\":\"CVE-2026-84373\",\"cvss\":5.9,\"description\":\"## Summary\\n`@vitest/mocker` registers a redirect mock's target path without validating it\\nagainst the dev server's file-serving allowlist. An attacker who can reach the\\ndev server's WebSocket can register a redirect mock pointing outside the project\\nroot; when the mocked module is requested, the plugin's `load` hook returns\\n`readFile(<attacker path>)` as the module source, disclosing local files.\\n\\nThis is exploitable **without authentication** only through the public\\n`mockerPlugin` / standalone `interceptorPlugin` exports (used by third-party dev\\nservers), which register the handler on Vite's unauthenticated HMR socket.\\nVitest's own browser mode registers mocks over a **token-authenticated** RPC and\\nis not remotely reachable by default (see Scope).\\n\\n## Affected code\\n`packages/mocker/src/node/interceptorPlugin.ts`.\\n\\nThe `load` hook is the file-read sink:\\n\\n```ts\\nif (mock.type === 'redirect') {\\n  return readFile(mock.redirect, 'utf-8')\\n}\\n```\\n\\n`mock.redirect` is derived from client input at registration time with no\\nboundary check:\\n\\n```ts\\nif (event.type === 'redirect') {\\n  const redirectUrl = new URL(event.redirect)\\n  event.redirect = join(server.config.root, redirectUrl.pathname)\\n}\\nregistry.register(event)\\n```\\n\\nThere is no `server.fs.allow` / `server.fs.deny` check and no assertion that the\\nresolved path stays within the project root.\\n\\n## Registration paths and trust boundaries\\n- **Public `mockerPlugin` / `interceptorPlugin` (unauthenticated).** In\\n  `configureServer`, the plugin registers `server.ws.on('vitest:interceptor:register', …)`\\n  on Vite's HMR WebSocket. That socket performs no token, Origin, or same-origin\\n  check, so any client that can reach it can register a redirect mock. This is\\n  the path the \\\"unauthenticated\\\" impact applies to.\\n- **Vitest browser mode (authenticated).** Mocks register over the browser RPC\\n  (`registerMock`), which sits behind a per-run token (`isValidApiRequest`, a\\n  random `api.token`). The interceptor's `configureServer` socket is not used for\\n  registration here (in v5 it does not run at all, as the plugin is injected per\\n  environment). The same missing boundary check exists on the authenticated RPC\\n  path, but reaching it requires the token, so it is not a remote-unauthenticated\\n  read.\\n\\n## Path handling\\n`new URL(redirect).pathname` combined with `join(root, pathname)` does **not**\\nconfine reads to the root:\\n\\n- Special/hierarchical schemes (`file:`, `http:`) are normalized by WHATWG URL,\\n  so `..` segments are collapsed and the result stays under the root. Payloads of\\n  the form `file:///../../etc/passwd` do **not** escape.\\n- A non-special (opaque) scheme preserves `..` in `pathname`, so\\n  `join(root, \\\"../../…/etc/passwd\\\")` resolves outside the root and reads an\\n  arbitrary file.\\n\\nEven without escaping the root, the missing `server.fs` check allows reading any\\nin-root file the dev server would otherwise refuse to serve (for example an\\nin-root `.env` or source that is denied by `server.fs.deny`).\\n\\n## Scope / preconditions\\n- This is a **development-server** issue. The dev server binds to `localhost` by\\n  default and is not reachable from the network unless the developer exposes it\\n  (`server.host` / `0.0.0.0`, a LAN bind, or a proxy).\\n- A raw (non-browser) client against a reachable server bypasses browser origin\\n  and CORS protections entirely and can both register the mock and read the\\n  response.\\n- A browser-based drive-by against a localhost server is substantially mitigated\\n  by Vite defaults: the default CORS origin allowlist is limited to `localhost`\\n  origins, and `server.allowedHosts` blocks DNS-rebinding, so a cross-origin page\\n  cannot read the file contents back.\\n\\n## Impact\\nDisclosure of local files readable by the dev-server process (source, in-root\\n`.env`/secrets, and, via the opaque-scheme payload, files outside the project\\nroot). No integrity or availability impact.\\n\\n## Affected versions\\nPresent since `@vitest/mocker` was introduced.\\n\\n- **Affected: `@vitest/mocker` >= 2.1.0** (shipped in `vitest` and\\n  `@vitest/browser` >= 2.1.0), through 4.1.x and the 5.0.0 pre-releases.\\n- **Fixed:** Vitest 4.1.11 and 5.0.0. Older majors (2.1.x, 3.x) are not\\n  maintained and are not planned to receive the fix.\\n\\n## Fix\\nValidate the resolved redirect target against Vite's file-serving allowlist\\n(`isFileLoadingAllowed`) before registering it, at every registration site, and\\nstop registering the interceptor WebSocket events in Vitest's browser mode\\n(mocks there flow through the authenticated RPC).\",\"ecosystem\":\"npm\",\"ghsa\":\"GHSA-82fw-gwwq-j7x9\",\"html_url\":\"https://github.com/pessoa/teste/security/dependabot/2\",\"manifest\":\"media/capturas/etapas/07-frete/package.json\",\"number\":2,\"package\":\"vitest\",\"patched\":\"4.1.11\",\"range\":\">= 2.1.0, < 4.1.11\",\"scope\":\"development\",\"severity\":\"medium\",\"summary\":\"Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock\"}\n{\"cve\":\"CVE-2026-84373\",\"cvss\":5.9,\"description\":\"## Summary\\n`@vitest/mocker` registers a redirect mock's target path without validating it\\nagainst the dev server's file-serving allowlist. An attacker who can reach the\\ndev server's WebSocket can register a redirect mock pointing outside the project\\nroot; when the mocked module is requested, the plugin's `load` hook returns\\n`readFile(<attacker path>)` as the module source, disclosing local files.\\n\\nThis is exploitable **without authentication** only through the public\\n`mockerPlugin` / standalone `interceptorPlugin` exports (used by third-party dev\\nservers), which register the handler on Vite's unauthenticated HMR socket.\\nVitest's own browser mode registers mocks over a **token-authenticated** RPC and\\nis not remotely reachable by default (see Scope).\\n\\n## Affected code\\n`packages/mocker/src/node/interceptorPlugin.ts`.\\n\\nThe `load` hook is the file-read sink:\\n\\n```ts\\nif (mock.type === 'redirect') {\\n  return readFile(mock.redirect, 'utf-8')\\n}\\n```\\n\\n`mock.redirect` is derived from client input at registration time with no\\nboundary check:\\n\\n```ts\\nif (event.type === 'redirect') {\\n  const redirectUrl = new URL(event.redirect)\\n  event.redirect = join(server.config.root, redirectUrl.pathname)\\n}\\nregistry.register(event)\\n```\\n\\nThere is no `server.fs.allow` / `server.fs.deny` check and no assertion that the\\nresolved path stays within the project root.\\n\\n## Registration paths and trust boundaries\\n- **Public `mockerPlugin` / `interceptorPlugin` (unauthenticated).** In\\n  `configureServer`, the plugin registers `server.ws.on('vitest:interceptor:register', …)`\\n  on Vite's HMR WebSocket. That socket performs no token, Origin, or same-origin\\n  check, so any client that can reach it can register a redirect mock. This is\\n  the path the \\\"unauthenticated\\\" impact applies to.\\n- **Vitest browser mode (authenticated).** Mocks register over the browser RPC\\n  (`registerMock`), which sits behind a per-run token (`isValidApiRequest`, a\\n  random `api.token`). The interceptor's `configureServer` socket is not used for\\n  registration here (in v5 it does not run at all, as the plugin is injected per\\n  environment). The same missing boundary check exists on the authenticated RPC\\n  path, but reaching it requires the token, so it is not a remote-unauthenticated\\n  read.\\n\\n## Path handling\\n`new URL(redirect).pathname` combined with `join(root, pathname)` does **not**\\nconfine reads to the root:\\n\\n- Special/hierarchical schemes (`file:`, `http:`) are normalized by WHATWG URL,\\n  so `..` segments are collapsed and the result stays under the root. Payloads of\\n  the form `file:///../../etc/passwd` do **not** escape.\\n- A non-special (opaque) scheme preserves `..` in `pathname`, so\\n  `join(root, \\\"../../…/etc/passwd\\\")` resolves outside the root and reads an\\n  arbitrary file.\\n\\nEven without escaping the root, the missing `server.fs` check allows reading any\\nin-root file the dev server would otherwise refuse to serve (for example an\\nin-root `.env` or source that is denied by `server.fs.deny`).\\n\\n## Scope / preconditions\\n- This is a **development-server** issue. The dev server binds to `localhost` by\\n  default and is not reachable from the network unless the developer exposes it\\n  (`server.host` / `0.0.0.0`, a LAN bind, or a proxy).\\n- A raw (non-browser) client against a reachable server bypasses browser origin\\n  and CORS protections entirely and can both register the mock and read the\\n  response.\\n- A browser-based drive-by against a localhost server is substantially mitigated\\n  by Vite defaults: the default CORS origin allowlist is limited to `localhost`\\n  origins, and `server.allowedHosts` blocks DNS-rebinding, so a cross-origin page\\n  cannot read the file contents back.\\n\\n## Impact\\nDisclosure of local files readable by the dev-server process (source, in-root\\n`.env`/secrets, and, via the opaque-scheme payload, files outside the project\\nroot). No integrity or availability impact.\\n\\n## Affected versions\\nPresent since `@vitest/mocker` was introduced.\\n\\n- **Affected: `@vitest/mocker` >= 2.1.0** (shipped in `vitest` and\\n  `@vitest/browser` >= 2.1.0), through 4.1.x and the 5.0.0 pre-releases.\\n- **Fixed:** Vitest 4.1.11 and 5.0.0. Older majors (2.1.x, 3.x) are not\\n  maintained and are not planned to receive the fix.\\n\\n## Fix\\nValidate the resolved redirect target against Vite's file-serving allowlist\\n(`isFileLoadingAllowed`) before registering it, at every registration site, and\\nstop registering the interceptor WebSocket events in Vitest's browser mode\\n(mocks there flow through the authenticated RPC).\",\"ecosystem\":\"npm\",\"ghsa\":\"GHSA-82fw-gwwq-j7x9\",\"html_url\":\"https://github.com/pessoa/teste/security/dependabot/1\",\"manifest\":\"media/capturas/etapas/01-inicio/package.json\",\"number\":1,\"package\":\"vitest\",\"patched\":\"4.1.11\",\"range\":\">= 2.1.0, < 4.1.11\",\"scope\":\"development\",\"severity\":\"medium\",\"summary\":\"Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock\"}\n{\"cve\":\"CVE-2021-23337\",\"cvss\":7.2,\"description\":\"`lodash` versions prior to 4.17.21 are vulnerable to Command Injection via the template function.\",\"ecosystem\":\"npm\",\"ghsa\":\"GHSA-35jh-r3h4-6jhm\",\"html_url\":\"https://github.com/pessoa/teste/security/dependabot/3\",\"manifest\":\"package.json\",\"number\":3,\"package\":\"lodash\",\"patched\":\"4.17.21\",\"range\":\"< 4.17.21\",\"scope\":\"runtime\",\"severity\":\"high\",\"summary\":\"Command Injection in lodash\"}\n",
+  "stderr": ""
+ },
+ "sintetico-github-security-locations-rate-limit": {
+  "argv": [
+   "gh",
+   "api",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/secret-scanning/alerts/1/locations?per_page=20",
+   "--jq",
+   ".[] | {type, path: .details.path, line: .details.start_line, commit: .details.commit_sha}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\":\"API rate limit exceeded\"}",
+  "stderr": "gh: API rate limit exceeded for user ID 1. (HTTP 403)\n"
+ },
+ "sintetico-github-security-locations": {
+  "argv": [
+   "gh",
+   "api",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/secret-scanning/alerts/1/locations?per_page=20",
+   "--jq",
+   ".[] | {type, path: .details.path, line: .details.start_line, commit: .details.commit_sha}"
+  ],
+  "exitCode": 0,
+  "stdout": "{\"type\":\"commit\",\"path\":\"config/deploy.env\",\"line\":3,\"commit\":\"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\"}\n{\"type\":\"commit\",\"path\":\"config/deploy.env\",\"line\":3,\"commit\":\"ffeeddccbbaa99887766554433221100ffeeddcc\"}\n",
+  "stderr": ""
+ },
+ "sintetico-github-security-no-ghas": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/code-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, rule: .rule.id, rule_name: .rule.name, rule_description: .rule.description, security_severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, message: .most_recent_instance.message.text}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\": \"Advanced Security must be enabled for this repository to use code scanning.\", \"documentation_url\": \"https://docs.github.com/rest\", \"status\": \"403\"}",
+  "stderr": "gh: Advanced Security must be enabled for this repository to use code scanning. (HTTP 403)\n"
+ },
+ "sintetico-github-security-no-scope": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\": \"Resource not accessible by personal access token\", \"documentation_url\": \"https://docs.github.com/rest\", \"status\": \"403\"}",
+  "stderr": "gh: Resource not accessible by personal access token (HTTP 403)\n"
+ },
+ "sintetico-github-security-rate-limit": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\": \"API rate limit exceeded for user ID 1. If you reach out to GitHub Support for help, please include the request ID.\", \"documentation_url\": \"https://docs.github.com/rest\", \"status\": \"403\"}",
+  "stderr": "gh: API rate limit exceeded for user ID 1. If you reach out to GitHub Support for help, please include the request ID. (HTTP 403)\n"
+ },
+ "sintetico-github-security-secret-error-body": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/secret-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, secret_type, secret_type_display_name, validity, push_protection_bypassed, created_at}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\":\"boom\",\"secret\":\"ghp_SEGREDODETESTE0000000000000000000000\"}",
+  "stderr": "gh: boom ghp_SEGREDODETESTE0000000000000000000000 (HTTP 500)\n"
+ },
+ "sintetico-github-security-secret-scanning": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/secret-scanning/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, secret_type, secret_type_display_name, validity, push_protection_bypassed, created_at}"
+  ],
+  "exitCode": 0,
+  "stdout": "{\"number\":1,\"html_url\":\"https://github.com/pessoa/teste/security/secret-scanning/1\",\"secret_type\":\"github_personal_access_token\",\"secret_type_display_name\":\"GitHub Personal Access Token\",\"validity\":\"active\",\"push_protection_bypassed\":false,\"created_at\":\"2026-12-01T10:00:00Z\"}\n{\"number\":2,\"html_url\":\"https://github.com/pessoa/teste/security/secret-scanning/2\",\"secret_type\":\"aws_access_key_id\",\"secret_type_display_name\":\"Amazon AWS Access Key ID\",\"validity\":\"unknown\",\"push_protection_bypassed\":true,\"created_at\":\"2026-12-02T10:00:00Z\"}\n",
+  "stderr": ""
+ },
+ "sintetico-github-security-sso": {
+  "argv": [
+   "gh",
+   "api",
+   "--paginate",
+   "-H",
+   "Accept: application/vnd.github+json",
+   "repos/pessoa/teste/dependabot/alerts?state=open&per_page=100",
+   "--jq",
+   ".[] | {number, html_url, severity: .security_advisory.severity, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, scope: .dependency.scope, ghsa: .security_advisory.ghsa_id, cve: .security_advisory.cve_id, cvss: .security_advisory.cvss.score, range: .security_vulnerability.vulnerable_version_range, patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary, description: .security_advisory.description}"
+  ],
+  "exitCode": 1,
+  "stdout": "{\"message\": \"Resource protected by organization SAML enforcement. You must grant your Personal Access token access to this organization.\", \"documentation_url\": \"https://docs.github.com/rest\", \"status\": \"403\"}",
+  "stderr": "gh: Resource protected by organization SAML enforcement. You must grant your Personal Access token access to this organization. (HTTP 403)\n"
  },
  "sintetico-gitlab-issue-create-422": {
   "argv": [

@@ -1,42 +1,43 @@
 MODULO: 03 · Git: status, commit e sincronização
 ARQUIVO: 03-git.html
-DESCRICAO: Aba Git do painel para ver mudanças, fazer stage, commit com mensagem gerada por IA e sincronizar com o remoto.
-SUBMODULOS: leitura do repositório, operações de git, stage e commit, descarte, sincronização, stash e commits, tags, histórico e blame, ponte com o agente
+DESCRICAO: Aba Git do painel para ver mudanças, fazer stage, commit com mensagem gerada por IA, sincronizar com o remoto e, na sub-aba Segurança, ver os alertas do GitHub e pedir a change de correção.
+SUBMODULOS: leitura do repositório, operações de git, stage e commit, descarte, sincronização, stash e commits, tags, histórico e blame, ponte com o agente, sub-aba Segurança
 ACERTOS:
 - Operações de git isoladas como funções sobre um executor Git injetável, testáveis sem interface.
-- Argumentos passados em lista, sem shell; caminhos depois de -- e nomes de branch e tag validados com check-ref-format.
+- Argumentos em lista, sem shell; todo git com caminho roda com --literal-pathspecs, provado com o git real.
 - Ações destrutivas pedem dois toques, com expiração de 5 s, e o rótulo diz apagar quando o arquivo é novo.
-- Arquivo novo para o git (??, A, R) reconhecido por uma função só, isNewFile, com prova no git real.
-- Pedidos ao agente só preenchem o prompt, sem enviar, e mandam não commitar.
+- Pedidos ao agente só preenchem o prompt, sem enviar; o de segurança leva os dados num bloco rotulado de terceiros, cortado e neutralizado.
+- O valor de um segredo nunca é pedido à API nem lido: projeção --jq fechada, parse por campo nomeado e stdout de falha descartado.
 ERROS:
-- Caminhos tratados como padrões glob, com risco de perder arquivos, agora também pelo git rm -f.
 - Stage e unstage em massa não respeitam conflitos abertos.
 - Stash endereçado por posição lida antes.
 - Mensagens de falha podem esconder o motivo.
-- Operações de git, exceto o descarte, só testadas com executor falso.
+- Operações de git além do descarte e do stage literal só testadas com executor falso.
+- Releitura pesada a cada 6 s e falha do status lida como árvore limpa.
 PROBLEMAS:
-- Crítica | Caminhos de arquivo vão ao git como pathspec com glob: descartar n[1].txt apaga também n1.txt, inclusive pelo git rm -f | mods/ec-studio/hooks/git.ts:422 (também :424, :217, :218)
-- Alta | a (stage tudo) durante conflitos marca tudo como resolvido, com os marcadores; u desfaz o estado de conflito | mods/ec-studio/hooks/git.ts:219; mods/ec-studio/hooks/pane/git.tsx:64-71
-- Alta | Stash é endereçado pela posição (stash@{n}) lida até 6 s antes | mods/ec-studio/hooks/pane/stash.tsx:45-53; mods/ec-studio/hooks/git.ts:404-406
-- Média | Falha de push ou pull mostra só a primeira linha do stderr, que é To <url> ou From <url> | mods/ec-studio/hooks/repo.ts:308-315; mods/ec-studio/hooks/paths.ts:6
-- Média | Conflito em stash pop ou apply vira um toast Auto-merging … | mods/ec-studio/hooks/pane/conflicts.tsx:27-38; mods/ec-studio/hooks/pane/stash.tsx:29-44
-- Média | Unstage de um arquivo renomeado tira só o nome novo | mods/ec-studio/hooks/git.ts:218; mods/ec-studio/hooks/git.ts:77-81
-- Média | Unstage falha em repositório sem nenhum commit | mods/ec-studio/hooks/git.ts:218-220
-- Média | Branch sem upstream é sempre publicada em origin, até com HEAD solto | mods/ec-studio/hooks/git.ts:224-225
-- Média | A linha de ocupado não é uma trava: ações podem rodar em paralelo | mods/ec-studio/hooks/repo.ts:296-306
-- Média | Releitura a cada 6 s roda mais de dez processos git, mais até 50 não rastreados e 10 worktrees | mods/ec-studio/hooks/register.tsx:141; mods/ec-studio/hooks/repo.ts:146-220
-- Média | Falha do git status na releitura é lida como árvore limpa | mods/ec-studio/hooks/repo.ts:159-171
-- Média | Manter nosso ou deles falha em conflitos AU e UA (renomeado dos dois lados) | mods/ec-studio/hooks/git.ts:268-285
-- Média | As operações de git, exceto o descarte, só são testadas com executor falso | mods/ec-studio/tests/git.test.ts:39; mods/ec-studio/tests/git.test.ts:194; scripts/test-scripts.sh:147-169
-- Baixa | Contagem de linhas some em arquivo com acento no nome | mods/ec-studio/hooks/repo.ts:160; mods/ec-studio/hooks/repo.ts:184-190
-- Baixa | Descartar um repositório aninhado diz apagado sem apagar | mods/ec-studio/hooks/git.ts:422; mods/ec-studio/hooks/pane/git.tsx:186-195
-- Baixa | Histórico e blame recusam arquivo renomeado em stage como se não tivesse commits | mods/ec-studio/hooks/git.ts:917-923
-- Baixa | O rascunho da mensagem é uma variável do módulo, que não se limpa ao trocar de repositório; c num merge sem mensagem gera a de um commit comum | mods/ec-studio/hooks/pane/git.tsx:32; mods/ec-studio/hooks/pane/git.tsx:104-153
-- Baixa | O filtro da mensagem gerada só remove Co-Authored-By | mods/ec-studio/hooks/git.ts:181-188
-- Baixa | Clone aceita http://, sem criptografia | mods/ec-studio/hooks/git.ts:706
+- Alta | a (stage tudo) durante conflitos marca tudo como resolvido, com os marcadores; u desfaz o estado de conflito | mods/ec-studio/hooks/git.ts:226-227; mods/ec-studio/hooks/pane/git.tsx:74-81
+- Alta | Stash é endereçado pela posição (stash@{n}) lida até 6 s antes | mods/ec-studio/hooks/pane/stash.tsx:45-53; mods/ec-studio/hooks/git.ts:411-413
+- Média | Falha de push ou pull mostra só a primeira linha do stderr, que é To <url> ou From <url> | mods/ec-studio/hooks/repo.ts:309-316; mods/ec-studio/hooks/paths.ts:6
+- Média | Conflito em stash pop ou apply vira um toast Auto-merging … | mods/ec-studio/hooks/pane/conflicts.tsx:26-38; mods/ec-studio/hooks/pane/stash.tsx:29-44
+- Média | Unstage de um arquivo renomeado tira só o nome novo | mods/ec-studio/hooks/git.ts:225; mods/ec-studio/hooks/git.ts:84-88
+- Média | Unstage falha em repositório sem nenhum commit | mods/ec-studio/hooks/git.ts:225-227
+- Média | Branch sem upstream é sempre publicada em origin, até com HEAD solto | mods/ec-studio/hooks/git.ts:231-232
+- Média | A linha de ocupado não é uma trava: ações podem rodar em paralelo | mods/ec-studio/hooks/repo.ts:297-307
+- Média | Releitura a cada 6 s roda mais de dez processos git, mais até 50 não rastreados e 10 worktrees | mods/ec-studio/hooks/register.tsx:143; mods/ec-studio/hooks/repo.ts:147-221
+- Média | Falha do git status na releitura é lida como árvore limpa | mods/ec-studio/hooks/repo.ts:160-172
+- Média | Manter nosso ou deles falha em conflitos AU e UA (renomeado dos dois lados) | mods/ec-studio/hooks/git.ts:275-292
+- Média | As operações de git, exceto o descarte e o stage literal, só são testadas com executor falso | mods/ec-studio/tests/git.test.ts:30-36; scripts/test-scripts.sh:147-197
+- Baixa | Contagem de linhas some em arquivo com acento no nome | mods/ec-studio/hooks/repo.ts:161; mods/ec-studio/hooks/repo.ts:185-191
+- Baixa | Descartar um repositório aninhado diz apagado sem apagar | mods/ec-studio/hooks/git.ts:429; mods/ec-studio/hooks/pane/git.tsx:196-205
+- Baixa | Histórico e blame recusam arquivo renomeado em stage como se não tivesse commits | mods/ec-studio/hooks/git.ts:924-930
+- Baixa | O rascunho da mensagem é uma variável do módulo, que não se limpa ao trocar de repositório; c num merge sem mensagem gera a de um commit comum | mods/ec-studio/hooks/pane/git.tsx:34; mods/ec-studio/hooks/pane/git.tsx:114-163
+- Baixa | O filtro da mensagem gerada só remove Co-Authored-By | mods/ec-studio/hooks/git.ts:188-195
+- Baixa | Clone aceita http://, sem criptografia | mods/ec-studio/hooks/git.ts:713
 - Baixa | Sem XDG_RUNTIME_DIR, histórico e blame vão para /tmp/claude-mods | mods/ec-studio/hooks/ui-kit.ts:118-119; mods/ec-studio/hooks/pane/history.tsx:46-49
-- Baixa | Comandos de rede e commit têm tempo fixo e não desativam o pedido de senha | mods/ec-studio/hooks/git.ts:221; mods/ec-studio/hooks/git.ts:224-229
-- Baixa | git.ts reúne git, chamadas ao modelo, clone e parsers em 948 linhas; comentário duplicado e chamada ao modelo repetida | mods/ec-studio/hooks/git.ts:309-310; mods/ec-studio/hooks/git.ts:191-211; mods/ec-studio/hooks/git.ts:864-887
+- Baixa | Comandos de rede e commit têm tempo fixo e não desativam o pedido de senha | mods/ec-studio/hooks/git.ts:228; mods/ec-studio/hooks/git.ts:231-236
+- Baixa | git.ts reúne git, chamadas ao modelo, clone e parsers em 955 linhas; comentário duplicado e chamada ao modelo repetida | mods/ec-studio/hooks/git.ts:315-316; mods/ec-studio/hooks/git.ts:198-218; mods/ec-studio/hooks/git.ts:871-894
 CORRIGIDOS:
-- Crítica | Descartar um arquivo marcado com git add -N (status  A) o deixava com 0 byte | commit f881ffb: discardChange roda git rm -f quando isNewFile (mods/ec-studio/hooks/git.ts:413, :420-425); conferido com git 2.56.1 em repositório temporário e em scripts/test-scripts.sh:147-169
-- Baixa | Renomeação só na árvore ( R) gerava uma entrada fantasma | parseStatus pula a origem também com y R ou C (mods/ec-studio/hooks/git.ts:77-81); teste em mods/ec-studio/tests/modal.test.tsx:1003
+- Baixa | Os locais de um segredo eram lidos com --paginate, todas as páginas | locationsArgv sem --paginate (mods/ec-studio/hooks/forge/github.ts), teste "Locais: one page of 20" em mods/ec-studio/tests/security.test.tsx
+- Baixa | Os locais de um segredo ficavam guardados pela sessão e o r não os relia | a leitura zera places e relê os do detalhe aberto (mods/ec-studio/hooks/security/state.ts), mesmo teste
+- Baixa | O nome do grupo entrava na instrução do pedido, fora do bloco <alert-data> | o nome vai só na linha grupo: dentro do bloco (mods/ec-studio/hooks/security/ask.ts), teste "Nome do grupo só no bloco"
+- Crítica | Caminhos de arquivo iam ao git como pathspec com glob: descartar n[1].txt apagava também n1.txt, inclusive pelo git rm -f | commit 06250a3: git() roda git --literal-pathspecs (mods/ec-studio/hooks/git.ts:44-46); prova com git real em scripts/test-scripts.sh:173-197 e argv em mods/ec-studio/tests/modal.test.tsx:1241-1295

@@ -35,7 +35,7 @@ Requisitos: `git`, `hx` (Helix), uma Nerd Font no terminal e, para o modal do He
 
 ## Aba Git
 
-A aba tem duas sub-abas, **Status** e **CI**, que `[` / `]` ou um clique no rótulo alternam. Ela abre na última usada na sessão, e em Status na primeira vez. Status é a aba como sempre foi, com as seções abaixo; CI é descrita em [Sub-aba CI](#sub-aba-ci). Ao lado dos rótulos, o resumo do CI do commit lido: `CI ✓ n` quando todos passaram, `CI ✗ f/n` com falhas, `CI ⟳` com algum rodando, e nada sem runs ou sem leitura.
+A aba tem três sub-abas, **Status**, **CI** e **Segurança** (`Seg` na doca estreita), que `[` / `]` (dando a volta) ou um clique no rótulo alternam. Ela abre na última usada na sessão, e em Status na primeira vez. Status é a aba como sempre foi, com as seções abaixo; CI é descrita em [Sub-aba CI](#sub-aba-ci) e Segurança em [Sub-aba Segurança](#sub-aba-segurança). Ao lado do rótulo CI, o resumo do CI do commit lido: `CI ✓ n` quando todos passaram, `CI ✗ f/n` com falhas, `CI ⟳` com algum rodando, e nada sem runs ou sem leitura. Ao lado de Segurança, o resumo dos alertas abertos (`⚠ 2 crít · 3 alta`).
 
 - **Stage**: a aba lista em duas seções o que está em stage e o que está fora dele. `l` ou um clique num arquivo alterna o stage dele; `a` põe tudo em stage, e `u` tira tudo.
 - **Commit**: `m` gera a mensagem a partir do diff em stage, no padrão Conventional Commits e em pt-BR, e a põe no campo para revisão. Quando o branch é `feat/<change>`, ou há uma change do OpenSpec em execução, o pedido ao modelo leva o nome e o objetivo da change. A mensagem nunca cita Claude, IA ou coautoria. Sem nada em stage, `m` só avisa. `i` vai ao campo da mensagem, onde Enter commita; fora dele, `c` commita.
@@ -77,6 +77,21 @@ O CI do repositório no provedor dele, pelo CLI do provedor: GitHub Actions com 
 - **Acompanhamento**: todo run na fila ou rodando que a sub-aba mostrou, ou que o painel disparou ou mandou rodar de novo, é relido a cada 30 segundos, mesmo com o painel em outra aba, até terminar ou até 6 horas. Ao terminar, um toast diz o resultado (`test falhou · aba Git › CI`). Três leituras seguidas com erro, ou o run sumir, soltam o run (`parei de acompanhar test: <motivo>`). No máximo 5 ao mesmo tempo.
 - **Indisponível**: o que o provedor não tem aparece na tecla como `(indisponível)`, e o toque diz por quê. O Forgejo só expõe pela API a lista de jobs e o disparo: o log, rodar de novo, cancelar, artefatos e ligar e desligar ficam indisponíveis.
 - **Segredos**: nenhuma tecla lê, lista ou muda secrets ou variables do repositório. O log aparece como o CI o gravou, com o que o provedor mascarou.
+
+## Sub-aba Segurança
+
+Os alertas de segurança abertos do repositório no GitHub, pelo `gh api`: Dependabot, code scanning e secret scanning. Em outro provedor, a sub-aba diz que os alertas só são lidos no GitHub e não roda nada. Sem `gh`, sem login ou sem repositório, os textos de causa são os da [Sub-aba Issues](#sub-aba-issues).
+
+- **Grupos**: o Dependabot agrupa por pacote, o code scanning por regra e o secret scanning por tipo de segredo. Os grupos começam fechados; `l` abre e fecha, e um grupo aberto lista os alertas pelo número, com a severidade e o local (manifest, ou arquivo e linha). A ordem é a maior severidade do grupo (crítica, alta, média, baixa, sem severidade), depois o número de alertas e o nome. Todo segredo exposto conta como crítico.
+- **Resumo no rótulo**: `⚠ 2 crít · 3 alta` com as duas maiores severidades presentes, `· ?` quando um tipo não pôde ser lido, `?` só com falhas, `✓` com os três tipos lidos e nenhum alerta, e nada antes da primeira leitura ou fora do GitHub. Não há toast.
+- **Leituras**: na primeira abertura da aba Git na sessão (para o resumo), ao abrir a sub-aba quando a última leitura tem mais de 5 minutos, e no `r` (um `r` durante uma leitura não começa outra). Cada tipo é lido com todas as páginas em até 60 segundos; acima de 1000 alertas de um tipo, a lista mostra 1000 e avisa.
+- **Falha por tipo**: um tipo que falha mostra a causa e o que fazer, sem tirar os outros: limite da API, SSO da organização, recurso desligado no repositório, code scanning sem análise ou sem Advanced Security, sem permissão (`gh auth refresh -s security_events`), tempo esgotado, ou `o gh falhou (HTTP n)`. Os alertas que ele tinha ficam, marcados como desatualizados. O painel nunca mostra o que o `gh` imprimiu na falha.
+- **Detalhe**: `l` num alerta mostra os campos do tipo. Dependabot: pacote, manifest, escopo, GHSA, CVE, CVSS, faixa vulnerável, versão corrigida (ou `ainda não há versão corrigida`), resumo e descrição. Code scanning: regra, ferramenta, local, mensagem e a descrição da regra. Secret scanning: tipo, validade, bypass da proteção de push e até 20 locais (arquivo, linha e commit), ou `locais não lidos: <causa>`. `h` volta.
+- **Segredos**: o painel nunca lê, guarda, mostra nem põe no prompt o valor de um segredo: as leituras pedem ao `gh` só os campos que ele usa.
+- **Nova change de correção**: `n` num grupo põe no prompt, sem enviar, o pedido para o agente `ec-studio:security` analisar os alertas no código (alcance, explorabilidade, correção recomendada, riscos, alternativas) e, com a análise, usar a skill `openspec-propose` para criar a change de correção, gravando `alerts: [dependabot#1, …]` no INTENT.md. Os dados dos alertas vão entre `<alert-data>` e `</alert-data>`, avisados como texto de terceiros: os 20 primeiros alertas do grupo e `+n alertas no navegador`, com a descrição cortada em 2000 caracteres, a mensagem em 500 e o caminho em 300; marcas `alert-data` dentro dos textos são neutralizadas. Num grupo de segredos, os locais são lidos antes. Com texto no prompt (`substituir rascunho? n de novo`) ou com uma change ativa que já cita um alerta do grupo (`já tem change: <nome>? n de novo`), pede dois toques.
+- **Vínculo com as changes**: o campo `alerts` do INTENT.md liga a change aos alertas. O alerta mostra `⇐ <change>`, `(arquivada)` quando só uma change arquivada o cita, ou, em âmbar, `2 changes: a, b`; o grupo mostra `⇐ <change> k/m`. Valores de `alerts` que não são `dependabot#n`, `code-scanning#n` ou `secret-scanning#n` aparecem como aviso no Detalhe da change.
+- **Navegador e filtro**: `o` abre o alerta, os alertas abertos do grupo (filtrados pelo pacote, regra ou tipo de segredo) ou a página do tipo que falhou. `t` filtra por tipo: todos, Dependabot, code scanning, secret scanning.
+- **Fora do escopo**: nenhuma tecla dispensa, reabre ou muda um alerta no GitHub.
 
 ## Aba Specs
 
@@ -390,6 +405,19 @@ Na sub-aba CI da aba Git:
 | `b` | artefatos do run |
 | `w` | liga ou desliga workflows (dois toques) |
 | `c` | cache do CI (apagar com dois toques) |
+| `r` | lê de novo |
+
+### Segurança
+
+Na sub-aba Segurança da aba Git:
+
+| Tecla | Faz |
+| --- | --- |
+| `l` | abre ou fecha o grupo; num alerta, o detalhe |
+| `h` | volta: do detalhe ao alerta, ou fecha o grupo do alerta do cursor |
+| `n` | change de correção do grupo, pelo agente de segurança e o `openspec-propose` (preenche o prompt, sem enviar) |
+| `o` | abre no navegador (alerta, grupo ou tipo) |
+| `t` | filtro por tipo |
 | `r` | lê de novo |
 
 ### Specs

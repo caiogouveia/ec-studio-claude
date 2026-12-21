@@ -7,6 +7,7 @@ import { activePane, currentInsertField, focusOn } from '../mode.js'
 import { basename, dirname, join } from '../paths.js'
 import { CLOSED_MENUS, menuOwner, patch, refresh } from '../repo.js'
 import { ciBack } from '../ci/actions.js'
+import { hasSecurityBack, securityBack } from '../security/pane.js'
 import { stepGitSubtab, stepProjectSubtab, stepSubtab, stepTestsSubtab } from '../tabs.js'
 import { closeWorkbench, follow, toggleWorkbench } from '../workbench/workbench.js'
 import type { PaneCtx, Press } from './context.js'
@@ -72,7 +73,8 @@ export const hasBack = (ctx: PaneCtx): boolean =>
   (ctx.chosen.tab === 'git' && (ctx.chosen.mergeMenu !== '' || ctx.chosen.rowMenu !== '')) ||
   (ctx.chosen.tab === 'spec' && ctx.chosen.subtab === 'issues' && ctx.chosen.issuesView === 'manual') ||
   (ctx.chosen.tab === 'tests' && (ctx.chosen.testsFile !== '' || ctx.chosen.testsSpec !== '')) ||
-  (ctx.chosen.tab === 'git' && ctx.chosen.gitSubtab === 'ci' && ctx.ci.view !== 'list')
+  (ctx.chosen.tab === 'git' && ctx.chosen.gitSubtab === 'ci' && ctx.ci.view !== 'list') ||
+  (ctx.chosen.tab === 'git' && ctx.chosen.gitSubtab === 'security' && hasSecurityBack(ctx.security, cursorOf(ctx)))
 
 /** Up a folder, or out of a diff, with the cursor on what was left. */
 export async function back($: Engine, ctx: PaneCtx): Promise<void> {
@@ -100,6 +102,10 @@ export async function back($: Engine, ctx: PaneCtx): Promise<void> {
     return
   } else if (chosen.tab === 'git' && chosen.gitSubtab === 'ci') {
     await ciBack($)
+
+    return
+  } else if (chosen.tab === 'git' && chosen.gitSubtab === 'security') {
+    await securityBack($, cursorOf(ctx))
 
     return
   } else if (chosen.tab === 'git' && (chosen.mergeMenu !== '' || chosen.rowMenu !== '')) {

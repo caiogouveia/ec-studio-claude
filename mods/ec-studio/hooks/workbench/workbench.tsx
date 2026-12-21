@@ -11,6 +11,7 @@ import { TITLE, WB_PANE, isWorkbenchOpen, setWorkbenchOpen, syncMode } from '../
 import { join } from '../paths.js'
 import { patch, readView, refresh } from '../repo.js'
 import { loadDoc, readSpec } from '../spec/state.js'
+import { ensurePlaces } from '../security/state.js'
 
 type Engine = EngineInterface
 
@@ -42,6 +43,9 @@ export async function follow($: Engine, cursor: string): Promise<void> {
     if (change !== undefined && (await loadDoc($, change, file))) {
       await patch($, { specSelected: change.name, specFile: file })
     }
+  } else if (chosen.tab === 'git' && chosen.gitSubtab === 'security' && cursor.startsWith('salert:secret-scanning#')) {
+    // A secret's places, for the right column (change security-alerts).
+    void ensurePlaces($, Number(cursor.slice('salert:secret-scanning#'.length)))
   }
 }
 

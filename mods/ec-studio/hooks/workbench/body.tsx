@@ -12,6 +12,7 @@ import type { PaneCtx } from '../pane/context.js'
 import { diffTab } from '../pane/diff.js'
 import { filesTab } from '../pane/files.js'
 import { gitTab } from '../pane/git.js'
+import { securityDetailOf, securityTab } from '../security/pane.js'
 import { manualDetailOf, manualTab } from '../project/manual-tab.js'
 import { specTab } from '../spec/tab.js'
 import { testsDetailOf, testsTab } from '../tests/tab.js'
@@ -92,6 +93,14 @@ function sidesOf($: Engine, ctx: PaneCtx, data: SpecData, manual: ManualState, t
     return {
       list: testsTab($, side({}, listWidth), tests, false),
       detail: isOnRow ? testsDetailOf(side({}, detailWidth), tests, chosen.cursor) : hint,
+    }
+  }
+
+  // Segurança: the list on the left, the cursor's alert or group on the right (change security-alerts).
+  if (chosen.tab === 'git' && chosen.gitSubtab === 'security' && ctx.state.isRepo && ctx.security.failure === '' && ctx.security.readAt > 0) {
+    return {
+      list: securityTab($, side({}, listWidth), true),
+      detail: securityDetailOf(side({}, detailWidth)),
     }
   }
 

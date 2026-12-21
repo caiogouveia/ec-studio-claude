@@ -173,7 +173,9 @@ const ciWorld = (on: Parameters<typeof world>[0], fake: Fake): World => {
   return w
 }
 
-const ghCalls = (w: World, what: (argv: readonly string[]) => boolean) => w.ran.filter(argv => argv[0] === 'gh' && what(argv))
+/** The Segurança sub-tab's reads of the security alerts (change security-alerts), made when the Git tab opens: not the CI's. */
+const isAlertsRead = (argv: readonly string[]) => argv.some(one => /\/(dependabot|code-scanning|secret-scanning)\/alerts/.test(one))
+const ghCalls = (w: World, what: (argv: readonly string[]) => boolean) => w.ran.filter(argv => argv[0] === 'gh' && !isAlertsRead(argv) && what(argv))
 const listReads = (w: World) => ghCalls(w, argv => argv[1] === 'api' && (argv[2] ?? '').includes('head_sha=')).length
 const textOf = async (ui: Ui) => (await ui.findAll({ type: 'Text' })).map(one => one.text).join('\n')
 const rows = async (ui: Ui, prefix: string) => (await ui.findAll({ type: 'Button' })).filter(one => (one.key ?? '').startsWith(prefix))
@@ -276,7 +278,9 @@ test('Branch sem upstream: says so and asks the provider nothing', async ($, on)
 
   expect(await textOf(ui)).toContain('a branch main não tem upstream')
   expect(await textOf(ui)).toContain('não há CI para mostrar')
-  expect(ghCalls(w, () => true)).toEqual([])
+  // The CI asks nothing; what goes out is the Segurança sub-tab's read on opening the Git tab
+  // (gh found, the repository, the alerts: change security-alerts), which needs no upstream.
+  expect(ghCalls(w, argv => argv[1] !== '--version' && !(argv[1] === 'repo' && argv[2] === 'view'))).toEqual([])
   await ui.unmount()
 })
 
@@ -932,6 +936,7 @@ test('Teclas da sub-aba: no key reads or changes the secrets or variables of the
   await ui.press({ key: 'key-back' })
   await ui.press({ key: 'key-back' })
   await ui.press({ key: 'key-ci-cache' })
-  expect(w.ran.filter(argv => argv[0] === 'gh' && argv.some(one => /secret|variable/i.test(one)))).toEqual([])
+  // The alerts of secret scanning are read by Segurança, never a secret or a variable of the repository (spec ci-runs).
+  expect(w.ran.filter(argv => argv[0] === 'gh' && !isAlertsRead(argv) && argv.some(one => /secret|variable/i.test(one)))).toEqual([])
   await ui.unmount()
 })

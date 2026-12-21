@@ -45,6 +45,7 @@ import { ENTER_ACTION, ENTER_CHORD, TABS, WORKBENCH_ACTION } from './tabs.js'
 import { syncWorkbench, toggleWorkbench } from './workbench/workbench.js'
 import { watchLegacy } from './legacy.js'
 import { CI_TICK_MS, readCi, refreshCi, tickCi } from './ci/state.js'
+import { readSecurity, refreshSecurity } from './security/state.js'
 import { workbenchBody } from './workbench/body.js'
 import { MODE_BEAT_MS, TONE, chip, modeLabel } from './ui-kit.js'
 
@@ -417,8 +418,12 @@ async function drawStudio($: Engine, e: RenderInput<'Pane'>, isWorkbench: boolea
           isManualShown($).then(isShown => (isShown ? refreshManual($) : undefined)),
           chosen.tab === 'tests' ? refreshTests($) : undefined,
           chosen.tab === 'git' && chosen.gitSubtab === 'ci' ? refreshCi($, 'subtab', true) : undefined,
+          // r on Segurança reads the alerts again; one under way is that one (spec "Leitura dos alertas").
+          chosen.tab === 'git' && chosen.gitSubtab === 'security' ? refreshSecurity($, true) : undefined,
         ]),
       ci: await readCi($),
+      security: await readSecurity($),
+      specProject: await readSpec($),
     })
     const { tabKeys, empty, showHelp } = ctx
 

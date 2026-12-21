@@ -19,6 +19,7 @@ import {
   isPlainDir,
   parseDependsOn,
   parseIntent,
+  parseAlerts,
   parseIssues,
   parseJson,
   parseReview,
@@ -41,7 +42,7 @@ export const EMPTY_SPEC: SpecProject = { isProject: false, root: '', changes: []
 export const EMPTY_DOC: Doc = { change: '', file: '', text: '', hash: '' }
 export const EMPTY_ACTIVITY: Activity = { change: '', what: '', at: 0 }
 
-const spec = atom({ plugin: 'ec-studio', key: 'spec' } as const, EMPTY_SPEC, { shape: 'spec-1' })
+const spec = atom({ plugin: 'ec-studio', key: 'spec' } as const, EMPTY_SPEC, { shape: 'spec-2' })
 const doc = atom({ plugin: 'ec-studio', key: 'doc' } as const, EMPTY_DOC, { shape: 'doc-1' })
 const activity = atom({ plugin: 'ec-studio', key: 'activity' } as const, EMPTY_ACTIVITY, { shape: 'activity-1' })
 
@@ -100,8 +101,8 @@ async function listPlanningFiles($: Engine, root: string): Promise<string[]> {
   return planningFiles(top, specs, capabilities)
 }
 
-// An archived change does not change: its issues are read once per folder.
-const archivedIssues = new Map<string, number[]>()
+// An archived change does not change: its issues and alerts are read once per folder.
+const archivedLinks = new Map<string, { issues: number[]; alerts: string[] }>()
 
 /** The archived changes, from openspec/changes/archive/, with the issues their INTENT.md named (D8). */
 async function readArchive($: Engine, root: string): Promise<ArchivedChange[]> {
@@ -110,15 +111,15 @@ async function readArchive($: Engine, root: string): Promise<ArchivedChange[]> {
 
   return Promise.all(
     entries.map(async entry => {
-      let issues = archivedIssues.get(entry.name)
+      let links = archivedLinks.get(entry.name)
 
-      if (issues === undefined) {
+      if (links === undefined) {
         const intent = await readText($, `${folder}/${entry.name}/INTENT.md`)
-        issues = intent === undefined ? [] : parseIssues(intent).issues
-        archivedIssues.set(entry.name, issues)
+        links = intent === undefined ? { issues: [], alerts: [] } : { issues: parseIssues(intent).issues, alerts: parseAlerts(intent).alerts }
+        archivedLinks.set(entry.name, links)
       }
 
-      return { folder: entry.name, name: stripDate(entry.name), date: dateOf(entry.name), issues }
+      return { folder: entry.name, name: stripDate(entry.name), date: dateOf(entry.name), ...links }
     }),
   )
 }
@@ -151,6 +152,7 @@ async function readChange($: Engine, projectRoot: string, one: Listed, told: Sta
     .map(path => /\/specs\/(.+)\/spec\.md$/.exec(path)?.[1] ?? '')
     .filter(Boolean)
   const linked = intent === undefined ? { issues: [], bad: [] } : parseIssues(intent)
+  const alerted = intent === undefined ? { alerts: [], bad: [] } : parseAlerts(intent)
 
   return {
     name,
@@ -168,6 +170,8 @@ async function readChange($: Engine, projectRoot: string, one: Listed, told: Sta
     dependsOn: intent === undefined ? [] : parseDependsOn(intent),
     issues: linked.issues,
     badIssues: linked.bad,
+    alerts: alerted.alerts,
+    badAlerts: alerted.bad,
     review: parseReview(review),
     tasks: parseTasks(tasks),
     files,

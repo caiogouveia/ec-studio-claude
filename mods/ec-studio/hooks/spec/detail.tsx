@@ -156,6 +156,11 @@ export function detailOf($: Engine, ctx: PaneCtx, view: SpecView): RenderChildre
           {ICON.warn} `issues` do INTENT.md ignorou: {current.badIssues.join(', ')} (só números de issue)
         </Text>
       )}
+      {(current.badAlerts ?? []).length > 0 && (
+        <Text key="bad-alerts" color={TONE.warn} wrap="wrap">
+          {ICON.warn} `alerts` do INTENT.md ignorou: {current.badAlerts.join(', ')} (só dependabot#n, code-scanning#n ou secret-scanning#n)
+        </Text>
+      )}
       {todoLineOf(ctx, current)}
       {hasBranch && (
         <Text key="branch-line" color={TONE.git} wrap="truncate-end">

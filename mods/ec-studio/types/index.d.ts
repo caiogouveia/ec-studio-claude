@@ -9,8 +9,8 @@ export type ProjectSubTab = 'summary' | 'manual'
 /** The Testes tab's sub-tabs, in order: Execução, Cobertura, Lentos, Specs. */
 export type TestsSubTab = 'run' | 'coverage' | 'slow' | 'specs'
 
-/** The Git tab's sub-tabs, in order: Status (the tab of before) and CI (change provider-ci). */
-export type GitSubTab = 'status' | 'ci'
+/** The Git tab's sub-tabs, in order: Status (the tab of before), CI (change provider-ci) and Segurança (change security-alerts). */
+export type GitSubTab = 'status' | 'ci' | 'security'
 
 /** One changed path, as `git status` tells it: `x` the index, `y` the tree. */
 export type Change = {
@@ -186,14 +186,18 @@ export type SpecChange = {
   issues: number[]
   /** What `issues` held that is not a positive whole number, as written. */
   badIssues: string[]
+  /** Security alerts INTENT.md's `alerts` names, as `<kind>#<n>` (change security-alerts). */
+  alerts: string[]
+  /** What `alerts` held that is not `<kind>#<n>`, as written. */
+  badAlerts: string[]
   review: Review
   tasks: Task[]
   /** The planning files that exist, relative to `root`, in the flow's order. */
   files: string[]
 }
 
-/** An archived change: its folder name (dated) and the issues its INTENT.md named. */
-export type ArchivedChange = { folder: string; name: string; date: string; issues: number[] }
+/** An archived change: its folder name (dated) and the issues and security alerts its INTENT.md named. */
+export type ArchivedChange = { folder: string; name: string; date: string; issues: number[]; alerts: string[] }
 
 /** What openspec said at the last refresh. */
 export type SpecProject = {
@@ -363,6 +367,78 @@ export type CiState = {
   /** What the last action said, under the list ('' for nothing). */
   said: string
   watched: CiWatched[]
+}
+
+// ── The Git tab's Segurança sub-tab (change security-alerts) ─────────────────
+
+/** The three kinds of GitHub security alert, as `alerts` in INTENT.md names them. */
+export type SecurityKind = 'dependabot' | 'code-scanning' | 'secret-scanning'
+
+/** A severity, normalized across the kinds (D4); `none` is a code scanning rule with no security severity. */
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'none'
+
+/** Why one kind could not be read, tested in this order (D6). */
+export type SecurityCause = 'rate-limit' | 'sso' | 'disabled' | 'no-analysis' | 'no-ghas' | 'no-permission' | 'timeout' | 'failed'
+
+/** Where a secret was found: a commit's file and line, or only the type (an issue's title, …). Never the secret. */
+export type SecretLocation = { type: string; path: string; line: number; commit: string }
+
+/** One open alert, built from the projection's fields only (D3): no field the pane did not ask for. */
+export type SecurityAlert = {
+  /** `dependabot#2`: what `alerts` in INTENT.md names. */
+  id: string
+  kind: SecurityKind
+  number: number
+  severity: Severity
+  /** The group's key (D4): `dependabot:npm/vitest`, `code-scanning:js/sql-injection`, `secret-scanning:<type>`. */
+  group: string
+  /** The group's name as drawn: `vitest (npm)`, the rule, the secret's type. */
+  groupName: string
+  /** The manifest, or `file:line`; '' for a secret (its places are read in the detail). */
+  place: string
+  url: string
+  dependabot?: { ecosystem: string; pkg: string; manifest: string; scope: string; ghsa: string; cve: string; cvss: number | null; range: string; patched: string; summary: string; description: string }
+  code?: { rule: string; ruleName: string; ruleDescription: string; tool: string; path: string; line: number; message: string }
+  secret?: { type: string; typeName: string; validity: string; isBypassed: boolean; createdAt: string }
+}
+
+/** One kind as last read: its alerts, or why it failed (the alerts of before kept, stale). */
+export type SecurityKindState = {
+  isRead: boolean
+  alerts: SecurityAlert[]
+  /** More than 1000 open alerts of this kind: the list holds the first 1000. */
+  isCut: boolean
+  cause: SecurityCause | ''
+  /** The HTTP status of the failure; 0 when gh said none. */
+  status: number
+  /** The alerts are from a read before the one that failed. */
+  isStale: boolean
+}
+
+/** Why no kind could be read: the Issues sub-tab's causes, or a provider other than GitHub. */
+export type SecurityFailure = '' | 'no-cli' | 'no-login' | 'no-repo' | 'unknown-host' | 'not-github' | 'failed'
+
+/** The places of a secret alert, read in its detail and before its request (D3, D8). */
+export type SecretPlaces = { locations: SecretLocation[]; cause: SecurityCause | ''; status: number; isLoading: boolean }
+
+export type SecurityState = {
+  forge: Forge | null
+  failure: SecurityFailure
+  error: string
+  isLoading: boolean
+  /** When the last read ended (the clock's ms); 0 before the first. */
+  readAt: number
+  kinds: Record<SecurityKind, SecurityKindState>
+  /** The kind the list shows, or '' for all (spec "Filtro por tipo"). */
+  filter: '' | SecurityKind
+  /** The groups open, by key. */
+  opened: string[]
+  /** The alert whose detail shows, by id; '' for the list. */
+  detail: string
+  /** A secret alert's places, by id. */
+  places: Record<string, SecretPlaces>
+  /** The places of a group are being read for its request. */
+  isAsking: boolean
 }
 
 /** NORMAL (the prompt has the keys), CODE (the pane has them), INSERT (a field has them). */
@@ -615,6 +691,6 @@ export type Overview = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; tests: Shaped<TestsState>; ci: Shaped<CiState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
+    'ec-studio': { view: Shaped<View>; repo: Shaped<Repo>; theme: Shaped<ThemeInfo>; mode: Shaped<ModeName>; closed: Shaped<boolean>; overview: Shaped<Overview | null>; spec: Shaped<SpecProject>; doc: Shaped<Doc>; activity: Shaped<Activity>; issues: Shaped<IssuesState>; manual: Shaped<ManualState>; manualIssues: Shaped<ManualIssuesState>; tests: Shaped<TestsState>; ci: Shaped<CiState>; security: Shaped<SecurityState>; notice: Shaped<number[]>; legacy: Shaped<boolean> }
   }
 }
