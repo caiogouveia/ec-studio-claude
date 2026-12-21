@@ -1,10 +1,10 @@
 # ec-studio
 
-[![Vídeo de lançamento do ec-studio](media/lancamento/poster.png)](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0)
+[![Vídeo de lançamento do ec-studio](media/lancamento/lancamento.gif)](https://github.com/eusener/ec-studio-claude/releases/download/ec-studio-v0.5.0/ec-studio-lancamento.mp4)
 
-Vídeo de lançamento (45 s): [assistir ou baixar o MP4](https://github.com/eusener/ec-studio-claude/releases/download/ec-studio-v0.5.0/ec-studio-lancamento.mp4), anexado à [release 0.5.0](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0).
+**Vídeo de lançamento** (45 s, sem som acima): [assistir com som ou baixar o MP4](https://github.com/eusener/ec-studio-claude/releases/download/ec-studio-v0.5.0/ec-studio-lancamento.mp4), anexado à [release 0.5.0](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0). A versão mais recente está em [Releases](https://github.com/eusener/ec-studio-claude/releases/latest).
 
-Um mod do Claude Code, em `mods/ec-studio/`: uma IDE agêntica num painel lateral, com arquivos, diffs, git e worktrees, CI, OpenSpec ligado às issues, o projeto e os testes, e um Workbench em tela cheia. Substitui o `ec-ide` e o `ec-spec`. A referência completa, tecla por tecla, está em [mods/ec-studio/README.md](mods/ec-studio/README.md).
+Um mod do Claude Code, em `mods/ec-studio/`: uma IDE agêntica num painel lateral, com arquivos, diffs, git e worktrees, CI, alertas de segurança do GitHub, OpenSpec ligado às issues, o projeto e os testes, e um Workbench em tela cheia. Substitui o `ec-ide` e o `ec-spec`. A referência completa, tecla por tecla, está em [mods/ec-studio/README.md](mods/ec-studio/README.md).
 
 ## Funcionalidades
 
@@ -24,6 +24,7 @@ O painel tem seis abas, e cada uma abre também no Workbench, em duas colunas na
 O plugin traz também:
 
 - as skills `ec-studio:intent` e `ec-studio:review` (revisão elephant-goldfish de uma change, com o agente `ec-studio:goldfish`), `ec-studio:manual-tecnico` e `ec-studio:qualidade`;
+- o agente `ec-studio:security`, que analisa no código os alertas de segurança antes da change de correção;
 - os comandos `/ec-studio` (abre ou fecha o painel), `/ec-workbench` ou `/ec-wb` (Workbench) e `/ec-projeto` (resumo do projeto no chat);
 - a página de release no provedor do `origin` ao publicar.
 
@@ -58,7 +59,7 @@ Ações destrutivas, ou que escrevem fora da máquina, pedem a mesma tecla duas 
 
 - `git`, `hx` (Helix) e uma Nerd Font no terminal; `herdr` para abrir o Helix num pane.
 - `openspec` para a aba Specs.
-- `gh`, `glab` ou `tea`, já logados, para as issues e o CI do provedor.
+- `gh`, `glab` ou `tea`, já logados, para as issues e o CI do provedor; os alertas de segurança pedem o `gh` com acesso de leitura a eles (`gh auth refresh -s security_events` quando faltar).
 - `python3` 3.9 ou mais novo para o Manual e a aba Testes, e `xdg-open` para abrir o manual.
 - `jq` para o script de atalhos.
 
