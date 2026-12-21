@@ -4,18 +4,62 @@
 
 Vídeo de lançamento (45 s): [assistir ou baixar o MP4](https://github.com/eusener/ec-studio-claude/releases/download/ec-studio-v0.5.0/ec-studio-lancamento.mp4), anexado à [release 0.5.0](https://github.com/eusener/ec-studio-claude/releases/tag/ec-studio-v0.5.0).
 
-Um mod do Claude Code, em `mods/ec-studio/`: painel lateral com arquivos, diffs, git e worktrees, OpenSpec ligado às issues do GitHub, e projeto, com Workbench em tela cheia. Substitui o `ec-ide` e o `ec-spec`. O que ele faz está em [mods/ec-studio/README.md](mods/ec-studio/README.md).
+Um mod do Claude Code, em `mods/ec-studio/`: uma IDE agêntica num painel lateral, com arquivos, diffs, git e worktrees, CI, OpenSpec ligado às issues, o projeto e os testes, e um Workbench em tela cheia. Substitui o `ec-ide` e o `ec-spec`. A referência completa, tecla por tecla, está em [mods/ec-studio/README.md](mods/ec-studio/README.md).
 
-## Credencial git
+## Funcionalidades
 
-O repositório é privado. A máquina precisa de uma credencial git para o github.com:
+O painel tem seis abas, e cada uma abre também no Workbench, em duas colunas na janela toda.
 
-```
-gh auth login
-gh auth setup-git
-```
+| Aba | O que faz |
+| --- | --- |
+| **1 Arquivos** | Navega o projeto com o estado git de cada arquivo, filtra pelo nome, mostra o preview numerado, abre no Helix e põe `@<caminho>` no prompt. |
+| **2 Diffs** | Lista as mudanças com `+N -M`, mostra o diff colorido e põe no prompt um pedido de revisão do arquivo. |
+| **3 Git** | Stage, commit com mensagem gerada por IA (Conventional Commits, pt-BR), push, pull e fetch, clone, stash, branches, merge e rebase com previsão de conflitos, cherry-pick, resolução de conflitos com o agente, revert, amend, histórico e blame, tags, upstream, limpeza de branches mescladas e worktrees. |
+| **3 Git › CI** | O CI do commit no GitHub Actions, GitLab ou Gitea/Forgejo: runs, jobs, log, mandar a falha ao agente, rodar de novo, cancelar, disparo manual com inputs, histórico, artefatos, workflows, cache e aviso quando um run termina. |
+| **4 Specs** | As changes do OpenSpec com tarefas, artefatos, revisão e dependências, nas sub-abas Changes, Detalhe, Docs, Deps e Issues. As issues do GitHub, GitLab, Gitea ou Forgejo aparecem agrupadas por urgência e se ligam às changes. |
+| **5 Projeto** | O resumo do projeto (stack, branch, últimos commits) e o Manual Técnico em `manual_tecnico/`, com os problemas por urgência e a criação das issues deles. |
+| **6 Testes** | Roda a suíte do projeto e mostra a execução, as falhas, a cobertura por arquivo, os testes lentos e instáveis e quais cenários do OpenSpec têm teste. |
 
-Uma chave SSH também serve. A sub-aba Issues usa o mesmo `gh` logado.
+O plugin traz também:
+
+- as skills `ec-studio:intent` e `ec-studio:review` (revisão elephant-goldfish de uma change, com o agente `ec-studio:goldfish`), `ec-studio:manual-tecnico` e `ec-studio:qualidade`;
+- os comandos `/ec-studio` (abre ou fecha o painel), `/ec-workbench` ou `/ec-wb` (Workbench) e `/ec-projeto` (resumo do projeto no chat);
+- a página de release no provedor do `origin` ao publicar.
+
+## Atalhos
+
+Do prompt, com os atalhos instalados (veja [Instalar](#instalar)):
+
+| Atalho | Faz |
+| --- | --- |
+| `ctrl+x 0` | abre o painel e dá o teclado a ele (modo CODE) |
+| `ctrl+x 1` a `ctrl+x 6` | Arquivos, Diffs, Git, Specs, Projeto, Testes |
+| `ctrl+x 7` | abre ou fecha o Workbench |
+
+Com o painel no teclado (CODE), as teclas no estilo vim:
+
+| Tecla | Faz |
+| --- | --- |
+| `j` / `k` | desce / sobe o cursor |
+| `l` / `h` | aciona a linha / volta um nível |
+| `g` | primeira linha; na primeira, a última |
+| `1`–`6` | troca de aba |
+| `[` / `]` | sub-aba anterior / seguinte |
+| `.` | Workbench |
+| `-` | recolhe o painel |
+| `r` | atualiza |
+| `0` | ajuda com as teclas que valem onde o cursor está |
+| `esc` | devolve o teclado ao prompt |
+
+Ações destrutivas, ou que escrevem fora da máquina, pedem a mesma tecla duas vezes. As teclas de cada aba estão em [Teclado](mods/ec-studio/README.md#teclado).
+
+## Requisitos
+
+- `git`, `hx` (Helix) e uma Nerd Font no terminal; `herdr` para abrir o Helix num pane.
+- `openspec` para a aba Specs.
+- `gh`, `glab` ou `tea`, já logados, para as issues e o CI do provedor.
+- `python3` 3.9 ou mais novo para o Manual e a aba Testes, e `xdg-open` para abrir o manual.
+- `jq` para o script de atalhos.
 
 ## Instalar
 
@@ -28,13 +72,19 @@ claude plugin install ec-studio@ec-studio
 
 No prompt de uma sessão, é o mesmo com `/plugin`. Escolha o escopo `user` para valer em todos os projetos.
 
-Os atalhos `ctrl+x 0` a `7` vêm do script, que os junta ao `~/.claude/keybindings.json` sem apagar os que já estão lá. Se uma tecla já faz outra coisa, o script avisa e mantém a sua. Antes de gravar, ele guarda uma cópia `keybindings.json.<data-hora>.bak`; sem nada a mudar, não grava.
+Os atalhos `ctrl+x 0` a `7` vêm do script, que os junta ao `~/.claude/keybindings.json` sem apagar os que já estão lá. Clone o repositório e rode:
+
+```
+git clone https://github.com/eusener/ec-studio-claude
+cd ec-studio-claude
+scripts/install-keybindings.sh
+```
+
+Se uma tecla já faz outra coisa, o script avisa e mantém a sua. Antes de gravar, ele guarda uma cópia `keybindings.json.<data-hora>.bak`; sem nada a mudar, não grava. Quem preferir pode copiar à mão os acordes de [`keybindings.example.json`](mods/ec-studio/keybindings.example.json).
 
 Quem já usava o ec-studio tinha o Workbench em `ctrl+x 6`, que agora é da aba Testes. O script migra: com `ctrl+x 7` livre, liga `ctrl+x 6` à aba Testes e `ctrl+x 7` ao Workbench, e diz o que mudou. Se `ctrl+x 7` ainda for o atalho antigo do ec-spec, rode com `--prune`.
 
-```
-scripts/install-keybindings.sh
-```
+Depois de instalar, abra uma sessão e digite `/ec-studio`, ou use `ctrl+x 0`. Num terminal com 144 colunas ou mais, o painel abre sozinho.
 
 ## Migrar do ec-ide e do ec-spec
 
