@@ -278,6 +278,12 @@ check "a detecção do script acerta cada caso de tests/fixtures/forge/hosts.tsv
 echo "fixtures dos provedores (change git-providers)"
 check "tests/fixtures/forge/fixtures.ts em dia com os *.json (rode bundle.py depois de gravar)" 'python3 -I "$root/mods/ec-studio/tests/fixtures/forge/bundle.py" --check'
 check "nenhuma fixture traz um token nem um id longo do GitLab (scrub-gitlab.py --check)" 'python3 -I "$root/mods/ec-studio/tests/fixtures/forge/scrub-gitlab.py" --check'
-check "nenhuma fixture traz um dado pessoal (o usuário, o nome do git e o nome desta máquina, uma pasta pessoal)" '! grep -rIl -e "$(id -un)" -e "/home/" -e "$(env -u XDG_CONFIG_HOME git config user.name || echo /home/)" -e "$(hostname)" "$root/mods/ec-studio/tests/fixtures/forge" --include="*.json" --include="*.ts" --include="*.tsv" > /dev/null'
+# No GitHub Actions o usuário é "runner", palavra que as fixtures de CI têm: lá
+# vale só a pasta pessoal; o resto é conferido em quem grava as fixtures.
+personal=(-e "/home/")
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+  personal+=(-e "$(id -un)" -e "$(hostname)" -e "$(env -u XDG_CONFIG_HOME git config user.name || echo /home/)")
+fi
+check "nenhuma fixture traz um dado pessoal (o usuário, o nome do git e o nome desta máquina, uma pasta pessoal)" '! grep -rIl "${personal[@]}" "$root/mods/ec-studio/tests/fixtures/forge" --include="*.json" --include="*.ts" --include="*.tsv" > /dev/null'
 
 [ "$fails" -eq 0 ] && echo "✔ scripts ok" || { echo "✘ $fails falha(s)"; exit 1; }
