@@ -46,7 +46,9 @@ JSON
 }
 run() { env -u CLAUDE_CONFIG_DIR HOME="$work/home" PATH="$work/bin:$PATH" FAKE_STATE="$work/state" "$@"; }
 kb=$work/home/.claude/keybindings.json
-baks() { find "$work/home/.claude" -name 'keybindings.json.*.bak' | wc -l; }
+# count: as linhas da entrada; o wc do macOS alinha o número com espaços.
+count() { wc -l | tr -d ' '; }
+baks() { find "$work/home/.claude" -name 'keybindings.json.*.bak' | count; }
 
 echo "migração completa"
 fresh
@@ -156,7 +158,7 @@ printf 'em stage\n' > "$g/s.txt" && ita add s.txt
 staged_before=$(ita diff --cached)
 printf 'conteudo\n' > "$g/zerado.txt" && ita add -N zerado.txt
 lit restore --worktree -- zerado.txt
-check "o defeito: restore num ' A' deixa 0 byte" '[ "$(wc -c < "$g/zerado.txt")" = 0 ]'
+check "o defeito: restore num ' A' deixa 0 byte" '[ -e "$g/zerado.txt" ] && [ ! -s "$g/zerado.txt" ]'
 lit rm -q -f -- zerado.txt
 printf 'conteudo\n' > "$g/novo.txt" && ita add -N novo.txt
 check "arquivo marcado com git add -N aparece como ' A'" '[ "$(ita status --porcelain=v1 -- novo.txt)" = " A novo.txt" ]'
@@ -191,7 +193,7 @@ lit add -- 'x*.ts'
 check "stage de x*.ts põe só ele em stage" '[ "$(ita diff --cached --name-only)" = "x*.ts" ]'
 lit restore --staged -- .
 lit add -- .
-check "add -- . ainda põe tudo em stage" '[ "$(ita diff --cached --name-only | wc -l)" = 3 ]'
+check "add -- . ainda põe tudo em stage" '[ "$(ita diff --cached --name-only | count)" = 3 ]'
 lit restore --staged -- .
 printf 'novo\nduas\n' > "$g/b[1].txt"
 check "diff --no-index conta as linhas de b[1].txt" '[ "$(lit diff --no-index --numstat -- /dev/null "b[1].txt" | cut -f1,2)" = "$(printf "2\t0")" ]'
@@ -228,7 +230,7 @@ frel() {
   local vars=() rc=0
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
-  (cd "$fr" && env PATH="$fb:$PATH" FORGE_CALLS="$work/forge-calls" "${vars[@]}" "$root/scripts/forge-release.sh" "$@" > "$work/frel.out" 2>&1) || rc=$?
+  (cd "$fr" && env PATH="$fb:$PATH" FORGE_CALLS="$work/forge-calls" ${vars[@]+"${vars[@]}"} "$root/scripts/forge-release.sh" "$@" > "$work/frel.out" 2>&1) || rc=$?
   echo $rc > "$work/frel.rc"
 }
 frel_ok() { frel "$@"; [ "$(cat "$work/frel.rc")" = 0 ] || no "o passo saiu com $(cat "$work/frel.rc"): $(head -n 2 "$work/frel.out")"; }
